@@ -3253,7 +3253,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
       )}
 
       {/* 5. DIREITA-CENTRO: PAINEL DE CONTROLE DE TURNO E FASE (PROPORCIONAL POR % PARA MOBILE HORIZONTAL) */}
-      <div className="fixed right-[1.2%] top-1/2 -translate-y-1/2 z-30 w-[16%] min-w-[126px] max-w-[196px] bg-[#141210]/95 border-2 border-amber-800/80 rounded-xl p-[clamp(6px,1.4vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex flex-col gap-[clamp(4px,1.1vh,10px)] backdrop-blur-md">
+      <div className="fixed right-[1.2%] top-[40%] -translate-y-1/2 z-30 w-[14.5%] min-w-[112px] max-w-[192px] bg-[#141210]/95 border-2 border-amber-800/80 rounded-xl p-[clamp(5px,1.2vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex flex-col gap-[clamp(4px,1vh,10px)] backdrop-blur-md">
         {/* Top Row: Turn & Active Player Badge */}
         <div className="flex items-center justify-between gap-1 border-b border-stone-800 pb-1">
           <span className="text-[clamp(8.5px,1.45vh,11px)] font-mono font-bold text-amber-400 tracking-wider whitespace-nowrap">
@@ -3300,10 +3300,10 @@ export const Playmat: React.FC<PlaymatProps> = ({
           <button
             onClick={handleEndTurn}
             disabled={!isPlayerTurn || match.isGameOver}
-            className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-gradient-to-b from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-35 text-stone-950 font-serif font-black text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-amber-400/80 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
+            className="w-full py-[clamp(5px,1.1vh,8px)] px-1.5 rounded-lg bg-gradient-to-b from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-35 text-stone-950 font-serif font-black text-[clamp(8px,1.35vh,11.5px)] uppercase tracking-tight sm:tracking-wide border border-amber-400/80 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-0.5 whitespace-nowrap"
           >
-            <span className="truncate">{languagePt ? 'Passar Turno' : 'End Turn'}</span>
-            <ChevronRightIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] shrink-0" />
+            <span>{languagePt ? 'Passar Turno' : 'End Turn'}</span>
+            <ChevronRightIcon className="w-[clamp(10px,1.6vh,14px)] h-[clamp(10px,1.6vh,14px)] shrink-0" />
           </button>
         </div>
       </div>

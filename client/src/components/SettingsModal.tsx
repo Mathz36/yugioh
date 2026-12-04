@@ -64,10 +64,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-[min(90%,440px)] max-h-[92dvh] overflow-y-auto bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(14px,3.4vh,30px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] flex flex-col items-center backdrop-blur-md">
-        {/* Glow atmosférico suave Dark Stone & Aged Gold */}
-        <div className="absolute -top-24 -left-24 w-48 h-48 bg-amber-600/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-amber-700/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative w-[min(90%,440px)] max-h-[92dvh] overflow-y-auto overflow-x-hidden bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(14px,3.4vh,30px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] flex flex-col items-center backdrop-blur-md">
+        {/* Glow atmosférico suave Dark Stone & Aged Gold (confinado para não gerar scrollbars) */}
+        <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none">
+          <div className="absolute -top-24 -left-24 w-48 h-48 bg-amber-600/10 rounded-full blur-3xl" />
+          <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-amber-700/10 rounded-full blur-3xl" />
+        </div>
 
         {/* Botão fechar no canto superior */}
         <button
@@ -94,22 +96,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </p>
 
         {/* Lista de Configurações */}
-        <div className="w-full space-y-3.5">
+        <div className="w-full space-y-[clamp(6px,1.5vh,14px)]">
           {/* 1. Trilha Sonora */}
-          <div className="p-3.5 rounded-xl bg-[#1c1917] border border-amber-900/60 flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-lg bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shrink-0">
+          <div className="p-[clamp(8px,1.6vh,14px)] rounded-xl bg-[#1c1917] border border-amber-900/60 flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-2.5 min-w-0">
+              <div className="w-[clamp(30px,5.2vh,40px)] h-[clamp(30px,5.2vh,40px)] rounded-lg bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shrink-0">
                 {settings.soundMuted ? (
-                  <VolumeMuteIcon className="w-5 h-5 text-stone-400" />
+                  <VolumeMuteIcon className="w-[clamp(15px,2.5vh,20px)] h-[clamp(15px,2.5vh,20px)] text-stone-400" />
                 ) : (
-                  <VolumeIcon className="w-5 h-5 text-amber-300" />
+                  <VolumeIcon className="w-[clamp(15px,2.5vh,20px)] h-[clamp(15px,2.5vh,20px)] text-amber-300" />
                 )}
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-stone-200 font-serif tracking-wide">
+              <div className="min-w-0">
+                <h3 className="text-[clamp(11.5px,1.9vh,14px)] font-bold text-stone-200 font-serif tracking-wide leading-tight">
                   {isPt ? 'Trilha Sonora' : 'Soundtrack Music'}
                 </h3>
-                <p className="text-[11px] text-stone-400 font-mono">
+                <p className="text-[clamp(9.5px,1.5vh,11px)] text-stone-400 font-mono leading-tight mt-0.5">
                   {settings.soundMuted
                     ? isPt ? 'Áudio mutado' : 'Audio muted'
                     : isPt ? 'Música ativa' : 'Music active'}
@@ -119,7 +121,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <button
               onClick={handleToggleMute}
-              className={`px-3 py-1.5 rounded-lg font-mono font-black text-xs uppercase tracking-wider transition-all border shadow-sm cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-[clamp(4px,0.9vh,6px)] rounded-lg font-mono font-black text-[clamp(10px,1.6vh,12px)] uppercase tracking-wider transition-all border shadow-sm cursor-pointer flex items-center gap-1.5 shrink-0 ${
                 settings.soundMuted
                   ? 'bg-[#292524] border-stone-700 text-stone-400 hover:text-stone-200'
                   : 'bg-gradient-to-b from-amber-500 to-amber-600 text-stone-950 border-amber-300'
@@ -140,16 +142,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* 2. Idioma */}
-          <div className="p-3.5 rounded-xl bg-[#1c1917] border border-amber-900/60 flex flex-col space-y-2.5">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-lg bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shrink-0">
-                <GlobeIcon className="w-5 h-5" />
+          <div className="p-[clamp(8px,1.6vh,14px)] rounded-xl bg-[#1c1917] border border-amber-900/60 flex flex-col space-y-[clamp(6px,1.2vh,10px)]">
+            <div className="flex items-center space-x-2.5">
+              <div className="w-[clamp(30px,5.2vh,40px)] h-[clamp(30px,5.2vh,40px)] rounded-lg bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shrink-0">
+                <GlobeIcon className="w-[clamp(15px,2.5vh,20px)] h-[clamp(15px,2.5vh,20px)]" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-stone-200 font-serif tracking-wide">
+                <h3 className="text-[clamp(11.5px,1.9vh,14px)] font-bold text-stone-200 font-serif tracking-wide leading-tight">
                   {isPt ? 'Idioma do Duelo' : 'Duel Language'}
                 </h3>
-                <p className="text-[11px] text-stone-400 font-mono">
+                <p className="text-[clamp(9.5px,1.5vh,11px)] text-stone-400 font-mono leading-tight mt-0.5">
                   {isPt
                     ? 'Nomes e descrições oficiais de cartas'
                     : 'Official card names and lore'}
@@ -157,10 +159,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => handleSelectLanguage('pt')}
-                className={`py-2 px-3 rounded-lg font-mono font-black text-xs flex items-center justify-center gap-1.5 transition-all border cursor-pointer ${
+                className={`py-[clamp(5px,1.1vh,8px)] px-2.5 rounded-lg font-mono font-black text-[clamp(10px,1.6vh,12px)] flex items-center justify-center gap-1.5 transition-all border cursor-pointer ${
                   isPt
                     ? 'bg-gradient-to-b from-amber-500 to-amber-600 text-stone-950 border-amber-300 shadow'
                     : 'bg-[#292524] border-stone-700 text-stone-400 hover:text-stone-200'
@@ -171,7 +173,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <button
                 onClick={() => handleSelectLanguage('en')}
-                className={`py-2 px-3 rounded-lg font-mono font-black text-xs flex items-center justify-center gap-1.5 transition-all border cursor-pointer ${
+                className={`py-[clamp(5px,1.1vh,8px)] px-2.5 rounded-lg font-mono font-black text-[clamp(10px,1.6vh,12px)] flex items-center justify-center gap-1.5 transition-all border cursor-pointer ${
                   !isPt
                     ? 'bg-gradient-to-b from-amber-500 to-amber-600 text-stone-950 border-amber-300 shadow'
                     : 'bg-[#292524] border-stone-700 text-stone-400 hover:text-stone-200'
@@ -184,7 +186,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Rodapé: Concluir */}
-        <div className="w-full mt-6 pt-4 border-t border-amber-900/50 flex items-center justify-between">
+        <div className="w-full mt-[clamp(8px,2vh,22px)] pt-[clamp(6px,1.4vh,14px)] border-t border-amber-900/50 flex items-center justify-between">
           <span className="text-[10px] text-amber-400 font-mono flex items-center gap-1.5">
             <CheckIcon className="w-3.5 h-3.5 text-emerald-400" />
             <span>{isPt ? 'Salvo no navegador' : 'Saved in browser'}</span>
