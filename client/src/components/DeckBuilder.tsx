@@ -27,7 +27,22 @@ import {
   TrashIcon,
   SaveIcon,
   CloseIcon,
+  MillenniumEyeIcon,
+  AlertTriangleIcon,
+  SparklesIcon,
+  InfoIcon,
+  ChevronRightIcon,
+  SwordsIcon,
+  ShieldIcon,
+  SearchIcon,
 } from './icons/HudIcons';
+
+type ToastTone = 'info' | 'star' | 'warning' | 'sparkles' | 'error' | 'trash' | 'save';
+
+interface DeckToast {
+  text: string;
+  tone: ToastTone;
+}
 
 export interface DeckBuilderProps {
   userNickname: string;
@@ -42,6 +57,10 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
   // Complete Onda 1 Catalog (493 cards with classic fallback)
   const catalogCards = useMemo(() => getAllCatalogCards(), []);
   const [decks, setDecks] = useState<DeckModel[]>(() => getAllUserDecks(userNickname));
+
+  useEffect(() => {
+    soundFX.setMuted(settings.soundMuted);
+  }, [settings.soundMuted]);
 
   useEffect(() => {
     if (userId && userId !== 'guest') {
@@ -70,12 +89,12 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterType, setFilterType] = useState<CardFilterType>('ALL');
   const [inspectedCard, setInspectedCard] = useState<CardData | null>(() => catalogCards[0] || null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<DeckToast | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
+  const showToast = useCallback((text: string, tone: ToastTone = 'info') => {
+    setToastMessage({ text, tone });
     setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
+      setToastMessage((prev) => (prev?.text === text ? null : prev));
     }, 3200);
   }, []);
 
@@ -115,7 +134,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
     setHasUnsavedChanges(false);
   };
 
-  // Set a deck as Active Main Deck (Principal ★)
+  // Set a deck as Active Main Deck (Principal)
   const handleSetMainDeck = (deckId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const updated = setActiveMainDeck(userNickname, deckId, userId);
@@ -124,8 +143,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
     soundFX.playPlaceCard();
     showToast(
       isPt
-        ? `★ "${target?.name}" definido como seu Deck Principal de Duelo!`
-        : `★ "${target?.name}" set as your Active Main Deck!`
+        ? `"${target?.name}" definido como seu Deck Principal de Duelo!`
+        : `"${target?.name}" set as your Active Main Deck!`,
+      'star'
     );
   };
 
@@ -134,8 +154,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
     if (customDecksCount >= DeckService.MAX_USER_DECKS) {
       showToast(
         isPt
-          ? `⚠️ Limite atingido: máximo de ${DeckService.MAX_USER_DECKS} decks personalizados!`
-          : `⚠️ Limit reached: maximum of ${DeckService.MAX_USER_DECKS} custom decks!`
+          ? `Limite atingido: máximo de ${DeckService.MAX_USER_DECKS} decks personalizados!`
+          : `Limit reached: maximum of ${DeckService.MAX_USER_DECKS} custom decks!`,
+        'warning'
       );
       return;
     }
@@ -166,11 +187,12 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       soundFX.playPlaceCard();
       showToast(
         isPt
-          ? `✨ Novo deck "${createdDeck.name}" criado e definido como Principal!`
-          : `✨ New deck "${createdDeck.name}" created and set as Main!`
+          ? `Novo deck "${createdDeck.name}" criado e definido como Principal!`
+          : `New deck "${createdDeck.name}" created and set as Main!`,
+        'sparkles'
       );
     } catch (err: any) {
-      showToast(`❌ ${err.message || 'Erro ao criar deck'}`);
+      showToast(err.message || 'Erro ao criar deck', 'error');
     }
   };
 
@@ -186,8 +208,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
     }
     showToast(
       isPt
-        ? `🗑️ Deck "${deck.name}" removido.`
-        : `🗑️ Deck "${deck.name}" deleted.`
+        ? `Deck "${deck.name}" removido.`
+        : `Deck "${deck.name}" deleted.`,
+      'trash'
     );
   };
 
@@ -230,8 +253,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       if (selectedDeck.isPrebuilt) {
         showToast(
           isPt
-            ? 'ℹ️ Decks Clássicos são fixos. Clique em "+ Novo Deck" para montar ou clonar seu próprio deck!'
-            : 'ℹ️ Classic Decks are locked. Click "+ New Deck" to build or clone your own custom deck!'
+            ? 'Decks Clássicos são fixos. Clique em "+ Novo" para montar ou clonar seu próprio deck!'
+            : 'Classic Decks are locked. Click "+ New" to build or clone your own custom deck!',
+          'info'
         );
         return;
       }
@@ -239,8 +263,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       if (deckStats.total >= 60) {
         showToast(
           isPt
-            ? '⚠️ O deck já atingiu o limite máximo de 60 cartas!'
-            : '⚠️ Deck has reached the maximum limit of 60 cards!'
+            ? 'O deck já atingiu o limite máximo de 60 cartas!'
+            : 'Deck has reached the maximum limit of 60 cards!',
+          'warning'
         );
         return;
       }
@@ -249,8 +274,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       if (currentQty >= DeckService.MAX_COPIES_PER_CARD) {
         showToast(
           isPt
-            ? `⚠️ Limite de ${DeckService.MAX_COPIES_PER_CARD} cópias por carta atingido para "${card.namePt || card.name}"!`
-            : `⚠️ Maximum of ${DeckService.MAX_COPIES_PER_CARD} copies reached for "${card.name}"!`
+            ? `Limite de ${DeckService.MAX_COPIES_PER_CARD} cópias por carta atingido para "${card.namePt || card.name}"!`
+            : `Maximum of ${DeckService.MAX_COPIES_PER_CARD} copies reached for "${card.name}"!`,
+          'warning'
         );
         return;
       }
@@ -279,8 +305,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       if (selectedDeck.isPrebuilt) {
         showToast(
           isPt
-            ? 'ℹ️ Decks Clássicos são fixos. Crie um Novo Deck personalizado para editar cartas!'
-            : 'ℹ️ Classic Decks are locked. Create a New Custom Deck to edit cards!'
+            ? 'Decks Clássicos são fixos. Crie um Novo Deck personalizado para editar cartas!'
+            : 'Classic Decks are locked. Create a New Custom Deck to edit cards!',
+          'info'
         );
         return;
       }
@@ -323,11 +350,12 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       soundFX.playPlaceCard();
       showToast(
         isPt
-          ? `💾 Deck "${updatedModel.name}" (${deckStats.total} cartas) salvo com sucesso!`
-          : `💾 Deck "${updatedModel.name}" (${deckStats.total} cards) saved successfully!`
+          ? `Deck "${updatedModel.name}" (${deckStats.total} cartas) salvo com sucesso!`
+          : `Deck "${updatedModel.name}" (${deckStats.total} cards) saved successfully!`,
+        'save'
       );
     } catch (err: any) {
-      showToast(`❌ ${err.message || 'Erro ao salvar deck'}`);
+      showToast(err.message || 'Erro ao salvar deck', 'error');
     }
   };
 
@@ -357,49 +385,66 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
     });
   }, [catalogCards, searchQuery, filterType]);
 
+  const renderToastIcon = (tone: ToastTone) => {
+    switch (tone) {
+      case 'star':
+        return <StarIcon className="w-4 h-4 text-amber-400 shrink-0" />;
+      case 'warning':
+        return <AlertTriangleIcon className="w-4 h-4 text-amber-400 shrink-0" />;
+      case 'sparkles':
+        return <SparklesIcon className="w-4 h-4 text-emerald-400 shrink-0" />;
+      case 'error':
+        return <CloseIcon className="w-4 h-4 text-red-400 shrink-0" />;
+      case 'trash':
+        return <TrashIcon className="w-4 h-4 text-red-400 shrink-0" />;
+      case 'save':
+        return <SaveIcon className="w-4 h-4 text-emerald-400 shrink-0" />;
+      default:
+        return <InfoIcon className="w-4 h-4 text-amber-400 shrink-0" />;
+    }
+  };
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans relative">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans relative">
       {/* Camada 3D WebGPU no Fundo do Construtor de Decks */}
       <WebGPUBackdrop variant="deck" className="z-0 opacity-30" />
 
-      {/* Toast Notification */}
+      {/* Toast Notification (100% SVG icons) */}
       {toastMessage && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 animate-bounce pointer-events-none">
-          <div className="bg-[#141210]/95 border-2 border-amber-800/80 text-amber-200 px-6 py-2 rounded-full shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md font-mono font-bold text-xs sm:text-sm tracking-wide flex items-center gap-2">
-            <span className="text-amber-400">𓂀</span>
-            <span>{toastMessage}</span>
+        <div className="fixed top-[2%] left-1/2 -translate-x-1/2 z-50 animate-bounce pointer-events-none max-w-[90%]">
+          <div className="bg-[#141210]/95 border-2 border-amber-800/80 text-amber-200 px-4 py-1.5 rounded-full shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md font-mono font-bold text-[clamp(10px,1.7vh,13px)] tracking-wide flex items-center gap-2">
+            {renderToastIcon(toastMessage.tone)}
+            <span>{toastMessage.text}</span>
           </div>
         </div>
       )}
 
       {/* =====================================================================
-          LADO ESQUERDO: LISTA DE DECKS + INSPETOR LATERAL AMPLIADO (GRIMOIRE)
+          LADO ESQUERDO: LISTA DE DECKS + INSPETOR LATERAL (PROPORCIONAL POR %)
          ===================================================================== */}
-      <aside className="relative w-80 lg:w-96 bg-[#141210]/95 border-r border-amber-900/60 flex flex-col justify-between p-4 shadow-[5px_0_30px_rgba(0,0,0,0.85)] z-20 shrink-0 overflow-y-auto backdrop-blur-md">
-        <div className="space-y-3.5">
+      <aside className="relative w-[30%] min-w-[205px] max-w-[384px] bg-[#141210]/95 border-r border-amber-900/60 flex flex-col justify-between p-[clamp(8px,1.8vh,16px)] safe-pad-left shadow-[5px_0_30px_rgba(0,0,0,0.85)] z-20 shrink-0 overflow-y-auto backdrop-blur-md">
+        <div className="space-y-[clamp(6px,1.5vh,14px)]">
           {/* Header e Botão Voltar ao Menu */}
-          <div className="flex items-center justify-between pb-3 border-b border-amber-900/50">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl text-amber-400 drop-shadow-[0_2px_10px_rgba(245,158,11,0.5)]">
-                𓂀
-              </span>
-              <div>
-                <h1 className="text-sm sm:text-base font-black font-serif tracking-wider text-amber-300 uppercase">
-                  {isPt ? 'Construtor de Decks' : 'Deck Builder'}
+          <div className="flex items-center justify-between gap-1.5 pb-[clamp(6px,1.4vh,12px)] border-b border-amber-900/50">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <MillenniumEyeIcon className="w-[clamp(20px,3.6vh,28px)] h-[clamp(16px,2.8vh,22px)] text-amber-400 drop-shadow-[0_2px_10px_rgba(245,158,11,0.5)] shrink-0" />
+              <div className="min-w-0">
+                <h1 className="text-[clamp(11px,2vh,16px)] font-black font-serif tracking-wider text-amber-300 uppercase truncate">
+                  {isPt ? 'Construtor' : 'Deck Builder'}
                 </h1>
-                <p className="text-[10px] font-mono text-stone-400">
-                  {isPt ? `Duelista: ${userNickname}` : `Duelist: ${userNickname}`}
+                <p className="text-[clamp(8.5px,1.35vh,10px)] font-mono text-stone-400 truncate">
+                  {userNickname}
                 </p>
               </div>
             </div>
 
             <button
               onClick={onBackToMenu}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1c1917] hover:bg-[#292524] text-amber-300 border border-amber-800/70 hover:border-amber-400 text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm group"
+              className="px-2 py-1 rounded-lg bg-[#1c1917] hover:bg-[#292524] text-amber-300 border border-amber-800/70 hover:border-amber-400 text-[clamp(9px,1.45vh,11px)] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer shadow-sm group shrink-0"
               title={isPt ? 'Voltar ao Menu Principal' : 'Back to Main Menu'}
             >
               <ArrowLeftIcon className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
-              <span>{isPt ? 'MENU' : 'MENU'}</span>
+              <span>MENU</span>
             </button>
           </div>
 
@@ -504,7 +549,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
                     )}
                   </div>
 
-                  {/* Ação Inferior do Card de Deck: Definir como Principal ★ */}
+                  {/* Ação Inferior do Card de Deck: Definir como Principal */}
                   <div className="mt-2 pt-1.5 border-t border-stone-800/80 flex items-center justify-between">
                     <button
                       onClick={(e) => handleSetMainDeck(deck.id, e)}
@@ -527,8 +572,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
                     </button>
 
                     {isSelected && (
-                      <span className="text-[9px] font-mono text-amber-300 font-bold">
-                        {isPt ? '[EM EDIÇÃO ➔]' : '[EDITING ➔]'}
+                      <span className="text-[9px] font-mono text-amber-300 font-bold inline-flex items-center gap-0.5">
+                        <span>{isPt ? 'EDITANDO' : 'EDITING'}</span>
+                        <ChevronRightIcon className="w-3 h-3" />
                       </span>
                     )}
                   </div>
@@ -554,8 +600,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
               )}
             </div>
 
-            {/* Arte Ampliada com Moldura Dourada (Showcase 3D WebGPU Interativo) */}
-            <div className="relative group mx-auto w-36 sm:w-44 aspect-[2/2.8] rounded-xl border-2 border-amber-600/80 shadow-[0_4px_25px_rgba(0,0,0,0.9)] overflow-hidden bg-[#1c1917]">
+            {/* Arte Ampliada com Moldura Dourada (Proporcional por % para Mobile Horizontal) */}
+            <div className="relative group mx-auto w-[62%] max-w-[176px] aspect-[2/2.8] rounded-xl border-2 border-amber-600/80 shadow-[0_4px_25px_rgba(0,0,0,0.9)] overflow-hidden bg-[#1c1917]">
               <Card3DShowcase
                 card={inspectedCard}
                 languagePt={isPt}
@@ -563,13 +609,13 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
               />
               {/* Badge com quantidade no deck em edição */}
               <div className="pointer-events-none absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#141210]/95 border border-amber-500 text-amber-300 font-mono font-black text-[9px] shadow">
-                [{getCardQuantityInDeck(inspectedCard.id)}/3]
+                {getCardQuantityInDeck(inspectedCard.id)}/3
               </div>
             </div>
 
             {/* Nome da Carta & Tipo / Raça */}
             <div className="text-center">
-              <h4 className="text-xs sm:text-sm font-black font-serif text-amber-200 leading-snug">
+              <h4 className="text-[clamp(11px,1.9vh,14px)] font-black font-serif text-amber-200 leading-snug">
                 {isPt ? inspectedCard.namePt || inspectedCard.name : inspectedCard.name}
               </h4>
               {inspectedCard.namePt && inspectedCard.namePt !== inspectedCard.name && (
@@ -577,31 +623,38 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
                   {inspectedCard.name}
                 </p>
               )}
-              <div className="flex items-center justify-center gap-1.5 mt-1 text-[10px] font-mono text-amber-400/80">
-                <span>[{inspectedCard.type}]</span>
-                {inspectedCard.race && <span>• [{inspectedCard.race}]</span>}
+              <div className="flex items-center justify-center gap-1.5 mt-1 text-[9.5px] font-mono text-amber-400/80 flex-wrap">
+                <span>{inspectedCard.type}</span>
+                {inspectedCard.race && <span>• {inspectedCard.race}</span>}
               </div>
-              {/* Estrelas de Nível para Monstros */}
+              {/* Estrelas de Nível SVG para Monstros */}
               {inspectedCard.level !== undefined && inspectedCard.level > 0 && (
-                <div className="flex items-center justify-center gap-1 mt-1 bg-[#1c1917] border border-amber-900/60 py-0.5 px-2 rounded-lg text-amber-400 text-xs font-mono font-black" title={`Nível ${inspectedCard.level}`}>
-                  <span>NÍVEL</span>
-                  <span className="text-amber-300">★ {inspectedCard.level}</span>
+                <div className="inline-flex items-center justify-center gap-1.5 mt-1 bg-[#1c1917] border border-amber-900/60 py-0.5 px-2.5 rounded-lg text-amber-400 text-[11px] font-mono font-black" title={`Nível ${inspectedCard.level}`}>
+                  <span>{isPt ? 'NÍVEL' : 'LEVEL'}</span>
+                  <StarIcon className="w-3 h-3 text-amber-400" />
+                  <span className="text-amber-300">{inspectedCard.level}</span>
                 </div>
               )}
             </div>
 
-            {/* Caixa de ATK / DEF em Destaque (Apenas para Monstros) */}
+            {/* Caixa de ATK / DEF em Destaque com SVG (Apenas para Monstros) */}
             {isMonsterType(inspectedCard.type) && inspectedCard.attack !== undefined && (
-              <div className="grid grid-cols-2 gap-2 text-center mt-0.5">
-                <div className="bg-[#1c1917] border border-emerald-900/60 rounded-lg p-1.5 flex items-center justify-between px-2.5">
-                  <span className="text-[9px] font-mono text-emerald-400/90 uppercase font-black">[ATK]</span>
-                  <span className="text-xs sm:text-sm font-black font-mono text-emerald-300 tabular-nums">
+              <div className="grid grid-cols-2 gap-1.5 text-center mt-0.5">
+                <div className="bg-[#1c1917] border border-emerald-900/60 rounded-lg p-1.5 flex items-center justify-between px-2">
+                  <span className="inline-flex items-center gap-1 text-[9px] font-mono text-emerald-400/90 uppercase font-black">
+                    <SwordsIcon className="w-3 h-3" />
+                    <span>ATK</span>
+                  </span>
+                  <span className="text-xs font-black font-mono text-emerald-300 tabular-nums">
                     {inspectedCard.attack}
                   </span>
                 </div>
-                <div className="bg-[#1c1917] border border-stone-800 rounded-lg p-1.5 flex items-center justify-between px-2.5">
-                  <span className="text-[9px] font-mono text-stone-400 uppercase font-black">[DEF]</span>
-                  <span className="text-xs sm:text-sm font-black font-mono text-stone-200 tabular-nums">
+                <div className="bg-[#1c1917] border border-stone-800 rounded-lg p-1.5 flex items-center justify-between px-2">
+                  <span className="inline-flex items-center gap-1 text-[9px] font-mono text-stone-400 uppercase font-black">
+                    <ShieldIcon className="w-3 h-3" />
+                    <span>DEF</span>
+                  </span>
+                  <span className="text-xs font-black font-mono text-stone-200 tabular-nums">
                     {inspectedCard.defense ?? 0}
                   </span>
                 </div>
@@ -661,11 +714,11 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       {/* =====================================================================
           ÁREA CENTRAL / DIREITA: TOPO (DECK EM EDIÇÃO) + INFERIOR (CATÁLOGO)
          ===================================================================== */}
-      <section className="relative z-10 flex-1 flex flex-col h-full overflow-hidden p-3 sm:p-5 gap-3.5">
+      <section className="relative z-10 w-[70%] flex-1 flex flex-col h-full overflow-hidden p-[clamp(6px,1.8vh,20px)] safe-pad-right gap-[clamp(6px,1.5vh,14px)]">
         {/* -------------------------------------------------------------------
             CENTRO SUPERIOR: DECK EM EDIÇÃO (INPUT DE NOME, CONTAGEM E SALVAR)
            ------------------------------------------------------------------- */}
-        <div className="bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5 shrink-0 max-h-[38vh] backdrop-blur-md">
+        <div className="bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(8px,1.6vh,14px)] shadow-xl flex flex-col gap-2 shrink-0 max-h-[38%] backdrop-blur-md">
           {/* Barra Superior do Deck em Edição */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-amber-900/50">
             <div className="flex items-center gap-3 flex-1 min-w-[240px]">
@@ -815,46 +868,47 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
         {/* -------------------------------------------------------------------
             CENTRO / INFERIOR: CATÁLOGO DE CARTAS (PESQUISA + FILTROS + GRID)
            ------------------------------------------------------------------- */}
-        <div className="flex-1 bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-3.5 shadow-xl flex flex-col gap-3 overflow-hidden backdrop-blur-md">
+        <div className="flex-1 bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(8px,1.6vh,14px)] shadow-xl flex flex-col gap-2 overflow-hidden backdrop-blur-md">
           {/* Barra Superior: Título, Quantidade de Cartas Disponíveis, Busca e Filtros */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-amber-900/50">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-900/50">
             {/* Lado Esquerdo: Título e Badge de Cartas Disponíveis no Catálogo */}
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-mono font-black text-amber-400">𓂀</span>
-                <h2 className="text-sm sm:text-base font-black font-serif text-amber-300 uppercase tracking-wider">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <MillenniumEyeIcon className="w-5 h-4 text-amber-400 shrink-0" />
+                <h2 className="text-[clamp(11px,2vh,16px)] font-black font-serif text-amber-300 uppercase tracking-wider">
                   {isPt ? 'Catálogo de Cartas' : 'Card Catalog'}
                 </h2>
               </div>
 
               {/* Badge de Destaque da Onda 1 (200+ cartas disponíveis) */}
-              <div className="px-2.5 py-1 rounded-full bg-[#1c1917] border border-amber-800/60 shadow flex items-center gap-1.5">
-                <span className="text-[10px] font-mono font-black text-amber-200">
+              <div className="px-2 py-0.5 rounded-full bg-[#1c1917] border border-amber-800/60 shadow flex items-center gap-1.5">
+                <span className="text-[clamp(8.5px,1.35vh,10px)] font-mono font-black text-amber-200">
                   {isPt
-                    ? `[Catálogo: ${catalogCards.length > 200 ? '200+ cartas' : `${catalogCards.length} cartas`} • ${filteredCatalog.length} exibidas]`
-                    : `[Catalog: ${catalogCards.length > 200 ? '200+ cards' : `${catalogCards.length} cards`} • ${filteredCatalog.length} shown]`}
+                    ? `${catalogCards.length > 200 ? '200+ cartas' : `${catalogCards.length} cartas`} • ${filteredCatalog.length} exibidas`
+                    : `${catalogCards.length > 200 ? '200+ cards' : `${catalogCards.length} cards`} • ${filteredCatalog.length} shown`}
                 </span>
               </div>
             </div>
 
-            {/* Centro / Direita: Input de Pesquisa Instantânea */}
-            <div className="flex items-center gap-2 flex-1 max-w-sm min-w-[200px]">
+            {/* Centro / Direita: Input de Pesquisa Instantânea com SVG */}
+            <div className="flex items-center gap-2 flex-1 max-w-sm min-w-[160px]">
               <div className="relative w-full">
+                <SearchIcon className="w-3.5 h-3.5 text-amber-500/70 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     isPt
-                      ? 'Buscar por nome, tipo, atributo ou efeito...'
-                      : 'Search by name, type, attribute or effect...'
+                      ? 'Buscar por nome, tipo ou efeito...'
+                      : 'Search by name, type or effect...'
                   }
-                  className="w-full px-3 py-1.5 rounded-xl bg-[#1c1917] border border-amber-900/60 focus:border-amber-400 text-xs text-stone-100 placeholder-stone-600 focus:outline-none font-mono shadow-inner"
+                  className="w-full pl-8 pr-7 py-1 rounded-xl bg-[#1c1917] border border-amber-900/60 focus:border-amber-400 text-[clamp(10px,1.55vh,12px)] text-stone-100 placeholder-stone-600 focus:outline-none font-mono shadow-inner"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white cursor-pointer p-0.5"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white cursor-pointer p-0.5"
                     title={isPt ? 'Limpar busca' : 'Clear search'}
                   >
                     <CloseIcon className="w-3.5 h-3.5" />

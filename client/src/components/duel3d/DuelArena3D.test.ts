@@ -6,6 +6,11 @@ import {
   DuelArena3DProps,
   computeHandCardTransform,
   isTacticalPillVisible,
+  computeAttackLungeState,
+  computeFlipRevealState,
+  computeSlamDropState,
+  computeCollisionHitState,
+  getZoneWorldCoord,
 } from './DuelArena3D';
 
 function createMockCardInstance(
@@ -427,5 +432,93 @@ describe('DuelArena3D Component Contract, 3D Hand Fan, Spatial Zones, Callbacks 
 
     expect(isVisibleWhenAttacker).toBe(true);
     expect(isVisibleWhenTargeted).toBe(true);
+  });
+
+  it('should evaluate 60 FPS attack lunge keyframes across WINDUP, CHARGE, IMPACT, and RETURN phases', () => {
+    // Arrange
+    const originX = 0;
+    const originZ = 1.35;
+    const targetX = 2.42;
+    const targetZ = -1.45;
+
+    // Act
+    const windup = computeAttackLungeState(0.08, originX, originZ, targetX, targetZ, true);
+    const charge = computeAttackLungeState(0.35, originX, originZ, targetX, targetZ, true);
+    const impact = computeAttackLungeState(0.52, originX, originZ, targetX, targetZ, true);
+    const finished = computeAttackLungeState(1.0, originX, originZ, targetX, targetZ, true);
+
+    // Assert
+    expect(windup.phase).toBe('WINDUP');
+    expect(windup.z).toBeGreaterThan(originZ); // Pulls back before lunging forward
+    expect(windup.y).toBeGreaterThan(0.055);
+
+    expect(charge.phase).toBe('CHARGE');
+    expect(charge.scale).toBeGreaterThan(1.08);
+    expect(charge.yawOffset).not.toBe(0); // Diagonal target yaw aim
+
+    expect(impact.phase).toBe('IMPACT');
+    expect(impact.z).toBeLessThan(0); // Reaches opponent side
+    expect(impact.z).toBeGreaterThan(targetZ); // Stops at card-edge collision margin
+
+    expect(finished.phase).toBe('RETURN');
+    expect(finished.x).toBeCloseTo(originX, 4);
+    expect(finished.z).toBeCloseTo(originZ, 4);
+    expect(finished.y).toBeCloseTo(0.055, 4);
+    expect(finished.scale).toBeCloseTo(1.0, 4);
+  });
+
+  it('should perform a full 180-degree 3D flip reveal (PI -> 0) with floor-clearance lift above half card width', () => {
+    // Arrange
+    const halfCardWidth = 1.52 / 2; // 0.76
+
+    // Act
+    const start = computeFlipRevealState(0, true);
+    const mid = computeFlipRevealState(0.5, true);
+    const end = computeFlipRevealState(1, true);
+    const faceUpPivot = computeFlipRevealState(0.5, false);
+
+    // Assert
+    expect(start.rotZ).toBeCloseTo(Math.PI, 4);
+    expect(start.pastMidpoint).toBe(false);
+
+    expect(mid.rotZ).toBeCloseTo(Math.PI / 2, 4);
+    expect(mid.yOffset).toBeGreaterThan(halfCardWidth); // Prevents clipping through stone playmat
+    expect(mid.pastMidpoint).toBe(true);
+
+    expect(end.rotZ).toBeCloseTo(0, 4);
+    expect(end.yOffset).toBeCloseTo(0, 4);
+
+    // Face-up ATK <-> DEF toggle keeps rotZ at 0
+    expect(faceUpPivot.rotZ).toBe(0);
+    expect(faceUpPivot.yOffset).toBeGreaterThan(0);
+  });
+
+  it('should evaluate slam drop and directional collision hit recoil keyframes cleanly', () => {
+    // Arrange & Act
+    const slamStart = computeSlamDropState(0);
+    const slamLanded = computeSlamDropState(0.6);
+    const slamEnd = computeSlamDropState(1);
+
+    const hitPlayerPeak = computeCollisionHitState(0.25, true);
+    const hitOpponentPeak = computeCollisionHitState(0.25, false);
+    const hitEnd = computeCollisionHitState(1, true);
+
+    const p1Mon2 = getZoneWorldCoord(true, 'MONSTER', 2);
+    const p2St0 = getZoneWorldCoord(false, 'SPELL_TRAP', 0);
+
+    // Assert
+    expect(slamStart.yOffset).toBeGreaterThan(2.0);
+    expect(slamStart.hasLanded).toBe(false);
+    expect(slamLanded.hasLanded).toBe(true);
+    expect(slamEnd.yOffset).toBeCloseTo(0, 4);
+
+    expect(hitPlayerPeak.offsetZ).not.toBe(hitOpponentPeak.offsetZ);
+    expect(hitEnd.offsetX).toBeCloseTo(0, 5);
+    expect(hitEnd.offsetY).toBeCloseTo(0, 5);
+    expect(hitEnd.offsetZ).toBeCloseTo(0, 5);
+    expect(hitEnd.scale).toBeCloseTo(1, 5);
+
+    expect(p1Mon2).toEqual({ x: 0, z: 1.35 });
+    expect(p2St0).toEqual({ x: -4.84, z: -3.95 });
   });
 });

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   SettingsIcon,
   SurrenderIcon,
@@ -21,6 +23,30 @@ import {
   VolumeMuteIcon,
   GlobeIcon,
   CheckIcon,
+  MillenniumEyeIcon,
+  AlertTriangleIcon,
+  ShieldIcon,
+  BoltIcon,
+  FlameIcon,
+  SparklesIcon,
+  LockIcon,
+  SearchIcon,
+  CrosshairIcon,
+  RotateCwIcon,
+  RotateCcwIcon,
+  ClockIcon,
+  TrophyIcon,
+  SkullIcon,
+  EyeOffIcon,
+  ArrowUpIcon,
+  BotIcon,
+  CloudCheckIcon,
+  UserIcon,
+  LogInIcon,
+  RotatePhoneIcon,
+  LoaderIcon,
+  ExpandIcon,
+  LayersIcon,
 } from './HudIcons';
 
 describe('HudIcons - Tactical SVG Icon Suite', () => {
@@ -120,5 +146,81 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
     expect(volume.props.className).toBe('w-5 h-5');
     expect(mute.props.className).toBe('w-5 h-5');
     expect(globe.props.className).toBe('w-5 h-5');
+  });
+
+  it('should render all extended tactical, VFX, auth, and mobile orientation SVG icons with aria-hidden', () => {
+    // Arrange
+    const extendedIcons = [
+      MillenniumEyeIcon,
+      AlertTriangleIcon,
+      ShieldIcon,
+      BoltIcon,
+      FlameIcon,
+      SparklesIcon,
+      LockIcon,
+      SearchIcon,
+      CrosshairIcon,
+      RotateCwIcon,
+      RotateCcwIcon,
+      ClockIcon,
+      TrophyIcon,
+      SkullIcon,
+      EyeOffIcon,
+      ArrowUpIcon,
+      BotIcon,
+      CloudCheckIcon,
+      UserIcon,
+      LogInIcon,
+      RotatePhoneIcon,
+      LoaderIcon,
+      ExpandIcon,
+      LayersIcon,
+    ];
+
+    // Act
+    const rendered = extendedIcons.map((IconFn) => IconFn({}));
+
+    // Assert
+    expect(rendered).toHaveLength(24);
+    for (const el of rendered) {
+      expect(el).toBeTruthy();
+      expect((el as React.ReactElement).type).toBe('svg');
+      expect((el as React.ReactElement).props['aria-hidden']).toBe('true');
+      expect(typeof (el as React.ReactElement).props.viewBox).toBe('string');
+    }
+  });
+
+  it('should contain zero raw emoji or non-SVG Unicode pictograph icons across all client UI components', () => {
+    // Arrange
+    const uiDir = path.resolve(__dirname, '..');
+    const filesToAudit = [
+      path.resolve(uiDir, '../App.tsx'),
+      path.resolve(uiDir, 'AuthModal.tsx'),
+      path.resolve(uiDir, 'GameMenu.tsx'),
+      path.resolve(uiDir, 'DeckBuilder.tsx'),
+      path.resolve(uiDir, 'SettingsModal.tsx'),
+      path.resolve(uiDir, 'OrientationGuard.tsx'),
+      path.resolve(uiDir, 'Playmat.tsx'),
+      path.resolve(uiDir, 'duel3d/DuelArena3D.tsx'),
+      path.resolve(uiDir, 'duel3d/cardTextureGenerator.ts'),
+    ];
+    const forbiddenIconRegex =
+      /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{13000}-\u{1342F}\u{25B2}\u{25CF}\u{2B50}\u{2190}-\u{21FF}\u{2794}\u{2139}\uFE0F]/u;
+
+    // Act
+    const violations: string[] = [];
+    for (const filePath of filesToAudit) {
+      const lines = fs.readFileSync(filePath, 'utf8').split('\n');
+      lines.forEach((line, idx) => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('//') || trimmed.startsWith('*') || line.includes('replace(/')) return;
+        if (forbiddenIconRegex.test(line)) {
+          violations.push(`${path.basename(filePath)}:${idx + 1}`);
+        }
+      });
+    }
+
+    // Assert
+    expect(violations).toEqual([]);
   });
 });

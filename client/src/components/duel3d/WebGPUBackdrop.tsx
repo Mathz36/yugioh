@@ -71,7 +71,7 @@ export const WebGPUBackdrop: React.FC<WebGPUBackdropProps> = ({
         vTex.colorSpace = THREE.SRGBColorSpace;
         videoTexture = vTex;
 
-        const videoPlaneGeom = new THREE.PlaneGeometry(25, 14);
+        const videoPlaneGeom = new THREE.PlaneGeometry(32, 18);
         const videoPlaneMat = new THREE.MeshBasicMaterial({
           map: vTex,
           transparent: true,

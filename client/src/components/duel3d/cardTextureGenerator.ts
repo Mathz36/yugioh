@@ -184,8 +184,25 @@ export function createCardFaceTexture(
   } else {
     const level = Math.max(1, Math.min(12, cardData.level ?? 4));
     ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('★'.repeat(level), 236, 56);
+    const starStep = 13;
+    const starOuter = 5.2;
+    const starInner = 2.3;
+    const startX = 230;
+    const starY = 55;
+    for (let s = 0; s < level; s++) {
+      const cx = startX - s * starStep;
+      ctx.beginPath();
+      for (let p = 0; p < 10; p++) {
+        const radius = p % 2 === 0 ? starOuter : starInner;
+        const angle = (Math.PI / 5) * p - Math.PI / 2;
+        const px = cx + Math.cos(angle) * radius;
+        const py = starY + Math.sin(angle) * radius;
+        if (p === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   ctx.textAlign = 'left';
 

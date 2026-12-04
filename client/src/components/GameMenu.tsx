@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { soundtrackManager } from '../utils/SoundtrackManager';
+import { soundFX } from '../utils/soundFX';
 import { getUserSettings, UserSettings } from '../utils/settings';
 import { SettingsModal } from './SettingsModal';
 import { WebGPUBackdrop } from './duel3d/WebGPUBackdrop';
@@ -10,6 +11,10 @@ import {
   SettingsIcon,
   LogoutIcon,
   ChevronRightIcon,
+  MillenniumEyeIcon,
+  LockIcon,
+  StarIcon,
+  BotIcon,
 } from './icons/HudIcons';
 
 interface GameMenuProps {
@@ -32,6 +37,7 @@ export const GameMenu: React.FC<GameMenuProps> = ({
     const currentSettings = getUserSettings(userNickname);
     setSettings(currentSettings);
     soundtrackManager.setMuted(currentSettings.soundMuted);
+    soundFX.setMuted(currentSettings.soundMuted);
     soundtrackManager.playMenuMusic();
   }, [userNickname]);
 
@@ -52,7 +58,7 @@ export const GameMenu: React.FC<GameMenuProps> = ({
   const isPt = settings.language === 'pt';
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans">
       {/* 1. Background 3D WebGPU Nativo (VideoTexture + Partículas + Geometria Sagrada) */}
       <WebGPUBackdrop
         variant="menu"
@@ -65,163 +71,170 @@ export const GameMenu: React.FC<GameMenuProps> = ({
         className="absolute inset-0 pointer-events-none z-[3]"
         style={{
           background:
-            'linear-gradient(90deg, rgba(12,10,9,0.95) 0%, rgba(20,18,16,0.85) 28%, rgba(20,18,16,0.2) 50%, rgba(0,0,0,0) 70%)',
+            'linear-gradient(90deg, rgba(12,10,9,0.95) 0%, rgba(20,18,16,0.85) 30%, rgba(20,18,16,0.2) 52%, rgba(0,0,0,0) 72%)',
         }}
       />
 
-      {/* 3. Coluna Lateral do Menu no Lado Esquerdo (Dark Stone & Aged Gold Tablet) */}
-      <aside className="relative z-10 h-full w-full max-w-sm sm:max-w-md flex flex-col justify-between p-6 sm:p-8 overflow-y-auto bg-[#141210]/95 border-r border-amber-900/60 shadow-[8px_0_35px_rgba(0,0,0,0.85)] backdrop-blur-md">
+      {/* 3. Coluna Lateral do Menu no Lado Esquerdo (Proporcional por % para Mobile Horizontal e Desktop) */}
+      <aside className="relative z-10 h-full w-[min(48%,448px)] min-w-[270px] flex flex-col justify-between p-[clamp(10px,2.8vh,32px)] safe-pad-left overflow-y-auto bg-[#141210]/95 border-r border-amber-900/60 shadow-[8px_0_35px_rgba(0,0,0,0.85)] backdrop-blur-md">
         
-        {/* Topo: Emblema e Título */}
-        <div className="space-y-4">
-          <div className="flex items-center space-x-3">
-            <span className="text-4xl text-amber-400 drop-shadow-[0_2px_12px_rgba(245,158,11,0.5)]">
-              𓂀
+        {/* Topo: Emblema SVG e Título */}
+        <div className="space-y-[clamp(4px,1.4vh,16px)] shrink-0">
+          <div className="flex items-center space-x-2.5">
+            <span className="text-amber-400 drop-shadow-[0_2px_12px_rgba(245,158,11,0.5)]">
+              <MillenniumEyeIcon className="w-[clamp(26px,4.8vh,40px)] h-[clamp(20px,3.8vh,30px)]" />
             </span>
-            <div className="h-6 w-[2px] bg-amber-600/40" />
-            <span className="text-xs font-mono tracking-widest text-amber-400/80 uppercase">
-              [DUEL MONSTERS]
+            <div className="h-[clamp(14px,2.8vh,24px)] w-[2px] bg-amber-600/40" />
+            <span className="text-[clamp(9px,1.5vh,12px)] font-mono tracking-widest text-amber-400/80 uppercase">
+              DUEL MONSTERS
             </span>
           </div>
 
           <div>
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black font-serif tracking-wider text-amber-300 uppercase drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)]">
+            <h1 className="text-[clamp(1.15rem,4.6vh,2.9rem)] leading-[1.05] font-black font-serif tracking-wider text-amber-300 uppercase drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)]">
               {isPt ? 'Reino dos' : 'Duelist'}
               <br />
               {isPt ? 'Duelistas' : 'Kingdom'}
             </h1>
-            <p className="text-xs sm:text-sm text-stone-300 font-mono tracking-wider mt-2">
-              {isPt ? 'Bem-vindo, Duelista' : 'Welcome, Duelist'}{' '}
-              <span className="text-amber-400 font-bold">[{userNickname}]</span>
+            <p className="text-[clamp(9.5px,1.7vh,13px)] text-stone-300 font-mono tracking-wider mt-1 truncate">
+              {isPt ? 'Duelista:' : 'Duelist:'}{' '}
+              <span className="text-amber-400 font-bold">{userNickname}</span>
             </p>
           </div>
         </div>
 
         {/* Centro: Opções Verticais do Menu Tático */}
-        <nav aria-label="Menu Principal" className="w-full space-y-3 sm:space-y-3.5 my-6 sm:my-8">
+        <nav aria-label="Menu Principal" className="w-full space-y-[clamp(6px,1.4vh,14px)] my-[clamp(8px,2vh,28px)]">
           
-          {/* Opção 1: [SOLO] Duelo Solo (vs Bot - Seto Kaiba) */}
+          {/* Opção 1: Duelo Solo (vs Bot - Seto Kaiba) */}
           <button
             onClick={handleStartDuel}
-            className="w-full p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-[#1c1917] to-[#141210] border-2 border-amber-600/80 hover:border-amber-400 shadow-[0_4px_25px_rgba(0,0,0,0.85)] hover:shadow-[0_4px_30px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between text-left cursor-pointer transform hover:-translate-y-0.5 active:scale-[0.99]"
+            className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-gradient-to-r from-amber-950/40 via-[#1c1917] to-[#141210] border-2 border-amber-600/80 hover:border-amber-400 shadow-[0_4px_25px_rgba(0,0,0,0.85)] hover:shadow-[0_4px_30px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5 active:scale-[0.99]"
           >
-            <div className="flex items-center space-x-3.5">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#292524] border border-amber-600/80 flex items-center justify-center text-amber-300 shadow-inner uppercase shrink-0 group-hover:scale-105 transition-transform">
-                <SwordsIcon className="w-6 h-6" />
+            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-600/80 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
+                <SwordsIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm sm:text-base font-black text-amber-300 group-hover:text-amber-200 font-serif tracking-wide">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h2 className="text-[clamp(11px,2.1vh,16px)] font-black text-amber-300 group-hover:text-amber-200 font-serif tracking-wide truncate">
                     {isPt ? 'Duelo Solo (vs Bot)' : 'Solo Duel (vs Bot)'}
                   </h2>
-                  <span className="px-1.5 py-0.5 text-[9px] font-mono font-black uppercase tracking-wider rounded bg-amber-500 text-stone-950">
-                    [BOT • KAIBA]
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider rounded bg-amber-500 text-stone-950 shrink-0">
+                    <BotIcon className="w-2.5 h-2.5" />
+                    <span>KAIBA</span>
                   </span>
                 </div>
-                <p className="text-[11px] sm:text-xs text-stone-300/80 mt-0.5 leading-snug">
+                <p className="text-[clamp(9px,1.45vh,12px)] text-stone-300/80 mt-0.5 leading-snug line-clamp-1">
                   {isPt
                     ? 'Desafie a IA de Seto Kaiba com seu deck principal ativo.'
                     : 'Challenge Seto Kaiba AI with your active main deck.'}
                 </p>
               </div>
             </div>
-            <span className="text-amber-400 group-hover:translate-x-1.5 transition-transform pr-1">
-              <ChevronRightIcon className="w-5 h-5" />
+            <span className="text-amber-400 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
+              <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
             </span>
           </button>
 
-          {/* Opção 2: [PVP] Duelo Online (PvP) */}
-          <div className="w-full p-3.5 sm:p-4 rounded-2xl bg-[#141210]/80 border border-stone-800/80 flex items-center justify-between text-left opacity-60">
-            <div className="flex items-center space-x-3.5">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#1c1917] border border-stone-800 flex items-center justify-center text-stone-500 shrink-0">
-                <PvPIcon className="w-6 h-6" />
+          {/* Opção 2: Duelo Online (PvP) */}
+          <div className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#141210]/80 border border-stone-800/80 flex items-center justify-between gap-2 text-left opacity-60">
+            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#1c1917] border border-stone-800 flex items-center justify-center text-stone-500 shrink-0">
+                <PvPIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
               </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h2 className="text-sm sm:text-base font-bold text-stone-400 font-serif tracking-wide">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-400 font-serif tracking-wide truncate">
                     {isPt ? 'Duelo Online (PvP)' : 'Online Duel (PvP)'}
                   </h2>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase tracking-wider bg-stone-800 text-stone-400 border border-stone-700">
-                    {isPt ? '[EM BREVE]' : '[SOON]'}
+                  <span className="px-1.5 py-0.5 rounded text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider bg-stone-800 text-stone-400 border border-stone-700 shrink-0">
+                    {isPt ? 'EM BREVE' : 'SOON'}
                   </span>
                 </div>
-                <p className="text-[11px] sm:text-xs text-stone-500 mt-0.5">
+                <p className="text-[clamp(9px,1.45vh,12px)] text-stone-500 mt-0.5 line-clamp-1">
                   {isPt
                     ? 'Partidas competitivas em tempo real contra outros duelistas.'
                     : 'Real-time competitive matches against other duelists.'}
                 </p>
               </div>
             </div>
-            <span className="text-stone-500 font-mono text-[10px] font-bold pr-1">
-              {isPt ? '[BLOQUEADO]' : '[LOCKED]'}
+            <span
+              className="text-stone-500 flex items-center gap-1 font-mono text-[9px] font-bold pr-0.5 shrink-0"
+              title={isPt ? 'Bloqueado' : 'Locked'}
+            >
+              <LockIcon className="w-3.5 h-3.5" />
             </span>
           </div>
 
-          {/* Opção 3: [DECK] Construtor de Decks */}
+          {/* Opção 3: Construtor de Decks */}
           <button
             onClick={handleOpenDeckBuilder}
-            className="w-full p-3.5 sm:p-4 rounded-2xl bg-[#1c1917]/90 border border-amber-800/70 hover:border-amber-500 shadow-md hover:shadow-[0_4px_20px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between text-left cursor-pointer transform hover:-translate-y-0.5"
+            className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/90 border border-amber-800/70 hover:border-amber-500 shadow-md hover:shadow-[0_4px_20px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
           >
-            <div className="flex items-center space-x-3.5">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shadow-inner uppercase shrink-0 group-hover:scale-105 transition-transform">
-                <DeckCardsIcon className="w-6 h-6" />
+            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
+                <DeckCardsIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
               </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h2 className="text-sm sm:text-base font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
                     {isPt ? 'Construtor de Decks' : 'Deck Builder'}
                   </h2>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase tracking-wider bg-amber-950/90 text-amber-300 border border-amber-700/60">
-                    {isPt ? '[3 DECKS]' : '[3 SLOTS]'}
+                  <span className="px-1.5 py-0.5 rounded text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider bg-amber-950/90 text-amber-300 border border-amber-700/60 shrink-0">
+                    {isPt ? '3 DECKS' : '3 SLOTS'}
                   </span>
                 </div>
-                <p className="text-[11px] sm:text-xs text-stone-300/80 mt-0.5">
-                  {isPt
-                    ? 'Monte até 3 decks personalizados e escolha seu Deck Principal ★.'
-                    : 'Build up to 3 custom decks and select your Active Main Deck ★.'}
+                <p className="text-[clamp(9px,1.45vh,12px)] text-stone-300/80 mt-0.5 flex items-center gap-1 truncate">
+                  <span className="truncate">
+                    {isPt
+                      ? 'Monte até 3 decks personalizados e defina o Principal'
+                      : 'Build up to 3 custom decks and set your Active Main'}
+                  </span>
+                  <StarIcon className="w-3 h-3 text-amber-400 shrink-0 inline-block" />
                 </p>
               </div>
             </div>
-            <span className="text-stone-400 group-hover:text-amber-400 group-hover:translate-x-1.5 transition-transform pr-1">
-              <ChevronRightIcon className="w-5 h-5" />
+            <span className="text-stone-400 group-hover:text-amber-400 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
+              <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
             </span>
           </button>
 
-          {/* Opção 4: [CFG] Configurações */}
+          {/* Opção 4: Configurações */}
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="w-full p-3.5 sm:p-4 rounded-2xl bg-[#141210]/95 border border-stone-800 hover:border-amber-700/70 shadow-md transition-all group flex items-center justify-between text-left cursor-pointer transform hover:-translate-y-0.5"
+            className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#141210]/95 border border-stone-800 hover:border-amber-700/70 shadow-md transition-all group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
           >
-            <div className="flex items-center space-x-3.5">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#1c1917] border border-stone-700 flex items-center justify-center text-stone-300 shadow-inner uppercase shrink-0 group-hover:rotate-45 transition-transform">
-                <SettingsIcon className="w-6 h-6" />
+            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#1c1917] border border-stone-700 flex items-center justify-center text-stone-300 shadow-inner shrink-0 group-hover:rotate-45 transition-transform">
+                <SettingsIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
               </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-stone-200 group-hover:text-amber-300 font-serif tracking-wide transition-colors">
+              <div className="min-w-0">
+                <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-200 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
                   {isPt ? 'Configurações' : 'Settings'}
                 </h2>
-                <p className="text-[11px] sm:text-xs text-stone-400 mt-0.5 font-mono">
+                <p className="text-[clamp(8.5px,1.4vh,11.5px)] text-stone-400 mt-0.5 font-mono truncate">
                   {isPt
-                    ? `Trilha: ${settings.soundMuted ? 'Mudo' : 'Ativa'} • Idioma: ${isPt ? 'PT-BR' : 'EN'}`
-                    : `Music: ${settings.soundMuted ? 'Muted' : 'Active'} • Language: ${isPt ? 'PT-BR' : 'EN'}`}
+                    ? `Áudio: ${settings.soundMuted ? 'Mudo' : 'Ativo'} • Idioma: PT-BR`
+                    : `Audio: ${settings.soundMuted ? 'Muted' : 'Active'} • Language: EN`}
                 </p>
               </div>
             </div>
-            <span className="text-stone-400 group-hover:text-amber-300 group-hover:translate-x-1.5 transition-transform pr-1">
-              <ChevronRightIcon className="w-5 h-5" />
+            <span className="text-stone-400 group-hover:text-amber-300 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
+              <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
             </span>
           </button>
 
         </nav>
 
         {/* Rodapé: Botão de Desconectar e Informações */}
-        <footer className="pt-4 border-t border-amber-900/40 flex items-center justify-between">
-          <span className="text-[10px] text-amber-400/60 font-mono uppercase tracking-wider">
-            {isPt ? '[REINO DOS DUELISTAS]' : '[DUELIST KINGDOM]'}
+        <footer className="pt-[clamp(6px,1.5vh,16px)] border-t border-amber-900/40 flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[clamp(8px,1.3vh,10px)] text-amber-400/60 font-mono uppercase tracking-wider truncate">
+            {isPt ? 'REINO DOS DUELISTAS' : 'DUELIST KINGDOM'}
           </span>
           <button
             onClick={onLogout}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] text-red-400 hover:text-red-200 bg-[#1c1917] hover:bg-red-950/40 border border-stone-800 hover:border-red-900/60 font-mono font-black uppercase tracking-wider transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[clamp(8.5px,1.4vh,10px)] text-red-400 hover:text-red-200 bg-[#1c1917] hover:bg-red-950/40 border border-stone-800 hover:border-red-900/60 font-mono font-black uppercase tracking-wider transition-all cursor-pointer shrink-0"
           >
             <LogoutIcon className="w-3.5 h-3.5 text-red-400" />
             <span>{isPt ? 'SAIR' : 'LOGOUT'}</span>

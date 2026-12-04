@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DuelMatchSession } from '@duel/duel-match-session';
-import { createKaibaDeck } from '@duel/starter-decks';
+import { CLASSIC_CARDS, createKaibaDeck } from '@duel/starter-decks';
 import { CardData, CardInstance, BattlePosition } from '@duel/duel-types';
 import { DuelBot } from '@duel/duel-bot';
 import { soundFX } from '../utils/soundFX';
 import { soundtrackManager } from '../utils/SoundtrackManager';
 import { getUserSettings, UserSettings } from '../utils/settings';
 import { getActiveDeckForDuel } from '../utils/deckStorage';
+import { isCompactLandscapeViewport } from '../utils/responsiveLayout';
 import { SettingsModal } from './SettingsModal';
-import { DuelArena3D } from './duel3d/DuelArena3D';
+import { DuelArena3D, DestructionZoneHint } from './duel3d/DuelArena3D';
 import { Card3DShowcase } from './duel3d/Card3DShowcase';
+import { getCardBackDataUrl, resolveCardImageUrl } from './duel3d/cardTextureGenerator';
 import {
   SettingsIcon,
   SurrenderIcon,
@@ -18,6 +20,24 @@ import {
   CloseIcon,
   PlusIcon,
   MinusIcon,
+  SwordsIcon,
+  ShieldIcon,
+  StarIcon,
+  BoltIcon,
+  FlameIcon,
+  SparklesIcon,
+  CrosshairIcon,
+  RotateCwIcon,
+  RotateCcwIcon,
+  ClockIcon,
+  TrophyIcon,
+  SkullIcon,
+  EyeOffIcon,
+  ArrowUpIcon,
+  BotIcon,
+  MillenniumEyeIcon,
+  ChevronRightIcon,
+  LayersIcon,
 } from './icons/HudIcons';
 
 export interface PlaymatProps {
@@ -116,7 +136,10 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const [languagePt, setLanguagePt] = useState<boolean>(() => getUserSettings(playerNickname).language === 'pt');
   const [showSurrenderModal, setShowSurrenderModal] = useState<boolean>(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
-  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState<boolean>(false);
+  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isCompactLandscapeViewport(window.innerWidth, window.innerHeight);
+  });
   const [isLogOpen, setIsLogOpen] = useState<boolean>(false);
   const [isFieldInfoOpen, setIsFieldInfoOpen] = useState<boolean>(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => getUserSettings(playerNickname).soundMuted);
@@ -133,22 +156,58 @@ export const Playmat: React.FC<PlaymatProps> = ({
   } | null>(null);
   const [targetHitZone, setTargetHitZone] = useState<{ isPlayer: boolean; zoneIndex: number | null } | null>(null);
   const [destroyedCardUids, setDestroyedCardUids] = useState<string[]>([]);
+  const [destructionHints, setDestructionHints] = useState<DestructionZoneHint[]>([]);
   const [floatingDamage, setFloatingDamage] = useState<{ amount: number; isPlayer: boolean; zoneIndex: number | null } | null>(null);
   const [floatingHeal, setFloatingHeal] = useState<{ amount: number } | null>(null);
 
-  // Dispara a animação visual de destruição de cartas e limpa automaticamente após 600ms,
-  // garantindo que nenhuma carta fique presa invisível (opacity: 0) no tabuleiro
-  const triggerCardDestruction = (uids: string | string[]) => {
+  // Dispara a animação visual de destruição/explosão 3D com hints de coordenada e limpa após 650ms
+  const triggerCardDestruction = (
+    uids: string | string[],
+    hints: DestructionZoneHint[] = []
+  ) => {
     const list = Array.isArray(uids) ? uids : [uids];
     if (list.length === 0) return;
+
+    // Auto-collect zone hints from current session state if caller did not provide them
+    const resolvedHints: DestructionZoneHint[] = [...hints];
+    const hintedUids = new Set(resolvedHints.map((h) => h.uid));
+    for (const uid of list) {
+      if (hintedUids.has(uid)) continue;
+      const p1m = session.player1.monsterZones.findIndex((c) => c?.uid === uid);
+      if (p1m !== -1) {
+        resolvedHints.push({ uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: p1m });
+        continue;
+      }
+      const p2m = session.player2.monsterZones.findIndex((c) => c?.uid === uid);
+      if (p2m !== -1) {
+        resolvedHints.push({ uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: p2m });
+        continue;
+      }
+      const p1s = session.player1.spellTrapZones.findIndex((c) => c?.uid === uid);
+      if (p1s !== -1) {
+        resolvedHints.push({ uid, isPlayer: true, zoneType: 'SPELL_TRAP', zoneIndex: p1s });
+        continue;
+      }
+      const p2s = session.player2.spellTrapZones.findIndex((c) => c?.uid === uid);
+      if (p2s !== -1) {
+        resolvedHints.push({ uid, isPlayer: false, zoneType: 'SPELL_TRAP', zoneIndex: p2s });
+      }
+    }
+
+    if (resolvedHints.length > 0) {
+      setDestructionHints((prev) => [...prev, ...resolvedHints]);
+    }
     setDestroyedCardUids((prev) => [...prev, ...list]);
-    setTimeout(() => {
+    scheduleTimer(() => {
       setDestroyedCardUids((prev) => prev.filter((id) => !list.includes(id)));
-    }, 600);
+      setDestructionHints((prev) => prev.filter((h) => !list.includes(h.uid)));
+    }, 650);
   };
   const [isCameraShaking, setIsCameraShaking] = useState<boolean>(false);
   const [recentDrawnUids, setRecentDrawnUids] = useState<string[]>([]);
-  const [flippedZones, setFlippedZones] = useState<{ isPlayer: boolean; zoneIndex: number }[]>([]);
+  const [flippedZones, setFlippedZones] = useState<
+    { isPlayer: boolean; zoneIndex: number; wasFaceDown?: boolean }[]
+  >([]);
   const [flipEffectBanner, setFlipEffectBanner] = useState<{ cardName: string; action: string } | null>(null);
   const [tacticalTargetSelection, setTacticalTargetSelection] = useState<{
     zoneIndex: number;
@@ -165,10 +224,53 @@ export const Playmat: React.FC<PlaymatProps> = ({
     outcome?: 'HEADS' | 'TAILS';
   } | null>(null);
   const [raigekiActive, setRaigekiActive] = useState<boolean>(false);
+  const [transientFieldVfx, setTransientFieldVfx] = useState<
+    'RAIGEKI' | 'DARK_HOLE' | 'MIRROR_FORCE' | null
+  >(null);
   const [celebratoryBanner, setCelebratoryBanner] = useState<{
     title: string;
     icon?: string;
   } | null>(null);
+
+  const triggerFieldVfx = (
+    kind: 'RAIGEKI' | 'DARK_HOLE' | 'MIRROR_FORCE',
+    durationMs: number = 900
+  ) => {
+    setTransientFieldVfx(kind);
+    scheduleTimer(() => {
+      setTransientFieldVfx((prev) => (prev === kind ? null : prev));
+    }, durationMs);
+  };
+
+  const triggerCameraShake = (durationMs: number = 320) => {
+    setIsCameraShaking(true);
+    scheduleTimer(() => setIsCameraShaking(false), durationMs);
+  };
+
+  // Safe image helper preventing broken 404/CORS thumbnails in banners and modals
+  const safeCardThumb = (rawUrl?: string): string => {
+    return rawUrl ? resolveCardImageUrl(rawUrl) : getCardBackDataUrl();
+  };
+
+  // Strip raw emoji/symbol prefixes from backend match log entries and map to SVG tone
+  const formatLogEntry = (rawLine: string): { kind: 'battle' | 'spell' | 'trap' | 'flip' | 'destroy' | 'info'; text: string } => {
+    const cleaned = rawLine
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+      .replace(/^\s+/, '');
+    const lower = cleaned.toLowerCase();
+    if (lower.includes('batalha') || lower.includes('ataque')) return { kind: 'battle', text: cleaned };
+    if (lower.includes('destru') || lower.includes('sacrif')) return { kind: 'destroy', text: cleaned };
+    if (lower.includes('armadilha') || lower.includes('trap') || lower.includes('mirror') || lower.includes('waboku')) {
+      return { kind: 'trap', text: cleaned };
+    }
+    if (lower.includes('revelado') || lower.includes('flip') || lower.includes('virou')) {
+      return { kind: 'flip', text: cleaned };
+    }
+    if (lower.includes('mágic') || lower.includes('spell') || lower.includes('raigeki')) {
+      return { kind: 'spell', text: cleaned };
+    }
+    return { kind: 'info', text: cleaned };
+  };
 
   // Dispara o Action Banner de ativação de cartas com miniatura 40x56px e tipografia dourada
   const triggerActionBanner = (
@@ -421,17 +523,20 @@ export const Playmat: React.FC<PlaymatProps> = ({
     setSoundMuted(persisted.soundMuted);
     setLanguagePt(persisted.language === 'pt');
     soundtrackManager.setMuted(persisted.soundMuted);
+    soundFX.setMuted(persisted.soundMuted);
   }, [playerNickname]);
 
-  // Controle de Mute
+  // Controle de Mute (trilha sonora + efeitos sonoros SFX)
   useEffect(() => {
     soundtrackManager.setMuted(soundMuted);
+    soundFX.setMuted(soundMuted);
   }, [soundMuted]);
 
   const handleSettingsChangedInPlaymat = (newSettings: UserSettings) => {
     setSoundMuted(newSettings.soundMuted);
     setLanguagePt(newSettings.language === 'pt');
     soundtrackManager.setMuted(newSettings.soundMuted);
+    soundFX.setMuted(newSettings.soundMuted);
   };
 
   // Efeito da Contagem Regressiva de 5 segundos
@@ -478,8 +583,52 @@ export const Playmat: React.FC<PlaymatProps> = ({
       const opponent = session.getOpponentPlayer();
       if (session.matchState.isGameOver) return;
 
+      // Helper para executar magias/armadilhas do Bot disparando explosões 3D e áudio nas cartas destruídas
+      const runBotSpellsWithVfx = () => {
+        const prevP1 = session.player1.monsterZones.map((m, idx) => (m ? { uid: m.uid, idx } : null));
+        const prevP2 = session.player2.monsterZones.map((m, idx) => (m ? { uid: m.uid, idx } : null));
+        const prevBotGyLen = bot.graveyard.length;
+
+        DuelBot.evaluateAndPlaySpellsAndTraps(session);
+
+        const removedHints: DestructionZoneHint[] = [];
+        prevP1.forEach((item) => {
+          if (item && !session.player1.monsterZones.some((m) => m?.uid === item.uid)) {
+            removedHints.push({ uid: item.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: item.idx });
+          }
+        });
+        prevP2.forEach((item) => {
+          if (item && !session.player2.monsterZones.some((m) => m?.uid === item.uid)) {
+            removedHints.push({ uid: item.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: item.idx });
+          }
+        });
+
+        const playedCards = bot.graveyard.slice(prevBotGyLen);
+        const usedDarkHole = playedCards.some(
+          (c) => c.data.effectDefinition?.action === 'DESTROY_ALL_MONSTERS' || c.data.id === '53129443'
+        );
+        const usedRaigeki = playedCards.some(
+          (c) => c.data.effectDefinition?.action === 'DESTROY_OPPONENT_MONSTERS' || c.data.id === '12580477'
+        );
+
+        if (usedDarkHole) {
+          triggerFieldVfx('DARK_HOLE', 900);
+        } else if (usedRaigeki) {
+          triggerFieldVfx('RAIGEKI', 900);
+        }
+
+        if (removedHints.length > 0) {
+          triggerCardDestruction(
+            removedHints.map((h) => h.uid),
+            removedHints
+          );
+          soundFX.playDestruction();
+          triggerCameraShake(450);
+        }
+      };
+
       // 1a. Bot avalia e ativa Magias / posiciona Armadilhas antes de invocar
-      DuelBot.evaluateAndPlaySpellsAndTraps(session);
+      runBotSpellsWithVfx();
       forceUpdate();
       if (session.matchState.isGameOver) return;
 
@@ -488,7 +637,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
         if (session.matchState.isGameOver) return;
 
         // 1c. Reavalia Magias/Armadilhas pós-invocação
-        DuelBot.evaluateAndPlaySpellsAndTraps(session);
+        runBotSpellsWithVfx();
         forceUpdate();
         if (session.matchState.isGameOver) return;
 
@@ -506,7 +655,11 @@ export const Playmat: React.FC<PlaymatProps> = ({
             !item.card.hasAttacked &&
             item.card.turnSummoned !== session.matchState.currentTurn
           )
-          .sort((a, b) => b.card.data.attack - a.card.data.attack);
+          .sort(
+            (a, b) =>
+              session.getEffectiveAttack(b.card, bot, opponent) -
+              session.getEffectiveAttack(a.card, bot, opponent)
+          );
 
         if (botAttackers.length > 0) {
           const attacker = botAttackers[0];
@@ -514,27 +667,30 @@ export const Playmat: React.FC<PlaymatProps> = ({
             .map((m, idx) => ({ card: m, index: idx }))
             .filter((item): item is { card: CardInstance; index: number } => item.card !== null);
 
-          // Determina alvo para calcular vetor direcional (deltaX, deltaY)
-          const target =
+          // Determina alvo único usando ATK efetivo (garante consistência entre lunge 3D e resolução de combate)
+          const selectedBotTarget =
             opponentMonsters.length === 0
               ? null
-              : opponentMonsters.find(
-                  (t) =>
-                    (t.card.position === 'ATTACK' && attacker.card.data.attack > t.card.data.attack) ||
-                    (t.card.position === 'DEFENSE' && attacker.card.data.attack > t.card.data.defense)
-                ) || opponentMonsters[0];
+              : opponentMonsters.find((t) => {
+                  const atkEff = session.getEffectiveAttack(attacker.card, bot, opponent);
+                  const defEff = session.getEffectiveAttack(t.card, opponent, bot);
+                  return (
+                    (t.card.position === 'ATTACK' && atkEff > defEff) ||
+                    (t.card.position === 'DEFENSE' && atkEff > t.card.data.defense)
+                  );
+                }) || opponentMonsters[0];
 
-          const targetZoneIdx = target ? target.index : null;
+          const targetZoneIdx = selectedBotTarget ? selectedBotTarget.index : null;
           const { deltaX, deltaY } = calculateLungeDelta(false, attacker.index, targetZoneIdx);
 
           const proceedWithBotAttack = () => {
-            // Animação de investida do Bot (Lunge) com vetor direcional exato
+            // Animação de investida 3D do Bot (Lunge) com whoosh de ataque
+            soundFX.playAttackStrike();
             setLungingZone({ isPlayer: false, zoneIndex: attacker.index, targetIndex: targetZoneIdx, deltaX, deltaY });
 
             scheduleTimer(() => {
-              soundFX.playAttackStrike();
-              setIsCameraShaking(true);
-              scheduleTimer(() => setIsCameraShaking(false), 280);
+              soundFX.playCollisionImpact(opponentMonsters.length === 0);
+              triggerCameraShake(320);
 
               const finishBotTurn = () => {
                 scheduleTimer(() => {
@@ -654,16 +810,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
                   }
                 );
               } else {
-                // Encontra melhor alvo vulnerável considerando ATK efetivo
-                const target =
-                  opponentMonsters.find((t) => {
-                    const atkEff = session.getEffectiveAttack(attacker.card, bot, opponent);
-                    const defEff = session.getEffectiveAttack(t.card, opponent, bot);
-                    return (
-                      (t.card.position === 'ATTACK' && atkEff > defEff) ||
-                      (t.card.position === 'DEFENSE' && atkEff > t.card.data.defense)
-                    );
-                  }) || opponentMonsters[0];
+                const target = selectedBotTarget || opponentMonsters[0];
 
                 setTargetHitZone({ isPlayer: true, zoneIndex: target.index });
                 scheduleTimer(() => setTargetHitZone(null), 500);
@@ -673,14 +820,18 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
                 // Checa se a carta do jogador estava virada para baixo antes de revelar
                 const wasFaceDown = Boolean(target.card.isFaceDown);
+                const isTargetFlipDefense =
+                  wasFaceDown && target.card.position === 'DEFENSE' && target.card.data.effectType === 'FLIP';
                 if (wasFaceDown) {
-                  setFlippedZones((prev) => [...prev, { isPlayer: true, zoneIndex: target.index }]);
+                  soundFX.playFlipCard(isTargetFlipDefense);
+                  setFlippedZones((prev) => [
+                    ...prev,
+                    { isPlayer: true, zoneIndex: target.index, wasFaceDown: true },
+                  ]);
                   scheduleTimer(() => {
                     setFlippedZones((prev) => prev.filter((z) => !(z.isPlayer && z.zoneIndex === target.index)));
-                  }, 450);
+                  }, 520);
                 }
-
-                const isTargetFlipDefense = wasFaceDown && target.card.position === 'DEFENSE' && target.card.data.effectType === 'FLIP';
 
                 // Checa se o alvo em DEFENSE possui Efeito FLIP (apenas se estava virado para baixo)
                 if (isTargetFlipDefense) {
@@ -826,17 +977,21 @@ export const Playmat: React.FC<PlaymatProps> = ({
               declineText: languagePt ? 'Guardar / Passar' : 'Keep / Pass',
               onConfirm: () => {
                 setPriorityPrompt(null);
-                const botAttackersUids = bot.monsterZones
-                  .filter((m): m is CardInstance => m !== null && m.position === 'ATTACK')
-                  .map((m) => m.uid);
+                const botAttackHints: DestructionZoneHint[] = [];
+                bot.monsterZones.forEach((m, idx) => {
+                  if (m && m.position === 'ATTACK') {
+                    botAttackHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
+                  }
+                });
+                const botAttackersUids = botAttackHints.map((h) => h.uid);
 
                 session.activateMirrorForce(p1.id, playerMirrorCheck.trapZoneIndex);
+                triggerFieldVfx('MIRROR_FORCE', 900);
                 soundFX.playDestruction();
-                setIsCameraShaking(true);
-                scheduleTimer(() => setIsCameraShaking(false), 500);
+                triggerCameraShake(500);
 
                 if (botAttackersUids.length > 0) {
-                  triggerCardDestruction(botAttackersUids);
+                  triggerCardDestruction(botAttackersUids, botAttackHints);
                 }
 
                 triggerActionBanner(
@@ -955,9 +1110,10 @@ export const Playmat: React.FC<PlaymatProps> = ({
                 );
                 if (success) {
                   soundFX.playDestruction();
-                  setIsCameraShaking(true);
-                  scheduleTimer(() => setIsCameraShaking(false), 400);
-                  triggerCardDestruction(summonedUid);
+                  triggerCameraShake(420);
+                  triggerCardDestruction(summonedUid, [
+                    { uid: summonedUid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: summonResult.zoneIndex },
+                  ]);
                   triggerActionBanner(
                     trapName,
                     languagePt
@@ -1274,23 +1430,38 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
   // Executa a mudança de posição e resolução de efeito FLIP com ou sem alvos selecionados
   const executeFlipPositionChange = (zoneIndex: number, selectedTargetUids?: string[]) => {
+    const monsterBeforeFlip = p1.monsterZones[zoneIndex];
+    const wasFaceDown = Boolean(monsterBeforeFlip?.isFaceDown);
+    const oppHintsBefore: DestructionZoneHint[] = [];
+    p2.monsterZones.forEach((m, idx) => {
+      if (m) oppHintsBefore.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
+    });
+
     const posResult = session.changeMonsterPosition(zoneIndex, selectedTargetUids);
     if (posResult.success) {
-      soundFX.playPlaceCard();
-      setFlippedZones((prev) => [...prev, { isPlayer: true, zoneIndex }]);
-      setTimeout(() => {
+      if (wasFaceDown) {
+        soundFX.playFlipCard(Boolean(posResult.flipped && posResult.flipEffect));
+      } else {
+        soundFX.playPlaceCard();
+      }
+      setFlippedZones((prev) => [...prev, { isPlayer: true, zoneIndex, wasFaceDown }]);
+      scheduleTimer(() => {
         setFlippedZones((prev) => prev.filter((z) => !(z.isPlayer && z.zoneIndex === zoneIndex)));
-      }, 450);
+      }, 520);
 
       if (posResult.flipped && posResult.flipEffect) {
         setFlipEffectBanner(posResult.flipEffect);
-        setTimeout(() => setFlipEffectBanner(null), 3000);
+        scheduleTimer(() => setFlipEffectBanner(null), 3000);
 
         if (posResult.flipEffect.action === 'DESTROY_MONSTER') {
           soundFX.playDestruction();
-          const targetUids = posResult.flipEffect.targetCardUids || (posResult.flipEffect.targetCardUid ? [posResult.flipEffect.targetCardUid] : []);
+          triggerCameraShake(380);
+          const targetUids =
+            posResult.flipEffect.targetCardUids ||
+            (posResult.flipEffect.targetCardUid ? [posResult.flipEffect.targetCardUid] : []);
           if (targetUids.length > 0) {
-            triggerCardDestruction(targetUids);
+            const matchedHints = oppHintsBefore.filter((h) => targetUids.includes(h.uid));
+            triggerCardDestruction(targetUids, matchedHints);
           }
           if (posResult.flipEffect.targetName) {
             showNotification(
@@ -1355,14 +1526,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
           const trapTriggered = DuelBot.tryActivateTrapHoleOnSummon(session, p2.id, zoneIndex);
           if (trapTriggered) {
             soundFX.playDestruction();
-            setIsCameraShaking(true);
-            scheduleTimer(() => setIsCameraShaking(false), 400);
-            triggerCardDestruction(summonedUid);
+            triggerCameraShake(420);
+            triggerCardDestruction(summonedUid, [
+              { uid: summonedUid, isPlayer: true, zoneType: 'MONSTER', zoneIndex },
+            ]);
             triggerActionBanner(
               languagePt ? 'Buraco Armadilha' : 'Trap Hole',
               languagePt ? `${summonedName} caiu no Buraco Armadilha do oponente!` : `${summonedName} fell into opponent's Trap Hole!`,
-              '/cards/trap-hole.jpg',
-              '[ARMADILHA]'
+              CLASSIC_CARDS.TRAP_HOLE.imageUrl,
+              'ARMADILHA'
             );
             showNotification(
               languagePt
@@ -1620,16 +1792,17 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
   // Executa a Ativação de Waboku pelo Jogador
   const handleActivateWaboku = (zoneIndex: number) => {
+    const trapCard = p1.spellTrapZones[zoneIndex];
     const success = session.activateWaboku(p1.id, zoneIndex);
     if (success) {
       soundFX.playMagicShield();
       triggerActionBanner(
-        languagePt ? 'Waboku' : 'Waboku',
+        languagePt && trapCard?.data.namePt ? trapCard.data.namePt : 'Waboku',
         languagePt
           ? 'Uma aura sagrada protege seus monstros contra destruição e anula todo dano de batalha neste turno!'
           : 'A sacred aura protects your monsters from destruction and prevents battle damage this turn!',
-        '/cards/waboku.jpg',
-        '[ARMADILHA]'
+        trapCard?.data.imageUrl || CLASSIC_CARDS.WABOKU.imageUrl,
+        'ARMADILHA'
       );
       showNotification(
         languagePt
@@ -1653,18 +1826,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
       action === 'RAIGEKI' ||
       card.data.id === '12580477'
     ) {
-      const oppMonsterUids: string[] = [];
-      p2.monsterZones.forEach((m) => m && oppMonsterUids.push(m.uid));
+      const oppHints: DestructionZoneHint[] = [];
+      p2.monsterZones.forEach((m, idx) => {
+        if (m) oppHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
+      });
 
       soundFX.playAttackStrike();
-      setIsCameraShaking(true);
-      setTimeout(() => setIsCameraShaking(false), 800);
+      triggerCameraShake(650);
+      triggerFieldVfx('RAIGEKI', 920);
 
       setRaigekiActive(true);
-      setTimeout(() => setRaigekiActive(false), 900);
+      scheduleTimer(() => setRaigekiActive(false), 920);
 
-      if (oppMonsterUids.length > 0) {
-        triggerCardDestruction(oppMonsterUids);
+      if (oppHints.length > 0) {
+        triggerCardDestruction(
+          oppHints.map((h) => h.uid),
+          oppHints
+        );
         soundFX.playDestruction();
       }
 
@@ -1678,12 +1856,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
             ? 'Relâmpagos celestiais aniquilam todas as forças do adversário!'
             : 'Heavenly lightning annihilates all opponent monsters!',
           card.data.imageUrl,
-          '[MAGIA]'
+          'MAGIA'
         );
         showNotification(
           languagePt
-            ? `[MAGIA] ${cardDisplayName} ativado! Todos os monstros do oponente foram aniquilados!`
-            : `[SPELL] ${cardDisplayName} activated! All opponent monsters were destroyed!`
+            ? `${cardDisplayName} ativado! Todos os monstros do oponente foram aniquilados!`
+            : `${cardDisplayName} activated! All opponent monsters were destroyed!`
         );
         forceUpdate();
       }
@@ -1692,16 +1870,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
     // Efeito Dark Hole (Buraco Negro): Destrói todos os monstros em ambos os campos
     if (action === 'DESTROY_ALL_MONSTERS') {
-      const allMonsterUids: string[] = [];
-      p1.monsterZones.forEach((m) => m && allMonsterUids.push(m.uid));
-      p2.monsterZones.forEach((m) => m && allMonsterUids.push(m.uid));
+      const allHints: DestructionZoneHint[] = [];
+      p1.monsterZones.forEach((m, idx) => {
+        if (m) allHints.push({ uid: m.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: idx });
+      });
+      p2.monsterZones.forEach((m, idx) => {
+        if (m) allHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
+      });
 
-      if (allMonsterUids.length > 0) {
-        triggerCardDestruction(allMonsterUids);
+      triggerFieldVfx('DARK_HOLE', 950);
+      if (allHints.length > 0) {
+        triggerCardDestruction(
+          allHints.map((h) => h.uid),
+          allHints
+        );
       }
       soundFX.playDestruction();
-      setIsCameraShaking(true);
-      setTimeout(() => setIsCameraShaking(false), 800);
+      triggerCameraShake(650);
 
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
@@ -1713,12 +1898,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
             ? 'O vórtice dimensional destruiu todos os monstros no campo!'
             : 'The dimensional vortex destroyed all monsters on the field!',
           card.data.imageUrl,
-          '[MAGIA]'
+          'MAGIA'
         );
         showNotification(
           languagePt
-            ? `[MAGIA] ${cardDisplayName} ativado! O campo foi aniquilado!`
-            : `[SPELL] ${cardDisplayName} activated! The entire field was destroyed!`
+            ? `${cardDisplayName} ativado! O campo foi aniquilado!`
+            : `${cardDisplayName} activated! The entire field was destroyed!`
         );
         forceUpdate();
       }
@@ -1737,19 +1922,19 @@ export const Playmat: React.FC<PlaymatProps> = ({
         const newlyDrawn = p1.hand.filter((c) => !currentHandUids.has(c.uid)).map((c) => c.uid);
         if (newlyDrawn.length > 0) {
           setRecentDrawnUids(newlyDrawn);
-          setTimeout(() => setRecentDrawnUids([]), 1200);
+          scheduleTimer(() => setRecentDrawnUids([]), 1200);
         }
 
         triggerActionBanner(
           cardDisplayName,
           languagePt ? 'Você comprou 2 cartas do seu deck!' : 'You drew 2 cards from your deck!',
           card.data.imageUrl,
-          '[MAGIA]'
+          'MAGIA'
         );
         showNotification(
           languagePt
-            ? `[MAGIA] ${cardDisplayName} ativado! Você comprou 2 cartas!`
-            : `[SPELL] ${cardDisplayName} activated! You drew 2 cards!`
+            ? `${cardDisplayName} ativado! Você comprou 2 cartas!`
+            : `${cardDisplayName} activated! You drew 2 cards!`
         );
         forceUpdate();
       }
@@ -1759,9 +1944,9 @@ export const Playmat: React.FC<PlaymatProps> = ({
     // Efeito de Recuperação de Vida (Cura): GAIN_LP
     if (action === 'GAIN_LP') {
       const value = Number(card.data.effectDefinition?.value || 1000);
-      soundFX.playDrawCard();
+      soundFX.playHeal();
       setFloatingHeal({ amount: value });
-      setTimeout(() => setFloatingHeal(null), 1400);
+      scheduleTimer(() => setFloatingHeal(null), 1400);
 
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
@@ -1771,12 +1956,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
           cardDisplayName,
           languagePt ? `Você recuperou ${value} Pontos de Vida!` : `You gained ${value} Life Points!`,
           card.data.imageUrl,
-          '[MAGIA]'
+          'MAGIA'
         );
         showNotification(
           languagePt
-            ? `[MAGIA] ${cardDisplayName} ativado! Você recuperou ${value} LP!`
-            : `[SPELL] ${cardDisplayName} activated! You gained ${value} LP!`
+            ? `${cardDisplayName} ativado! Você recuperou ${value} LP!`
+            : `${cardDisplayName} activated! You gained ${value} LP!`
         );
         forceUpdate();
       }
@@ -1786,11 +1971,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
     // Efeito de Dano Direto: INFLICT_DAMAGE
     if (action === 'INFLICT_DAMAGE') {
       const value = Number(card.data.effectDefinition?.value || 800);
-      soundFX.playAttackStrike();
-      setIsCameraShaking(true);
-      setTimeout(() => setIsCameraShaking(false), 350);
+      soundFX.playCollisionImpact(true);
+      triggerCameraShake(360);
+      setTargetHitZone({ isPlayer: false, zoneIndex: null });
+      scheduleTimer(() => setTargetHitZone(null), 460);
       setFloatingDamage({ amount: value, isPlayer: false, zoneIndex: null });
-      setTimeout(() => setFloatingDamage(null), 1400);
+      scheduleTimer(() => setFloatingDamage(null), 1400);
 
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
@@ -1800,12 +1986,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
           cardDisplayName,
           languagePt ? `Causou ${value} de dano direto aos LPs do adversário!` : `Inflicted ${value} direct damage to opponent's LP!`,
           card.data.imageUrl,
-          '[MAGIA]'
+          'MAGIA'
         );
         showNotification(
           languagePt
-            ? `[MAGIA] ${cardDisplayName} causou ${value} de dano direto aos LPs do oponente!`
-            : `[SPELL] ${cardDisplayName} inflicted ${value} direct damage to opponent's LP!`
+            ? `${cardDisplayName} causou ${value} de dano direto aos LPs do oponente!`
+            : `${cardDisplayName} inflicted ${value} direct damage to opponent's LP!`
         );
         forceUpdate();
       }
@@ -1894,14 +2080,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
     if (!attackingCard) return;
 
     // Checa se o Bot possui Mirror Force baixada com turnSet < currentTurn
+    const p1AttackHintsBefore: DestructionZoneHint[] = [];
+    p1.monsterZones.forEach((m, idx) => {
+      if (m && m.position === 'ATTACK') {
+        p1AttackHintsBefore.push({ uid: m.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: idx });
+      }
+    });
     const botMirrorResult = DuelBot.tryActivateMirrorForceOnAttack(session, p2.id);
     if (botMirrorResult.activated) {
+      triggerFieldVfx('MIRROR_FORCE', 900);
       soundFX.playDestruction();
-      setIsCameraShaking(true);
-      setTimeout(() => setIsCameraShaking(false), 500);
+      triggerCameraShake(500);
 
       if (botMirrorResult.destroyedUids.length > 0) {
-        triggerCardDestruction(botMirrorResult.destroyedUids);
+        const matched = p1AttackHintsBefore.filter((h) =>
+          botMirrorResult.destroyedUids.includes(h.uid)
+        );
+        triggerCardDestruction(botMirrorResult.destroyedUids, matched);
       }
 
       triggerActionBanner(
@@ -1909,13 +2104,13 @@ export const Playmat: React.FC<PlaymatProps> = ({
         languagePt
           ? 'O oponente ativou Força Espelho! Seus monstros em modo de ataque foram aniquilados!'
           : 'Opponent activated Mirror Force! Your attack position monsters were destroyed!',
-        '/cards/mirror-force.jpg',
-        '[ARMADILHA]'
+        CLASSIC_CARDS.MIRROR_FORCE.imageUrl,
+        'ARMADILHA'
       );
       showNotification(
         languagePt
-          ? '[FORÇA ESPELHO] O Bot ativou Força Espelho! Seus monstros em modo de ataque foram aniquilados!'
-          : '[MIRROR FORCE] Opponent activated Mirror Force! Your attack position monsters were destroyed!'
+          ? 'O oponente ativou Força Espelho! Seus monstros em modo de ataque foram aniquilados!'
+          : 'Opponent activated Mirror Force! Your attack position monsters were destroyed!'
       );
 
       setSelectedAttackerZone(null);
@@ -1923,23 +2118,21 @@ export const Playmat: React.FC<PlaymatProps> = ({
       return;
     }
 
-    // 3. Efeitos de Ataque: Animação de Investida (Lunge) com vetor direcional exato
+    // 3. Efeitos de Ataque: Investida 3D (Lunge) em 60 FPS com áudio de disparo
     const { deltaX, deltaY } = calculateLungeDelta(true, attackerZone, targetZoneIndex);
+    soundFX.playAttackStrike();
     setLungingZone({ isPlayer: true, zoneIndex: attackerZone, targetIndex: targetZoneIndex, deltaX, deltaY });
     setSelectedAttackerZone(null);
 
-    // Timing do Impacto: Dispara exatamente no clímax do Lunge (280ms)
-    setTimeout(() => {
-      // Disparo do Efeito Sonoro e Camera Shake
-      soundFX.playAttackStrike();
-      setIsCameraShaking(true);
-      setTimeout(() => setIsCameraShaking(false), 280);
+    // Timing do Impacto: Dispara exatamente na janela de colisão hit-stop do Lunge (265ms)
+    scheduleTimer(() => {
+      soundFX.playCollisionImpact(targetZoneIndex === null);
+      triggerCameraShake(320);
 
-      // VFX no Destino (Anel de impacto / Explosão)
+      // VFX no Destino (Onda de choque + Recoil shake)
       setTargetHitZone({ isPlayer: false, zoneIndex: targetZoneIndex });
-      setTimeout(() => setTargetHitZone(null), 500);
+      scheduleTimer(() => setTargetHitZone(null), 480);
 
-      // Calcular Dano e Destruição para Feedback Visual com ATK Efetivo
       const attackerEffAtk = session.getEffectiveAttack(attackingCard, p1, p2);
       const isBotWaboku = session.isWabokuActiveForPlayerId === p2.id;
       const isPlayerWaboku = session.isWabokuActiveForPlayerId === p1.id;
@@ -1951,80 +2144,102 @@ export const Playmat: React.FC<PlaymatProps> = ({
           soundFX.playMagicShield();
           showNotification(
             languagePt
-              ? '[WABOKU] O oponente está protegido pela aura sagrada de Waboku! O dano direto foi anulado!'
-              : '[WABOKU] Opponent is protected by Waboku! Direct damage was negated!'
+              ? 'O oponente está protegido pela aura sagrada de Waboku! O dano direto foi anulado!'
+              : 'Opponent is protected by Waboku! Direct damage was negated!'
           );
         } else {
           setFloatingDamage({ amount: dmg, isPlayer: false, zoneIndex: null });
-          setTimeout(() => setFloatingDamage(null), 1200);
+          scheduleTimer(() => setFloatingDamage(null), 1200);
         }
       } else if (defendingCard) {
         // Monstro vs Monstro
         const defenderEffAtk = session.getEffectiveAttack(defendingCard, p2, p1);
 
-        // Se a carta defensora estava virada para baixo, revela e aciona animação 3D de flip
+        // IMPORTANT: Do NOT mutate defendingCard.isFaceDown before session.declareAttack()
+        // because declareAttack checks wasFaceDown internally to trigger FLIP effects!
         const wasFaceDown = Boolean(defendingCard.isFaceDown);
-        if (wasFaceDown) {
-          defendingCard.isFaceDown = false;
-          setFlippedZones((prev) => [...prev, { isPlayer: false, zoneIndex: targetZoneIndex! }]);
-          setTimeout(() => {
-            setFlippedZones((prev) => prev.filter((z) => !(!z.isPlayer && z.zoneIndex === targetZoneIndex)));
-          }, 450);
-        }
+        const isDefendingFlipDefense =
+          wasFaceDown && defendingCard.position === 'DEFENSE' && defendingCard.data.effectType === 'FLIP';
 
-        const isDefendingFlipDefense = wasFaceDown && defendingCard.position === 'DEFENSE' && defendingCard.data.effectType === 'FLIP';
+        if (wasFaceDown) {
+          soundFX.playFlipCard(isDefendingFlipDefense);
+          setFlippedZones((prev) => [
+            ...prev,
+            { isPlayer: false, zoneIndex: targetZoneIndex, wasFaceDown: true },
+          ]);
+          scheduleTimer(() => {
+            setFlippedZones((prev) => prev.filter((z) => !(!z.isPlayer && z.zoneIndex === targetZoneIndex)));
+          }, 520);
+        }
 
         // Checa se o alvo em DEFENSE possui Efeito FLIP (apenas se estava virado para baixo)
         if (isDefendingFlipDefense) {
-          const flipName = (languagePt && defendingCard.data.namePt) ? defendingCard.data.namePt : defendingCard.data.name;
+          const flipName = languagePt && defendingCard.data.namePt ? defendingCard.data.namePt : defendingCard.data.name;
           const action = defendingCard.data.effectDefinition?.action;
           setFlipEffectBanner({ cardName: flipName, action: action || 'FLIP' });
-          setTimeout(() => setFlipEffectBanner(null), 2500);
+          scheduleTimer(() => setFlipEffectBanner(null), 2600);
 
           if (action === 'DESTROY_MONSTER') {
-            triggerCardDestruction(attackingCard.uid);
+            triggerCardDestruction(attackingCard.uid, [
+              { uid: attackingCard.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: attackerZone },
+            ]);
             soundFX.playDestruction();
+            triggerCameraShake(420);
           } else if (action === 'RETURN_TO_HAND') {
             soundFX.playReturnToHand();
           }
 
-          // Interrompe o ataque: defensor não é destruído e não há dano
+          // Executa no motor de regras preservando isFaceDown === true para ativar o efeito FLIP
           session.declareAttack(attackerZone, targetZoneIndex);
           forceUpdate();
           return;
         }
 
         let dmg = 0;
+        let isPlayerDamaged = false;
+        let damageZoneIndex: number | null = targetZoneIndex;
+
         if (defendingCard.position === 'ATTACK') {
           if (attackerEffAtk > defenderEffAtk) {
             dmg = isBotWaboku ? 0 : attackerEffAtk - defenderEffAtk;
+            isPlayerDamaged = false;
+            damageZoneIndex = targetZoneIndex;
             if (!isBotWaboku) {
-              triggerCardDestruction(defendingCard.uid);
+              triggerCardDestruction(defendingCard.uid, [
+                { uid: defendingCard.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: targetZoneIndex },
+              ]);
               soundFX.playDestruction();
             } else {
               soundFX.playMagicShield();
               showNotification(
                 languagePt
-                  ? '[WABOKU] O monstro do oponente foi protegido pela aura sagrada de Waboku!'
-                  : '[WABOKU] Opponent monster was protected by Waboku!'
+                  ? 'O monstro do oponente foi protegido pela aura sagrada de Waboku!'
+                  : 'Opponent monster was protected by Waboku!'
               );
             }
           } else if (attackerEffAtk < defenderEffAtk) {
             dmg = isPlayerWaboku ? 0 : defenderEffAtk - attackerEffAtk;
+            isPlayerDamaged = true;
+            damageZoneIndex = attackerZone;
             if (!isPlayerWaboku) {
-              triggerCardDestruction(attackingCard.uid);
+              triggerCardDestruction(attackingCard.uid, [
+                { uid: attackingCard.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: attackerZone },
+              ]);
               soundFX.playDestruction();
             } else {
               soundFX.playMagicShield();
             }
           } else {
-            // Empate
-            if (!isBotWaboku && !isPlayerWaboku) {
-              triggerCardDestruction([attackingCard.uid, defendingCard.uid]);
-            } else if (!isBotWaboku) {
-              triggerCardDestruction(defendingCard.uid);
-            } else if (!isPlayerWaboku) {
-              triggerCardDestruction(attackingCard.uid);
+            // Empate (double KO)
+            const tieHints: DestructionZoneHint[] = [];
+            if (!isPlayerWaboku) {
+              tieHints.push({ uid: attackingCard.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: attackerZone });
+            }
+            if (!isBotWaboku) {
+              tieHints.push({ uid: defendingCard.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: targetZoneIndex });
+            }
+            if (tieHints.length > 0) {
+              triggerCardDestruction(tieHints.map((h) => h.uid), tieHints);
             }
             soundFX.playDestruction();
           }
@@ -2032,37 +2247,42 @@ export const Playmat: React.FC<PlaymatProps> = ({
           // DEFENSE
           if (attackerEffAtk > defendingCard.data.defense) {
             if (!isBotWaboku) {
-              triggerCardDestruction(defendingCard.uid);
+              triggerCardDestruction(defendingCard.uid, [
+                { uid: defendingCard.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: targetZoneIndex },
+              ]);
               soundFX.playDestruction();
             } else {
               soundFX.playMagicShield();
               showNotification(
                 languagePt
-                  ? '[WABOKU] O monstro em defesa foi protegido pela aura sagrada de Waboku!'
-                  : '[WABOKU] Opponent defense monster was protected by Waboku!'
+                  ? 'O monstro em defesa foi protegido pela aura sagrada de Waboku!'
+                  : 'Opponent defense monster was protected by Waboku!'
               );
             }
           } else if (attackerEffAtk < defendingCard.data.defense) {
+            // Recoil damage hits the attacking player (properly using DEF, not defender ATK!)
             dmg = isPlayerWaboku ? 0 : defendingCard.data.defense - attackerEffAtk;
+            isPlayerDamaged = true;
+            damageZoneIndex = attackerZone;
           }
         }
 
         if (dmg > 0) {
-          setFloatingDamage({ amount: dmg, isPlayer: attackerEffAtk < defenderEffAtk, zoneIndex: targetZoneIndex });
-          setTimeout(() => setFloatingDamage(null), 1200);
+          setFloatingDamage({ amount: dmg, isPlayer: isPlayerDamaged, zoneIndex: damageZoneIndex });
+          scheduleTimer(() => setFloatingDamage(null), 1200);
         }
       }
 
       // Executa no motor de regras após impacto
       session.declareAttack(attackerZone, targetZoneIndex);
       forceUpdate();
-    }, 280);
+    }, 265);
 
-    // Finaliza o Lunge apenas após o ciclo completo da animação (540ms)
-    setTimeout(() => {
+    // Finaliza o Lunge após o ciclo completo da animação 3D (560ms)
+    scheduleTimer(() => {
       setLungingZone(null);
       forceUpdate();
-    }, 540);
+    }, 560);
   };
 
   // Ativação da Roleta do Tempo de Time Wizard
@@ -2082,35 +2302,46 @@ export const Playmat: React.FC<PlaymatProps> = ({
     soundFX.playRouletteSpin();
     setTimeWizardRoulette({ isSpinning: true });
 
-    setTimeout(() => {
+    scheduleTimer(() => {
+      const preHints: DestructionZoneHint[] = [];
+      p1.monsterZones.forEach((m, idx) => {
+        if (m) preHints.push({ uid: m.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: idx });
+      });
+      p2.monsterZones.forEach((m, idx) => {
+        if (m) preHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
+      });
+
       // 2. Executa a lógica de 50/50 do Time Wizard
       const result = session.activateTimeWizard(zoneIndex);
       setTimeWizardRoulette({ isSpinning: false, outcome: result.outcome });
 
+      const matchedHints = preHints.filter((h) => result.destroyedUids.includes(h.uid));
+      soundFX.playDestruction();
+      triggerCameraShake(420);
+      triggerCardDestruction(result.destroyedUids, matchedHints);
+
       if (result.outcome === 'HEADS') {
-        soundFX.playDestruction();
-        setIsCameraShaking(true);
-        setTimeout(() => setIsCameraShaking(false), 350);
-
-        triggerCardDestruction(result.destroyedUids);
-        showNotification(languagePt ? '[TIME WIZARD] TEMPO ACELERADO! O oponente teve seu campo destruído!' : '[TIME WIZARD] TIME ACCELERATED! Opponent field was destroyed!');
+        showNotification(
+          languagePt
+            ? 'TEMPO ACELERADO! O oponente teve seu campo destruído!'
+            : 'TIME ACCELERATED! Opponent field was destroyed!'
+        );
       } else {
-        soundFX.playDestruction();
-        setIsCameraShaking(true);
-        setTimeout(() => setIsCameraShaking(false), 350);
-
-        triggerCardDestruction(result.destroyedUids);
         if (result.burnDamage > 0) {
           setFloatingDamage({ amount: result.burnDamage, isPlayer: true, zoneIndex: null });
-          setTimeout(() => setFloatingDamage(null), 1400);
+          scheduleTimer(() => setFloatingDamage(null), 1400);
         }
-        showNotification(languagePt ? '[TIME WIZARD] FALHA TEMPORAL! Seus monstros foram destruídos!' : '[TIME WIZARD] TIME BACKFIRE! Your monsters were destroyed!');
+        showNotification(
+          languagePt
+            ? 'FALHA TEMPORAL! Seus monstros foram destruídos!'
+            : 'TIME BACKFIRE! Your monsters were destroyed!'
+        );
       }
 
       forceUpdate();
 
       // Fecha o modal da roleta após 1.4s
-      setTimeout(() => {
+      scheduleTimer(() => {
         setTimeWizardRoulette(null);
       }, 1400);
     }, 850);
@@ -2150,7 +2381,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
     setTargetHitZone(null);
     setFloatingDamage(null);
     setFloatingHeal(null);
+    setDestroyedCardUids([]);
+    setDestructionHints([]);
+    setFlippedZones([]);
+    setFlipEffectBanner(null);
     setRaigekiActive(false);
+    setTransientFieldVfx(null);
     setCelebratoryBanner(null);
     setCountdown(5);
     forceUpdate();
@@ -2210,34 +2446,68 @@ export const Playmat: React.FC<PlaymatProps> = ({
     }
   };
 
+  const renderTacticalActionIcon = (action: string, className = 'w-3.5 h-3.5 shrink-0') => {
+    switch (action) {
+      case 'DESTROY_MONSTER':
+      case 'DESTROY_SPELL_TRAP':
+        return <FlameIcon className={className} />;
+      case 'RETURN_TO_HAND':
+        return <RotateCcwIcon className={className} />;
+      default:
+        return <CrosshairIcon className={className} />;
+    }
+  };
+
+  const renderBadgeIcon = (badge?: string) => {
+    const upper = (badge || '').toUpperCase();
+    if (upper.includes('ARMADILHA') || upper.includes('TRAP')) {
+      return <BoltIcon className="w-3 h-3 text-amber-400 shrink-0" />;
+    }
+    if (upper.includes('MAGIA') || upper.includes('SPELL')) {
+      return <SparklesIcon className="w-3 h-3 text-emerald-400 shrink-0" />;
+    }
+    if (upper.includes('FLIP')) {
+      return <RotateCwIcon className="w-3 h-3 text-amber-300 shrink-0" />;
+    }
+    return <BoltIcon className="w-3 h-3 text-amber-300 shrink-0" />;
+  };
+
+  const resolvedFieldVfx =
+    transientFieldVfx ||
+    (raigekiActive ? 'RAIGEKI' : session.isWabokuActiveForPlayerId ? 'WABOKU' : null);
+
   return (
-    <div className="flex h-screen w-screen max-h-screen bg-[#0c0a09] select-none text-stone-100 overflow-hidden font-sans relative">
+    <div className="flex h-[100dvh] w-full max-h-[100dvh] bg-[#0c0a09] select-none text-stone-100 overflow-hidden font-sans relative">
       
-      {/* ACTION BANNER DE ATIVAÇÃO DE CARTAS (MINIATURA 40x56px, BORDA METÁLICA, NOME DOURADO) */}
+      {/* ACTION BANNER DE ATIVAÇÃO DE CARTAS (PROPORCIONAL POR %, 100% SVG) */}
       {actionBanner && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-slideInRight">
-          <div className="bg-[#141210]/95 border-2 border-amber-700/80 rounded-2xl px-5 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-3.5 max-w-lg">
+        <div className="fixed top-[2%] left-1/2 z-50 pointer-events-none animate-slideInTop max-w-[54%] min-w-[210px]">
+          <div className="bg-[#141210]/95 border-2 border-amber-700/80 rounded-2xl px-[clamp(10px,1.6vw,20px)] py-[clamp(6px,1.2vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-[clamp(8px,1.2vw,14px)]">
             {actionBanner.cardImage && (
-              <div className="w-[40px] h-[56px] min-w-[40px] rounded border border-amber-500/80 overflow-hidden shadow-md bg-black">
+              <div className="w-[clamp(28px,5.2vh,42px)] aspect-[40/56] shrink-0 rounded border border-amber-500/80 overflow-hidden shadow-md bg-black">
                 <img
-                  src={actionBanner.cardImage}
+                  src={safeCardThumb(actionBanner.cardImage)}
                   alt={actionBanner.cardName}
+                  onError={(e) => {
+                    e.currentTarget.src = getCardBackDataUrl();
+                  }}
                   className="w-full h-full object-cover"
                 />
               </div>
             )}
-            <div className="flex flex-col text-left">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col text-left min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {actionBanner.badge && (
-                  <span className="text-[10px] font-mono font-black text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider">
-                    {actionBanner.badge}
+                  <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-amber-300 bg-amber-950/90 px-1.5 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider shrink-0">
+                    {renderBadgeIcon(actionBanner.badge)}
+                    <span>{actionBanner.badge.replace(/^\[|\]$/g, '')}</span>
                   </span>
                 )}
-                <span className="font-serif font-black text-amber-200 text-sm tracking-wide drop-shadow">
+                <span className="font-serif font-black text-amber-200 text-[clamp(11px,1.9vh,14px)] tracking-wide drop-shadow truncate">
                   {actionBanner.cardName}
                 </span>
               </div>
-              <p className="text-xs text-stone-200 font-sans mt-0.5 leading-snug line-clamp-2">
+              <p className="text-[clamp(9.5px,1.55vh,12px)] text-stone-200 font-sans mt-0.5 leading-snug line-clamp-2">
                 {actionBanner.description}
               </p>
             </div>
@@ -2245,42 +2515,77 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </div>
       )}
 
-      {/* ALERTA VISUAL DO SISTEMA (QUANDO NÃO HOUVER ACTION BANNER) */}
-      {toastMessage && !actionBanner && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 animate-bounce pointer-events-none">
-          <div className="bg-[#141210]/95 border-2 border-amber-600/80 text-amber-200 px-6 py-2.5 rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md font-serif font-black text-sm tracking-wide flex items-center gap-2.5">
-            <span className="text-[10px] font-mono font-black text-amber-300 bg-amber-950/90 px-1.5 py-0.5 rounded border border-amber-700/60">[SISTEMA]</span>
-            <span>{toastMessage}</span>
+      {/* BANNER CINEMATOGRÁFICO DE EFEITO FLIP (AGORA RENDERIZADO COM SVG) */}
+      {flipEffectBanner && !actionBanner && (
+        <div className="fixed top-[2%] left-1/2 z-50 pointer-events-none anim-flip-banner max-w-[54%]">
+          <div className="bg-[#141210]/95 border-2 border-amber-500/90 rounded-2xl px-[clamp(12px,1.8vw,22px)] py-[clamp(6px,1.2vh,11px)] shadow-[0_0_28px_rgba(245,158,11,0.35),0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-2.5">
+            <div className="w-[clamp(26px,4.5vh,36px)] h-[clamp(26px,4.5vh,36px)] rounded-xl bg-amber-950/90 border border-amber-500/80 flex items-center justify-center text-amber-300 shrink-0">
+              <RotateCwIcon className="w-[clamp(14px,2.4vh,18px)] h-[clamp(14px,2.4vh,18px)]" />
+            </div>
+            <div className="flex flex-col text-left min-w-0">
+              <span className="text-[clamp(8px,1.25vh,10px)] font-mono font-black text-amber-400 uppercase tracking-widest">
+                {languagePt ? 'EFEITO DE VIRAR (FLIP)' : 'FLIP EFFECT TRIGGERED'}
+              </span>
+              <span className="text-[clamp(11px,2vh,15px)] font-serif font-black text-amber-100 truncate">
+                {flipEffectBanner.cardName}
+              </span>
+            </div>
+            <span className="text-amber-300 shrink-0">
+              {renderTacticalActionIcon(flipEffectBanner.action, 'w-4 h-4')}
+            </span>
           </div>
         </div>
       )}
 
-
+      {/* ALERTA VISUAL DO SISTEMA (QUANDO NÃO HOUVER ACTION BANNER NEM FLIP BANNER) */}
+      {toastMessage && !actionBanner && !flipEffectBanner && (
+        <div className="fixed top-[2%] left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[56%] animate-fadeIn">
+          <div className="bg-[#141210]/95 border-2 border-amber-600/80 text-amber-200 px-[clamp(10px,1.6vw,20px)] py-[clamp(5px,1vh,9px)] rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md font-serif font-black text-[clamp(10px,1.65vh,13px)] tracking-wide flex items-center gap-2">
+            <MillenniumEyeIcon className="w-4 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">{toastMessage.replace(/^\[[^\]]+\]\s*/, '')}</span>
+          </div>
+        </div>
+      )}
 
       {/* MODAL / ROLETA DO TEMPO DE TIME WIZARD */}
       {timeWizardRoulette && (
-        <div className="fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#141210] border-2 border-amber-600 p-8 rounded-3xl max-w-sm w-full text-center shadow-[0_10px_40px_rgba(0,0,0,0.95)] flex flex-col items-center">
-            <h3 className="font-serif font-black text-amber-300 text-xl tracking-widest uppercase mb-4 drop-shadow">
-              {languagePt ? 'Roleta do Tempo' : 'Time Roulette'}
+        <div className="fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-[3%] animate-fadeIn">
+          <div className="bg-[#141210] border-2 border-amber-600 p-[clamp(14px,3.2vh,32px)] rounded-3xl w-[min(86%,360px)] max-h-[90dvh] overflow-y-auto text-center shadow-[0_10px_40px_rgba(0,0,0,0.95)] flex flex-col items-center">
+            <h3 className="font-serif font-black text-amber-300 text-[clamp(1rem,2.8vh,1.25rem)] tracking-widest uppercase mb-2 drop-shadow flex items-center gap-2">
+              <ClockIcon className="w-5 h-5 text-amber-400" />
+              <span>{languagePt ? 'Roleta do Tempo' : 'Time Roulette'}</span>
             </h3>
 
             {/* Moeda 3D Girando */}
-            <div className="w-28 h-28 my-4 rounded-full border-4 border-amber-400 bg-gradient-to-tr from-amber-700 via-amber-400 to-amber-600 flex items-center justify-center shadow-lg relative overflow-hidden">
-              <div className={`text-5xl ${timeWizardRoulette.isSpinning ? 'anim-coin-spin' : ''}`}>
-                <span className="text-xl font-mono font-black text-stone-950">{timeWizardRoulette.isSpinning ? '[ROLANDO]' : timeWizardRoulette.outcome === 'HEADS' ? '[CARA]' : '[COROA]'}</span>
+            <div className="w-[clamp(72px,18vh,112px)] h-[clamp(72px,18vh,112px)] my-3 rounded-full border-4 border-amber-400 bg-gradient-to-tr from-amber-700 via-amber-400 to-amber-600 flex items-center justify-center shadow-lg relative overflow-hidden">
+              <div className={`flex flex-col items-center justify-center text-stone-950 ${timeWizardRoulette.isSpinning ? 'anim-coin-spin' : ''}`}>
+                {timeWizardRoulette.isSpinning ? (
+                  <ClockIcon className="w-10 h-10" />
+                ) : timeWizardRoulette.outcome === 'HEADS' ? (
+                  <SparklesIcon className="w-10 h-10" />
+                ) : (
+                  <SkullIcon className="w-10 h-10" />
+                )}
+                <span className="text-[10px] font-mono font-black uppercase tracking-wider mt-0.5">
+                  {timeWizardRoulette.isSpinning
+                    ? languagePt ? 'GIRANDO' : 'SPIN'
+                    : timeWizardRoulette.outcome === 'HEADS'
+                    ? languagePt ? 'CARA' : 'HEADS'
+                    : languagePt ? 'COROA' : 'TAILS'}
+                </span>
               </div>
             </div>
 
-            <div className="mt-3">
+            <div className="mt-2">
               {timeWizardRoulette.isSpinning ? (
-                <p className="text-sm font-mono text-amber-200 tracking-wider animate-pulse">
+                <p className="text-xs sm:text-sm font-mono text-amber-200 tracking-wider animate-pulse">
                   {languagePt ? 'GIRANDO O FLUXO TEMPORAL...' : 'SPINNING TIME FLOW...'}
                 </p>
               ) : timeWizardRoulette.outcome === 'HEADS' ? (
                 <div className="animate-bounce">
-                  <span className="text-lg font-black text-emerald-400 font-serif tracking-wide block">
-                    [SUCESSO] {languagePt ? 'CARA (HEADS)!' : 'HEADS!'}
+                  <span className="text-base sm:text-lg font-black text-emerald-400 font-serif tracking-wide inline-flex items-center gap-1.5">
+                    <SparklesIcon className="w-4 h-4" />
+                    <span>{languagePt ? 'SUCESSO • CARA!' : 'SUCCESS • HEADS!'}</span>
                   </span>
                   <span className="text-xs text-emerald-200/90 font-sans mt-1 block">
                     {languagePt ? 'O campo do adversário desintegrou-se!' : 'Opponent field disintegrated!'}
@@ -2288,8 +2593,9 @@ export const Playmat: React.FC<PlaymatProps> = ({
                 </div>
               ) : (
                 <div className="animate-bounce">
-                  <span className="text-lg font-black text-red-500 font-serif tracking-wide block">
-                    [FALHA] {languagePt ? 'COROA (TAILS)!' : 'TAILS!'}
+                  <span className="text-base sm:text-lg font-black text-red-500 font-serif tracking-wide inline-flex items-center gap-1.5">
+                    <SkullIcon className="w-4 h-4" />
+                    <span>{languagePt ? 'FALHA • COROA!' : 'BACKFIRE • TAILS!'}</span>
                   </span>
                   <span className="text-xs text-red-300/90 font-sans mt-1 block">
                     {languagePt ? 'A magia temporal explodiu contra você!' : 'Time magic backfired against you!'}
@@ -2303,14 +2609,16 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
       {/* ANIMAÇÃO LENDÁRIA DE RAIGEKI: RELÂMPAGOS E DESTRUIÇÃO TOTAL */}
       {raigekiActive && (
-        <div className="fixed inset-0 z-50 pointer-events-none flex flex-col items-center justify-center animate-fadeIn bg-gradient-to-b from-amber-500/30 via-yellow-200/40 to-amber-700/30 backdrop-blur-[2px]">
-          <div className="absolute inset-0 bg-white/30 animate-ping"></div>
-          <div className="relative text-center p-6 rounded-3xl bg-[#141210]/95 border-4 border-amber-400 shadow-2xl">
-            <div className="text-3xl sm:text-4xl font-mono font-black text-amber-300 tracking-widest mb-2 animate-bounce">[RAIGEKI]</div>
-            <h2 className="text-3xl sm:text-4xl font-serif font-black tracking-widest text-amber-200 uppercase">
-              {languagePt ? 'RAIGEKI !' : 'RAIGEKI !'}
+        <div className="fixed inset-0 z-50 pointer-events-none flex flex-col items-center justify-center bg-gradient-to-b from-amber-500/25 via-yellow-200/35 to-amber-800/25">
+          <div className="absolute inset-0 bg-amber-100/45 anim-lightning-flash" />
+          <div className="relative text-center p-[clamp(14px,3vh,26px)] rounded-3xl bg-[#141210]/95 border-2 sm:border-4 border-amber-400 shadow-2xl max-w-[75%] animate-fadeIn">
+            <div className="flex justify-center text-amber-300 mb-1.5 animate-bounce">
+              <BoltIcon className="w-[clamp(30px,7vh,52px)] h-[clamp(30px,7vh,52px)]" />
+            </div>
+            <h2 className="text-[clamp(1.25rem,4.8vh,2.4rem)] font-serif font-black tracking-widest text-amber-200 uppercase">
+              RAIGEKI
             </h2>
-            <p className="text-sm font-sans font-bold text-amber-100 tracking-wider mt-2">
+            <p className="text-[clamp(10px,1.8vh,14px)] font-sans font-bold text-amber-100 tracking-wider mt-1">
               {languagePt
                 ? 'Relâmpagos celestiais aniquilam todas as forças do adversário!'
                 : 'Heavenly lightning annihilates all opponent monsters!'}
@@ -2319,76 +2627,83 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </div>
       )}
 
+      {/* FLASH ATMOSFÉRICO DE BURACO NEGRO / FORÇA ESPELHO */}
+      {transientFieldVfx === 'DARK_HOLE' && (
+        <div className="fixed inset-0 z-40 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(12,10,9,0.88)_0%,rgba(217,119,6,0.22)_45%,transparent_80%)] anim-lightning-flash" />
+      )}
+      {transientFieldVfx === 'MIRROR_FORCE' && (
+        <div className="fixed inset-0 z-40 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(254,249,195,0.55)_0%,rgba(245,158,11,0.2)_50%,transparent_80%)] anim-lightning-flash" />
+      )}
+
       {/* BANNER COMEMORATIVO DE FORÇA ESPELHO / CARTAS LENDÁRIAS */}
       {celebratoryBanner && (
-        <div className="fixed top-12 left-1/2 -translate-x-1/2 z-50 max-w-xl w-[90%] pointer-events-none animate-fadeIn">
-          <div className="bg-[#141210]/95 border-2 border-amber-600 rounded-2xl p-4 sm:p-5 text-center shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex items-center justify-center gap-3">
-            <span className="text-xs font-mono font-black bg-amber-950 text-amber-200 border border-amber-600 px-2 py-1 rounded">[ATIVADO]</span>
-            <div className="text-sm sm:text-base font-serif font-black text-amber-200 tracking-wide leading-snug">
+        <div className="fixed top-[10%] left-1/2 -translate-x-1/2 z-50 max-w-[68%] pointer-events-none animate-fadeIn">
+          <div className="bg-[#141210]/95 border-2 border-amber-600 rounded-2xl px-4 py-2.5 text-center shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex items-center justify-center gap-2.5">
+            <BoltIcon className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="text-[clamp(11px,2vh,16px)] font-serif font-black text-amber-200 tracking-wide leading-snug">
               {celebratoryBanner.title}
             </div>
-            <span className="text-xs font-mono font-black bg-amber-950 text-amber-200 border border-amber-600 px-2 py-1 rounded">[ATIVADO]</span>
+            <BoltIcon className="w-4 h-4 text-amber-400 shrink-0" />
           </div>
         </div>
       )}
 
-      {/* JANELA DE PRIORIDADE E RESPOSTA TÁTICA (RIGHT-DOCKED TACTICAL HUD) */}
+      {/* JANELA DE PRIORIDADE E RESPOSTA TÁTICA (RIGHT-DOCKED PROPORCIONAL POR %) */}
       {priorityPrompt && (
-        <div className="fixed right-4 sm:right-6 top-24 z-50 w-72 sm:w-84 max-h-[80vh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-4 shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
+        <div className="fixed right-[1.2%] top-[15%] z-50 w-[27%] min-w-[205px] max-w-[336px] max-h-[70dvh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(10px,2vh,16px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
           {/* Header Badge */}
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-800">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-mono font-black tracking-widest uppercase border bg-[#1c1917] shadow-inner text-amber-300 border-amber-700/60">
-              {priorityPrompt.badgeIcon && <span className="font-bold">{priorityPrompt.badgeIcon}</span>}
-              <span>{priorityPrompt.badge}</span>
+          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-stone-800">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[clamp(8px,1.3vh,10px)] font-mono font-black tracking-widest uppercase border bg-[#1c1917] shadow-inner text-amber-300 border-amber-700/60 truncate">
+              {renderBadgeIcon(priorityPrompt.badgeIcon || priorityPrompt.type)}
+              <span className="truncate">{priorityPrompt.badge}</span>
             </span>
             <button
               onClick={priorityPrompt.onDecline}
-              className="text-stone-400 hover:text-stone-100 text-xs font-mono px-1.5 py-0.5 rounded hover:bg-white/10"
+              className="text-stone-400 hover:text-stone-100 p-1 rounded hover:bg-white/10 cursor-pointer transition-colors shrink-0"
               title={languagePt ? 'Fechar / Passar' : 'Close / Pass'}
+              aria-label={languagePt ? 'Fechar' : 'Close'}
             >
-              [X]
+              <CloseIcon className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Window Title */}
-          <h3 className="text-sm font-serif font-black tracking-wider mb-2 uppercase drop-shadow text-amber-300">
+          <h3 className="text-[clamp(11px,1.8vh,14px)] font-serif font-black tracking-wider mb-1.5 uppercase drop-shadow text-amber-300">
             {priorityPrompt.title}
           </h3>
 
-          {/* Card Preview */}
           {priorityPrompt.cardImage && (
-            <div className="relative w-20 h-28 mx-auto mb-2 rounded-lg overflow-hidden border border-amber-700/70 shadow-lg">
+            <div className="relative w-[30%] max-w-[80px] aspect-[2/2.8] mx-auto mb-1.5 rounded-lg overflow-hidden border border-amber-700/70 shadow-lg shrink-0">
               <img
-                src={priorityPrompt.cardImage}
+                src={safeCardThumb(priorityPrompt.cardImage)}
                 alt={priorityPrompt.cardName}
+                onError={(e) => {
+                  e.currentTarget.src = getCardBackDataUrl();
+                }}
                 className="w-full h-full object-contain"
               />
             </div>
           )}
 
-          {/* Card Name */}
-          <div className="text-xs font-serif font-black text-amber-200 mb-1 drop-shadow-sm">
+          <div className="text-[clamp(10px,1.7vh,12px)] font-serif font-black text-amber-200 mb-1 drop-shadow-sm">
             {priorityPrompt.cardName}
           </div>
 
-          {/* Message Body */}
-          <div className="text-[11px] text-stone-200 mb-4 leading-relaxed font-sans px-1">
+          <div className="text-[clamp(9.5px,1.5vh,11px)] text-stone-200 mb-3 leading-relaxed font-sans px-0.5">
             {priorityPrompt.message}
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <button
               onClick={priorityPrompt.onConfirm}
-              className="w-full py-2.5 px-3 rounded-xl font-serif font-black text-xs uppercase tracking-wider text-stone-950 bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 shadow-lg border border-amber-300 transition-all active:scale-95 flex items-center justify-center gap-1.5"
+              className="w-full py-[clamp(6px,1.3vh,10px)] px-3 rounded-xl font-serif font-black text-[clamp(10px,1.6vh,12px)] uppercase tracking-wider text-stone-950 bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 shadow-lg border border-amber-300 transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span className="font-mono text-[10px] bg-black/30 text-stone-950 px-1 rounded font-black">[ATIVAR]</span>
-              <span>{priorityPrompt.confirmText}</span>
+              <BoltIcon className="w-3.5 h-3.5 text-stone-950 shrink-0" />
+              <span className="truncate">{priorityPrompt.confirmText}</span>
             </button>
 
             <button
               onClick={priorityPrompt.onDecline}
-              className="w-full py-2 px-3 rounded-xl font-serif font-bold text-xs uppercase tracking-wider bg-[#292524] hover:bg-[#38322e] text-stone-200 hover:text-white border border-stone-700 transition-all shadow-md active:scale-95"
+              className="w-full py-[clamp(5px,1vh,8px)] px-3 rounded-xl font-serif font-bold text-[clamp(10px,1.5vh,12px)] uppercase tracking-wider bg-[#292524] hover:bg-[#38322e] text-stone-200 hover:text-white border border-stone-700 transition-all shadow-md active:scale-95 cursor-pointer"
             >
               {priorityPrompt.declineText}
             </button>
@@ -2396,7 +2711,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </div>
       )}
 
-      {/* OVERLAY DE CONTAGEM REGRESSIVA INICIAL (5 SEGUNDOS) */}
+      {/* OVERLAY DE CONTAGEM REGRESSIVA INICIAL (5 SEGUNDOS — RESPONSIVO MOBILE HORIZONTAL) */}
       {countdown !== null && (
         <div
           onClick={() => {
@@ -2405,27 +2720,29 @@ export const Playmat: React.FC<PlaymatProps> = ({
               soundtrackManager.playMatchMusic();
             }
           }}
-          className="absolute inset-0 bg-black/95 z-50 flex flex-col items-center justify-center animate-fadeIn cursor-pointer"
+          className="absolute inset-0 bg-black/95 z-50 flex flex-col items-center justify-center p-[4%] text-center animate-fadeIn cursor-pointer"
         >
-          <div className="text-3xl sm:text-4xl font-serif font-black tracking-widest text-amber-400 mb-4 animate-pulse">[DUEL]</div>
-          <h2 className="text-2xl font-serif tracking-widest text-amber-300 font-black mb-6">
+          <div className="flex items-center gap-3 text-amber-400 mb-[clamp(8px,2vh,16px)] animate-pulse">
+            <SwordsIcon className="w-[clamp(22px,4.5vh,36px)] h-[clamp(22px,4.5vh,36px)]" />
+            <MillenniumEyeIcon className="w-[clamp(34px,6.5vh,52px)] h-[clamp(26px,5vh,40px)]" />
+            <SwordsIcon className="w-[clamp(22px,4.5vh,36px)] h-[clamp(22px,4.5vh,36px)]" />
+          </div>
+          <h2 className="text-[clamp(0.95rem,3.2vh,1.5rem)] font-serif tracking-widest text-amber-300 font-black mb-[clamp(8px,2.5vh,24px)] uppercase">
             A PARTIDA VAI INICIAR EM
           </h2>
-          <div className="text-8xl font-black font-mono text-amber-400 shadow-2xl scale-125 transition-transform duration-300">
+          <div className="text-[clamp(2.2rem,11vh,6rem)] leading-none font-black font-mono text-amber-400 drop-shadow-[0_4px_24px_rgba(245,158,11,0.45)] transition-transform duration-300 max-w-[92%]">
             {countdown > 0 ? countdown : 'É HORA DO DUELO!'}
           </div>
-          <p className="text-xs text-amber-300/80 mt-8 uppercase tracking-widest font-mono">
-            {countdown > 0 ? 'Toque na tela para ativar o som • Embaralhando decks clássicos...' : 'Que os Jogos das Sombras comecem!'}
+          <p className="text-[clamp(9px,1.6vh,12px)] text-amber-300/80 mt-[clamp(10px,3vh,32px)] uppercase tracking-widest font-mono">
+            {countdown > 0
+              ? 'Toque na tela para ativar o som • Embaralhando decks clássicos...'
+              : 'Que os Jogos das Sombras comecem!'}
           </p>
         </div>
       )}
 
-      {/* 1. ARENA DE DUELO 3D EM TELA CHEIA (100VW x 100VH MASTER DUEL VIEWPORT) */}
-      <div
-        className={`absolute inset-0 w-full h-full z-0 overflow-hidden transition-transform ${
-          isCameraShaking ? 'anim-camera-shake' : ''
-        }`}
-      >
+      {/* 1. ARENA DE DUELO 3D EM TELA CHEIA (100% x 100DVH — CAMERA SHAKE NATIVO EM 3D) */}
+      <div className="absolute inset-0 w-full h-full z-0 overflow-hidden">
         <DuelArena3D
           playerMonsters={[...p1.monsterZones]}
           playerSpellTraps={[...p1.spellTrapZones]}
@@ -2440,7 +2757,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
           opponentDeckCount={p2.deck.length}
           opponentGraveyardCount={p2.graveyard.length}
           languagePt={languagePt}
-          activeFieldVfx={raigekiActive ? 'RAIGEKI' : session.isWabokuActiveForPlayerId ? 'WABOKU' : null}
+          activeFieldVfx={resolvedFieldVfx}
           inspectedCardUid={inspectedCard?.uid}
           selectedAttackerZone={selectedAttackerZone}
           validSummonZones={validSummonZoneIndices}
@@ -2450,7 +2767,9 @@ export const Playmat: React.FC<PlaymatProps> = ({
           slamZone={slamZone}
           targetHitZone={targetHitZone}
           destroyedCardUids={destroyedCardUids}
+          destructionHints={destructionHints}
           flippedZones={flippedZones}
+          floatingDamage={floatingDamage}
           onZoneClick={handleArena3DZoneClick}
           onCardHover={handleArena3DCardHover}
           onError={(err) => {
@@ -2462,88 +2781,120 @@ export const Playmat: React.FC<PlaymatProps> = ({
         />
       </div>
 
-      {/* 2. TOPO DIREITO: PLACA DE LP DO OPONENTE (DARK STONE & CRIMSON IRON PLATE) */}
+      {/* 2. TOPO DIREITO: PLACA DE LP DO OPONENTE (PROPORCIONAL POR %) */}
       <div
         ref={opponentLpRef}
-        className="fixed top-3 right-3 z-30 bg-[#161212]/95 border-2 border-red-900/75 rounded-bl-2xl rounded-tr-lg px-3.5 py-1.5 shadow-[0_4px_25px_rgba(0,0,0,0.9)] flex items-center gap-3 backdrop-blur-md"
+        className={`fixed top-[2%] right-[1.2%] z-30 bg-[#161212]/95 border-2 border-red-900/75 rounded-bl-2xl rounded-tr-lg px-[clamp(8px,1.2vw,16px)] py-[clamp(3px,0.75vh,7px)] shadow-[0_4px_25px_rgba(0,0,0,0.9)] flex items-center gap-[clamp(6px,0.9vw,12px)] backdrop-blur-md max-w-[34%] ${
+          targetHitZone && !targetHitZone.isPlayer && targetHitZone.zoneIndex === null
+            ? 'anim-camera-shake border-red-500'
+            : ''
+        }`}
       >
-        {/* Floating Damage em Ataque Direto contra o Oponente */}
-        {floatingDamage && !floatingDamage.isPlayer && floatingDamage.zoneIndex === null && (
-          <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-3xl sm:text-4xl font-mono font-black text-red-500 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
+        {targetHitZone && !targetHitZone.isPlayer && targetHitZone.zoneIndex === null && (
+          <div className="pointer-events-none absolute inset-0 rounded-bl-2xl rounded-tr-lg border-2 border-red-400 anim-impact-ring" />
+        )}
+
+        {/* Floating Damage contra o Oponente (ataque direto ou batalha) */}
+        {floatingDamage && !floatingDamage.isPlayer && (
+          <div className="absolute -bottom-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
+            <span className="text-[clamp(1.1rem,3.8vh,2.25rem)] font-mono font-black text-red-500 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
               -{floatingDamage.amount}
             </span>
           </div>
         )}
 
-        <div className="flex flex-col items-end text-right">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[9px] font-mono font-black px-1.5 py-0.2 bg-[#291d1d] border border-red-800/80 text-red-200 rounded uppercase">
-              [BOT]
+        <div className="flex flex-col items-end text-right min-w-0">
+          <div className="flex items-center gap-1 max-w-full">
+            <span className="inline-flex items-center gap-0.5 text-[clamp(7px,1.2vh,9px)] font-mono font-black px-1 py-0.2 bg-[#291d1d] border border-red-800/80 text-red-200 rounded uppercase shrink-0">
+              <BotIcon className="w-2.5 h-2.5" />
+              <span>BOT</span>
             </span>
-            <span className="text-xs font-bold text-stone-200 tracking-wide truncate max-w-[140px]">
+            <span className="text-[clamp(9px,1.55vh,12px)] font-bold text-stone-200 tracking-wide truncate max-w-[clamp(75px,12vw,145px)]">
               {p2.nickname}
             </span>
           </div>
-          <div className="flex items-baseline mt-0.5">
-            <span className="text-xs font-black text-red-400/90 mr-1.5 font-mono">LP</span>
-            <span className="text-2xl sm:text-3xl font-black font-mono text-stone-100 tracking-tight tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
+          <div className="flex items-baseline mt-0.5 leading-none">
+            <span className="text-[clamp(8.5px,1.45vh,12px)] font-black text-red-400/90 mr-1 font-mono">LP</span>
+            <span className="text-[clamp(1.05rem,3.4vh,1.9rem)] font-black font-mono text-stone-100 tracking-tight tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
               {p2.lifePoints}
             </span>
           </div>
         </div>
 
-        <div className="w-11 h-11 rounded-lg bg-[#291d1d] border border-red-800/80 text-red-200 flex items-center justify-center font-black text-base shadow-inner shrink-0">
+        <div className="w-[clamp(26px,5.2vh,44px)] h-[clamp(26px,5.2vh,44px)] rounded-lg bg-[#291d1d] border border-red-800/80 text-red-200 flex items-center justify-center font-black text-[clamp(11px,2.1vh,16px)] shadow-inner shrink-0">
           {p2.nickname.charAt(0) || 'K'}
         </div>
       </div>
 
-      {/* 4. RODAPÉ ESQUERDO: PLACA DE LP DO JOGADOR (DARK STONE & AGED GOLD PLATE) */}
+      {/* 3. RODAPÉ ESQUERDO: PLACA DE LP DO JOGADOR (PROPORCIONAL POR %) */}
       <div
         ref={playerLpRef}
-        className="fixed bottom-3 left-3 z-30 bg-[#141210]/95 border-2 border-amber-800/80 rounded-tr-2xl rounded-bl-lg px-3.5 py-1.5 shadow-[0_4px_25px_rgba(0,0,0,0.9)] flex items-center gap-3 backdrop-blur-md"
+        className={`fixed bottom-[2%] left-[1.2%] z-30 bg-[#141210]/95 border-2 rounded-tr-2xl rounded-bl-lg px-[clamp(8px,1.2vw,16px)] py-[clamp(3px,0.75vh,7px)] shadow-[0_4px_25px_rgba(0,0,0,0.9)] flex items-center gap-[clamp(6px,0.9vw,12px)] backdrop-blur-md max-w-[34%] ${
+          session.isWabokuActiveForPlayerId === p1.id
+            ? 'border-amber-300 anim-sacred-pulse'
+            : 'border-amber-800/80'
+        } ${
+          targetHitZone && targetHitZone.isPlayer && targetHitZone.zoneIndex === null
+            ? 'anim-camera-shake border-red-500'
+            : ''
+        }`}
       >
+        {targetHitZone && targetHitZone.isPlayer && targetHitZone.zoneIndex === null && (
+          <div className="pointer-events-none absolute inset-0 rounded-tr-2xl rounded-bl-lg border-2 border-red-400 anim-impact-ring" />
+        )}
+
         {/* Floating Heal no Jogador */}
         {floatingHeal && (
-          <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-2xl sm:text-3xl font-mono font-black text-emerald-400 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
+          <div className="absolute -top-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
+            <span className="text-[clamp(1rem,3.4vh,1.9rem)] font-mono font-black text-emerald-400 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
               +{floatingHeal.amount} LP
             </span>
           </div>
         )}
 
-        {/* Floating Damage em Ataque Direto contra o Jogador */}
-        {floatingDamage && floatingDamage.isPlayer && floatingDamage.zoneIndex === null && (
-          <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-3xl sm:text-4xl font-mono font-black text-red-500 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
+        {/* Floating Damage contra o Jogador (ataque direto ou batalha) */}
+        {floatingDamage && floatingDamage.isPlayer && (
+          <div className="absolute -top-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
+            <span className="text-[clamp(1.1rem,3.8vh,2.25rem)] font-mono font-black text-red-500 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
               -{floatingDamage.amount}
             </span>
           </div>
         )}
 
-        <div className="w-11 h-11 rounded-lg bg-[#292524] border border-amber-600/80 text-amber-200 flex items-center justify-center font-black text-base shadow-inner uppercase shrink-0">
+        <div className="w-[clamp(26px,5.2vh,44px)] h-[clamp(26px,5.2vh,44px)] rounded-lg bg-[#292524] border border-amber-600/80 text-amber-200 flex items-center justify-center font-black text-[clamp(11px,2.1vh,16px)] shadow-inner uppercase shrink-0">
           {p1.nickname.charAt(0) || 'D'}
         </div>
 
-        <div className="flex flex-col items-start text-left">
-          <span className="text-xs font-bold text-stone-200 tracking-wide truncate max-w-[140px]">
-            {p1.nickname}
-          </span>
-          <div className="flex items-baseline mt-0.5">
-            <span className="text-xs font-black text-amber-400 mr-1.5 font-mono">LP</span>
-            <span className="text-2xl sm:text-3xl font-black font-mono text-stone-100 tracking-tight tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
+        <div className="flex flex-col items-start text-left min-w-0">
+          <div className="flex items-center gap-1 max-w-full">
+            <span className="text-[clamp(9px,1.55vh,12px)] font-bold text-stone-200 tracking-wide truncate max-w-[clamp(75px,12vw,145px)]">
+              {p1.nickname}
+            </span>
+            {session.isWabokuActiveForPlayerId === p1.id && (
+              <span
+                className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-amber-950/90 border border-amber-400/80 text-amber-200 text-[clamp(7px,1.15vh,8.5px)] font-mono font-black uppercase shrink-0"
+                title={languagePt ? 'Waboku: Proteção Sagrada Ativa' : 'Waboku: Sacred Shield Active'}
+              >
+                <ShieldIcon className="w-2.5 h-2.5 text-amber-300" />
+                <span>WABOKU</span>
+              </span>
+            )}
+          </div>
+          <div className="flex items-baseline mt-0.5 leading-none">
+            <span className="text-[clamp(8.5px,1.45vh,12px)] font-black text-amber-400 mr-1 font-mono">LP</span>
+            <span className="text-[clamp(1.05rem,3.4vh,1.9rem)] font-black font-mono text-stone-100 tracking-tight tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
               {p1.lifePoints}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 4. PAINEL FLUTUANTE ESQUERDO: INSPETOR DE CARTAS (DARK STONE & AGED GOLD) */}
+      {/* 4. PAINEL FLUTUANTE ESQUERDO: INSPETOR DE CARTAS (PROPORCIONAL POR % PARA MOBILE HORIZONTAL) */}
       {isInspectorCollapsed ? (
-        <div className="fixed left-3 top-3 z-30">
+        <div className="fixed left-[1.2%] top-[2%] z-30">
           <button
             onClick={() => setIsInspectorCollapsed(false)}
-            className="bg-[#141210]/95 border border-amber-800/75 hover:border-amber-500 text-amber-200/90 hover:text-amber-100 px-3 py-2 rounded-xl shadow-lg font-mono text-[10px] font-black tracking-wider cursor-pointer transition-all hover:scale-105 active:scale-95 backdrop-blur-md flex items-center gap-1.5"
+            className="bg-[#141210]/95 border border-amber-800/75 hover:border-amber-500 text-amber-200/90 hover:text-amber-100 px-[clamp(8px,1.2vw,12px)] py-[clamp(5px,1vh,8px)] rounded-xl shadow-lg font-mono text-[clamp(8.5px,1.45vh,10.5px)] font-black tracking-wider cursor-pointer transition-all hover:scale-105 active:scale-95 backdrop-blur-md flex items-center gap-1.5"
             title={languagePt ? 'Expandir Inspetor de Cartas' : 'Expand Card Inspector'}
           >
             <PlusIcon className="w-3.5 h-3.5 text-amber-400" />
@@ -2551,7 +2902,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
           </button>
         </div>
       ) : (
-        <aside className="fixed left-3 top-3 bottom-28 sm:bottom-32 w-80 sm:w-88 md:w-92 z-30 flex flex-col bg-[#141210]/95 border border-amber-900/75 text-stone-200 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-hidden">
+        <aside className="fixed left-[1.2%] top-[2%] bottom-[17%] w-[25%] min-w-[190px] max-w-[356px] z-30 flex flex-col bg-[#141210]/95 border border-amber-900/75 text-stone-200 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-hidden">
           {inspectedCard ? (
             (() => {
               const isPlayerOwned =
@@ -2594,8 +2945,9 @@ export const Playmat: React.FC<PlaymatProps> = ({
                         {titleText}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-[#292524] border border-amber-800/60 text-amber-200">
-                          [OCULTA]
+                        <span className="inline-flex items-center gap-1 text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-[#292524] border border-amber-800/60 text-amber-200">
+                          <EyeOffIcon className="w-2.5 h-2.5" />
+                          <span>{languagePt ? 'OCULTA' : 'SET'}</span>
                         </span>
                         <button
                           onClick={() => setIsInspectorCollapsed(true)}
@@ -2608,10 +2960,10 @@ export const Playmat: React.FC<PlaymatProps> = ({
                       </div>
                     </div>
 
-                    {/* Conteúdo Vertical Unificado */}
-                    <div className="flex-1 overflow-y-auto p-2.5 flex flex-col gap-2.5">
-                      {/* 1. Foto da Carta Oculta Ampliada (Showcase 3D) */}
-                      <div className="w-56 sm:w-64 md:w-72 h-80 sm:h-92 md:h-[390px] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-800/60 bg-black/70 shadow-2xl relative">
+                    {/* Conteúdo Vertical Unificado (Proporcional por %) */}
+                    <div className="flex-1 overflow-y-auto p-[clamp(6px,1.2vh,10px)] flex flex-col gap-[clamp(6px,1.2vh,10px)]">
+                      {/* 1. Foto da Carta Oculta Ampliada (Showcase 3D em %) */}
+                      <div className="w-[74%] max-w-[260px] aspect-[2/2.88] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-800/60 bg-black/70 shadow-2xl relative">
                         <Card3DShowcase
                           isBack={true}
                           languagePt={languagePt}
@@ -2620,30 +2972,37 @@ export const Playmat: React.FC<PlaymatProps> = ({
                       </div>
 
                       {/* 2. Status Oculto */}
-                      <div className="py-1 px-3 rounded-lg bg-[#292524] border border-amber-800/50 text-amber-200 font-mono text-[11px] font-black text-center shrink-0">
-                        [STATUS: SECRETO]
+                      <div className="py-1 px-2.5 rounded-lg bg-[#292524] border border-amber-800/50 text-amber-200 font-mono text-[clamp(9px,1.45vh,11px)] font-black text-center shrink-0 inline-flex items-center justify-center gap-1.5">
+                        <EyeOffIcon className="w-3 h-3 text-amber-400" />
+                        <span>{languagePt ? 'STATUS: SECRETO' : 'STATUS: HIDDEN'}</span>
                       </div>
 
                       {/* 3. Informações de ATK e Defesa */}
                       {!isSpellOrTrap && (
-                        <div className="grid grid-cols-2 gap-2 shrink-0">
-                          <div className="px-3 py-1.5 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-400 font-mono text-xs font-black flex items-center justify-between">
-                            <span className="text-[10px]">[ATK]</span>
+                        <div className="grid grid-cols-2 gap-1.5 shrink-0">
+                          <div className="px-2 py-1 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-400 font-mono text-[clamp(10px,1.6vh,12px)] font-black flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1 text-[9px]">
+                              <SwordsIcon className="w-3 h-3" />
+                              <span>ATK</span>
+                            </span>
                             <span>???</span>
                           </div>
-                          <div className="px-3 py-1.5 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-400 font-mono text-xs font-black flex items-center justify-between">
-                            <span className="text-[10px]">[DEF]</span>
+                          <div className="px-2 py-1 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-400 font-mono text-[clamp(10px,1.6vh,12px)] font-black flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1 text-[9px]">
+                              <ShieldIcon className="w-3 h-3" />
+                              <span>DEF</span>
+                            </span>
                             <span>???</span>
                           </div>
                         </div>
                       )}
 
                       {/* 4. Descrição */}
-                      <div className="bg-[#0f0d0b]/95 p-3 rounded-lg border border-amber-950/80 text-left shadow-inner">
-                        <div className="text-xs font-bold text-amber-300 mb-1.5 font-mono">
-                          [{languagePt ? 'Carta Oculta' : 'Face-Down Card'}]
+                      <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left shadow-inner">
+                        <div className="text-[clamp(10px,1.55vh,12px)] font-bold text-amber-300 mb-1 font-mono">
+                          {languagePt ? 'Carta Oculta' : 'Face-Down Card'}
                         </div>
-                        <p className="text-xs text-stone-200 leading-relaxed font-sans">{descText}</p>
+                        <p className="text-[clamp(10px,1.55vh,12px)] text-stone-200 leading-relaxed font-sans">{descText}</p>
                       </div>
                     </div>
                   </>
@@ -2714,102 +3073,116 @@ export const Playmat: React.FC<PlaymatProps> = ({
                     </div>
                   </div>
 
-                  {/* Conteúdo Vertical Unificado */}
-                  <div className="flex-1 overflow-y-auto p-2.5 flex flex-col gap-2.5">
-                    {/* 1. Foto da Carta Ampliada (Card3DShowcase) */}
-                    <div className="w-56 sm:w-64 md:w-72 h-80 sm:h-92 md:h-[390px] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-700/70 bg-black/70 shadow-2xl relative">
+                  {/* Conteúdo Vertical Unificado (Proporcional por %, 100% SVG) */}
+                  <div className="flex-1 overflow-y-auto p-[clamp(6px,1.2vh,10px)] flex flex-col gap-[clamp(6px,1.2vh,10px)]">
+                    {/* 1. Foto da Carta Ampliada (Card3DShowcase em %) */}
+                    <div className="w-[74%] max-w-[260px] aspect-[2/2.88] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-700/70 bg-black/70 shadow-2xl relative">
                       <Card3DShowcase
                         card={inspectedCard.data}
                         languagePt={languagePt}
                         className="w-full h-full"
                       />
                       {isPlayerOwned && isFaceDown && (
-                        <div className="pointer-events-none absolute bottom-1.5 left-2 right-2 bg-[#292524]/95 border border-amber-600/80 text-amber-200 text-[9px] font-mono font-black py-0.5 px-1 rounded text-center">
-                          [OCULTA]
+                        <div className="pointer-events-none absolute bottom-1.5 left-2 right-2 bg-[#292524]/95 border border-amber-600/80 text-amber-200 text-[9px] font-mono font-black py-0.5 px-1 rounded inline-flex items-center justify-center gap-1">
+                          <EyeOffIcon className="w-2.5 h-2.5" />
+                          <span>{languagePt ? 'OCULTA' : 'SET'}</span>
                         </div>
                       )}
                     </div>
 
-                    {/* 2. Logo abaixo: Estrelas de Nível do Monstro */}
+                    {/* 2. Estrelas SVG de Nível do Monstro */}
                     {!isSpellOrTrap ? (
-                      <div className="flex items-center justify-center gap-1.5 py-1 px-2.5 rounded-lg bg-[#1c1917] border border-amber-900/60 shadow-inner shrink-0">
-                        <span className="text-[11px] font-mono font-black text-amber-300 uppercase tracking-wider mr-1">
-                          {languagePt ? 'NÍVEL' : 'LEVEL'} {inspectedCard.data.level}
+                      <div className="flex items-center justify-center flex-wrap gap-1 py-1 px-2 rounded-lg bg-[#1c1917] border border-amber-900/60 shadow-inner shrink-0">
+                        <span className="text-[clamp(9px,1.45vh,11px)] font-mono font-black text-amber-300 uppercase tracking-wider mr-0.5">
+                          {languagePt ? 'NÍVEL' : 'LVL'} {inspectedCard.data.level}
                         </span>
-                        <div className="flex items-center gap-0.5 text-amber-400 text-sm drop-shadow-[0_1px_3px_rgba(245,158,11,0.6)]">
+                        <div className="flex items-center gap-0.5 text-amber-400 drop-shadow-[0_1px_3px_rgba(245,158,11,0.6)]">
                           {Array.from({ length: Math.min(12, inspectedCard.data.level || 0) }).map((_, i) => (
-                            <span key={i}>★</span>
+                            <StarIcon key={i} className="w-[clamp(9px,1.5vh,13px)] h-[clamp(9px,1.5vh,13px)]" />
                           ))}
                         </div>
                       </div>
                     ) : (
                       <div
-                        className={`py-1 px-3 rounded-lg border font-mono text-xs font-black text-center shrink-0 ${
+                        className={`py-1 px-2.5 rounded-lg border font-mono text-[clamp(9.5px,1.5vh,12px)] font-black text-center shrink-0 inline-flex items-center justify-center gap-1.5 ${
                           isSpell
                             ? 'bg-emerald-950/85 border-emerald-700/60 text-emerald-300'
                             : 'bg-red-950/85 border-red-800/60 text-red-200'
                         }`}
                       >
-                        {isSpell
-                          ? languagePt
-                            ? '[CARTA MÁGICA]'
-                            : '[SPELL CARD]'
-                          : languagePt
-                          ? '[CARTA ARMADILHA]'
-                          : '[TRAP CARD]'}
+                        {isSpell ? (
+                          <SparklesIcon className="w-3.5 h-3.5" />
+                        ) : (
+                          <BoltIcon className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isSpell
+                            ? languagePt
+                              ? 'CARTA MÁGICA'
+                              : 'SPELL CARD'
+                            : languagePt
+                            ? 'CARTA ARMADILHA'
+                            : 'TRAP CARD'}
+                        </span>
                       </div>
                     )}
 
-                    {/* 3. Depois: Informações de ATK e Defesa */}
+                    {/* 3. Informações de ATK e Defesa com ícones SVG */}
                     {!isSpellOrTrap && (
-                      <div className="grid grid-cols-2 gap-2 shrink-0">
+                      <div className="grid grid-cols-2 gap-1.5 shrink-0">
                         <div
-                          className={`px-3 py-1.5 rounded-lg border font-mono text-xs font-black flex items-center justify-between transition-all ${
+                          className={`px-2 py-1 rounded-lg border font-mono text-xs font-black flex items-center justify-between transition-all ${
                             isBuffed
                               ? 'bg-emerald-950/90 border-emerald-600 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.25)]'
                               : 'bg-[#1c1917] border-amber-800/60 text-amber-200'
                           }`}
                         >
-                          <span className="text-amber-400 font-bold text-[10px]">[ATK]</span>
-                          <span className="text-sm font-black tracking-wide">
-                            {effectiveAtk}
-                            {isBuffed ? ' ▲' : ''}
+                          <span className="inline-flex items-center gap-1 text-amber-400 font-bold text-[9px]">
+                            <SwordsIcon className="w-3 h-3" />
+                            <span>ATK</span>
+                          </span>
+                          <span className="text-[clamp(11px,1.8vh,14px)] font-black tracking-wide inline-flex items-center gap-0.5 tabular-nums">
+                            <span>{effectiveAtk}</span>
+                            {isBuffed && <ArrowUpIcon className="w-3 h-3 text-emerald-400" />}
                           </span>
                         </div>
-                        <div className="px-3 py-1.5 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-200 font-mono text-xs font-black flex items-center justify-between">
-                          <span className="text-stone-400 font-bold text-[10px]">[DEF]</span>
-                          <span className="text-sm font-black tracking-wide">
+                        <div className="px-2 py-1 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-200 font-mono text-xs font-black flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 text-stone-400 font-bold text-[9px]">
+                            <ShieldIcon className="w-3 h-3" />
+                            <span>DEF</span>
+                          </span>
+                          <span className="text-[clamp(11px,1.8vh,14px)] font-black tracking-wide tabular-nums">
                             {inspectedCard.data.defense ?? 0}
                           </span>
                         </div>
                       </div>
                     )}
 
-                    {/* 4. Depois: Efeito ou Descrição */}
-                    <div className="bg-[#0f0d0b]/95 p-3 rounded-lg border border-amber-950/80 text-left flex flex-col justify-between gap-2 shadow-inner">
+                    {/* 4. Efeito ou Descrição */}
+                    <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left flex flex-col justify-between gap-2 shadow-inner">
                       <div>
-                        <div className="text-xs font-bold text-amber-300 mb-1.5 font-mono">
-                          [{inspectedCard.data.race || formatCardType(inspectedCard.data.type)}]
+                        <div className="text-[clamp(9.5px,1.5vh,12px)] font-bold text-amber-300 mb-1 font-mono">
+                          {inspectedCard.data.race || formatCardType(inspectedCard.data.type)}
                         </div>
-                        <p className="text-xs text-stone-200 leading-relaxed font-sans">
+                        <p className="text-[clamp(9.5px,1.5vh,12px)] text-stone-200 leading-relaxed font-sans">
                           {displayCardDesc}
                         </p>
                       </div>
 
                       {/* Botão de Ativação do Efeito de Time Wizard no Campo */}
                       {isPlayerTimeWizardOnField && (
-                        <div className="pt-2 border-t border-stone-800 shrink-0">
+                        <div className="pt-1.5 border-t border-stone-800 shrink-0">
                           <button
                             onClick={() => handleActivateTimeWizard(playerZoneIdx)}
                             disabled={!canUseTimeWizard}
-                            className={`w-full py-1.5 px-3 rounded-lg font-serif font-black text-xs tracking-wider uppercase transition-all shadow-lg flex items-center justify-center gap-2 ${
+                            className={`w-full py-1.5 px-2.5 rounded-lg font-serif font-black text-[clamp(9.5px,1.5vh,12px)] tracking-wider uppercase transition-all shadow-lg flex items-center justify-center gap-1.5 ${
                               canUseTimeWizard
                                 ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 border border-amber-300 cursor-pointer'
                                 : 'bg-[#292524] text-stone-500 border border-stone-700 cursor-not-allowed opacity-60'
                             }`}
                           >
-                            <span className="font-mono text-[10px] font-bold">[TEMPO]</span>
-                            <span>
+                            <ClockIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
                               {inspectedCard.hasUsedEffectThisTurn
                                 ? 'Roleta Já Utilizada'
                                 : 'Girar Roleta do Tempo'}
@@ -2839,33 +3212,35 @@ export const Playmat: React.FC<PlaymatProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-2.5 flex flex-col gap-2.5">
-                {/* 1. Verso Oficial da Carta Yu-Gi-Oh! em 3D (Showcase 3D) */}
-                <div className="w-56 sm:w-64 md:w-72 h-80 sm:h-92 md:h-[390px] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-800/50 bg-black/60 shadow-2xl relative">
+              <div className="flex-1 overflow-y-auto p-[clamp(6px,1.2vh,10px)] flex flex-col gap-[clamp(6px,1.2vh,10px)]">
+                {/* 1. Verso Oficial da Carta Yu-Gi-Oh! em 3D (Proporcional por %) */}
+                <div className="w-[74%] max-w-[260px] aspect-[2/2.88] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-800/50 bg-black/60 shadow-2xl relative">
                   <Card3DShowcase
                     isBack={true}
                     languagePt={languagePt}
                     className="w-full h-full"
                   />
                 </div>
-                <div className="py-1 px-3 rounded-lg bg-[#292524] border border-amber-800/50 text-amber-300 font-mono text-xs font-black text-center shrink-0">
-                  [GRIMOIRE TÁTICO]
+                <div className="py-1 px-2.5 rounded-lg bg-[#292524] border border-amber-800/50 text-amber-300 font-mono text-[clamp(9.5px,1.5vh,11.5px)] font-black text-center shrink-0 inline-flex items-center justify-center gap-1.5">
+                  <MillenniumEyeIcon className="w-4 h-3 text-amber-400" />
+                  <span>GRIMOIRE TÁTICO</span>
                 </div>
-                <div className="bg-[#0f0d0b]/95 p-3 rounded-lg border border-amber-950/80 text-left space-y-2 shadow-inner">
-                  <p className="text-xs text-stone-300 leading-relaxed font-sans">
+                <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left space-y-2 shadow-inner">
+                  <p className="text-[clamp(9.5px,1.5vh,12px)] text-stone-300 leading-relaxed font-sans">
                     {languagePt
-                      ? 'Passe o cursor ou clique em qualquer carta 3D na mão ou no campo para inspecionar seus atributos e efeitos.'
-                      : 'Hover or click any 3D card in your hand or on the field to inspect its stats and effects.'}
+                      ? 'Toque ou passe o cursor em qualquer carta 3D na mão ou no campo para inspecionar seus atributos e efeitos.'
+                      : 'Tap or hover any 3D card in your hand or on the field to inspect its stats and effects.'}
                   </p>
-                  <div className="pt-2 border-t border-stone-800/80 text-[11px] text-stone-300 space-y-1 font-mono">
-                    <div className="font-bold text-amber-400/90 mb-1">
-                      [{languagePt ? 'Resumo do Campo' : 'Field Summary'}]
+                  <div className="pt-1.5 border-t border-stone-800/80 text-[clamp(9px,1.4vh,11px)] text-stone-300 space-y-1 font-mono">
+                    <div className="font-bold text-amber-400/90 mb-0.5 inline-flex items-center gap-1">
+                      <LayersIcon className="w-3 h-3" />
+                      <span>{languagePt ? 'Resumo do Campo' : 'Field Summary'}</span>
                     </div>
-                    <div>
+                    <div className="truncate">
                       {p1.nickname}: {languagePt ? 'Mão' : 'Hand'} {p1.hand.length} • Deck{' '}
                       {p1.deck.length} • {languagePt ? 'Cem.' : 'GY'} {p1.graveyard.length}
                     </div>
-                    <div>
+                    <div className="truncate">
                       {p2.nickname}: {languagePt ? 'Mão' : 'Hand'} {p2.hand.length} • Deck{' '}
                       {p2.deck.length} • {languagePt ? 'Cem.' : 'GY'} {p2.graveyard.length}
                     </div>
@@ -2877,15 +3252,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </aside>
       )}
 
-      {/* 6. DIREITA-CENTRO: PAINEL DE CONTROLE DE TURNO E FASE UNIFICADO (DARK STONE & AGED GOLD) */}
-      <div className="fixed right-4 sm:right-5 top-1/2 -translate-y-1/2 z-30 w-44 sm:w-48 bg-[#141210]/95 border-2 border-amber-800/80 rounded-xl p-3 shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex flex-col gap-2.5 backdrop-blur-md">
+      {/* 5. DIREITA-CENTRO: PAINEL DE CONTROLE DE TURNO E FASE (PROPORCIONAL POR % PARA MOBILE HORIZONTAL) */}
+      <div className="fixed right-[1.2%] top-1/2 -translate-y-1/2 z-30 w-[16%] min-w-[126px] max-w-[196px] bg-[#141210]/95 border-2 border-amber-800/80 rounded-xl p-[clamp(6px,1.4vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex flex-col gap-[clamp(4px,1.1vh,10px)] backdrop-blur-md">
         {/* Top Row: Turn & Active Player Badge */}
-        <div className="flex items-center justify-between border-b border-stone-800 pb-1.5">
-          <span className="text-[11px] font-mono font-bold text-amber-400 tracking-wider">
-            {languagePt ? 'TURNO' : 'TURN'} {match.currentTurn}
+        <div className="flex items-center justify-between gap-1 border-b border-stone-800 pb-1">
+          <span className="text-[clamp(8.5px,1.45vh,11px)] font-mono font-bold text-amber-400 tracking-wider whitespace-nowrap">
+            {languagePt ? 'T.' : 'T.'} {match.currentTurn}
           </span>
           <span
-            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
+            className={`px-1 py-0.5 rounded text-[clamp(7px,1.15vh,9px)] font-mono font-bold uppercase truncate ${
               isPlayerTurn
                 ? 'bg-amber-950/90 text-amber-200 border border-amber-700/60'
                 : 'bg-red-950/90 text-red-200 border border-red-800/60'
@@ -2901,42 +3276,44 @@ export const Playmat: React.FC<PlaymatProps> = ({
           </span>
         </div>
 
-        {/* Middle Box: Current Phase Display (Clean, Single-Line, Never Overflows) */}
-        <div className="py-2 px-2.5 rounded-lg bg-[#1c1917] border border-amber-900/50 text-center">
-          <span className="text-[9px] font-mono uppercase tracking-widest text-stone-400 block mb-0.5">
-            {languagePt ? 'FASE ATUAL' : 'CURRENT PHASE'}
+        {/* Middle Box: Current Phase Display */}
+        <div className="py-[clamp(4px,1vh,8px)] px-1.5 rounded-lg bg-[#1c1917] border border-amber-900/50 text-center">
+          <span className="text-[clamp(7px,1.15vh,9px)] font-mono uppercase tracking-widest text-stone-400 block leading-tight">
+            {languagePt ? 'FASE ATUAL' : 'PHASE'}
           </span>
-          <span className="text-xs sm:text-sm font-serif font-black uppercase tracking-wider text-amber-200 whitespace-nowrap block">
+          <span className="text-[clamp(9.5px,1.8vh,14px)] font-serif font-black uppercase tracking-wider text-amber-200 whitespace-nowrap block leading-tight mt-0.5 truncate">
             {formatPhaseName(match.phase)}
           </span>
         </div>
 
-        {/* Bottom Stack: Action Buttons Aligned to Exact Same Width w-full */}
-        <div className="flex flex-col gap-2">
+        {/* Bottom Stack: Action Buttons with SVG icons */}
+        <div className="flex flex-col gap-[clamp(4px,0.9vh,8px)]">
           <button
             onClick={handleNextPhase}
             disabled={!isPlayerTurn || match.isGameOver || match.phase === 'BATTLE'}
-            className="w-full py-2 px-3 rounded-lg bg-[#292524] hover:bg-[#38322e] disabled:opacity-35 text-stone-100 font-serif font-bold text-xs uppercase tracking-wider border border-amber-800/70 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-[#292524] hover:bg-[#38322e] disabled:opacity-35 text-stone-100 font-serif font-bold text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-amber-800/70 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
           >
-            {languagePt ? 'Fase de Batalha' : 'Battle Phase'}
+            <SwordsIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] text-amber-400 shrink-0" />
+            <span className="truncate">{languagePt ? 'Batalha' : 'Battle'}</span>
           </button>
 
           <button
             onClick={handleEndTurn}
             disabled={!isPlayerTurn || match.isGameOver}
-            className="w-full py-2 px-3 rounded-lg bg-gradient-to-b from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-35 text-stone-950 font-serif font-black text-xs uppercase tracking-wider border border-amber-400/80 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-gradient-to-b from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-35 text-stone-950 font-serif font-black text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-amber-400/80 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
           >
-            {languagePt ? 'Encerrar Turno' : 'End Turn'}
+            <span className="truncate">{languagePt ? 'Passar Turno' : 'End Turn'}</span>
+            <ChevronRightIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] shrink-0" />
           </button>
         </div>
       </div>
 
-      {/* PÍLULA TÁTICA FLUTUANTE CENTRAL (CONFIRMAÇÃO DE MIRA OU ATAQUE DIRETO) */}
+      {/* PÍLULA TÁTICA FLUTUANTE CENTRAL (CONFIRMAÇÃO DE MIRA OU ATAQUE DIRETO — 100% SVG) */}
       {(tacticalTargetSelection ||
         (match.phase === 'BATTLE' &&
           selectedAttackingMonster !== null &&
           p2.monsterZones.every((m) => m === null))) && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 animate-fadeIn">
+        <div className="fixed bottom-[15%] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 max-w-[68%] animate-fadeIn">
           {tacticalTargetSelection &&
             (() => {
               const actionMeta = getTacticalActionMeta(
@@ -2944,15 +3321,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
                 languagePt
               );
               return (
-                <div className="flex items-center gap-2 bg-[#141210]/95 border border-amber-800/80 rounded-full px-3 py-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md">
+                <div className="flex items-center gap-1.5 bg-[#141210]/95 border border-amber-800/80 rounded-full px-2.5 py-1 shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md">
                   <button
                     disabled={tacticalTargetSelection.selectedUids.length === 0}
                     onClick={() => {
                       if (tacticalTargetSelection.selectedUids.length === 0) {
                         showNotification(
                           languagePt
-                            ? '[AVISO] Clique em um alvo no campo 3D para selecionar!'
-                            : '[WARNING] Click a target on the 3D field to select!'
+                            ? 'Clique em um alvo no campo 3D para selecionar!'
+                            : 'Click a target on the 3D field to select!'
                         );
                         return;
                       }
@@ -2965,8 +3342,20 @@ export const Playmat: React.FC<PlaymatProps> = ({
                           tacticalTargetSelection.action === 'DESTROY_MONSTER' ||
                           tacticalTargetSelection.action === 'DESTROY_SPELL_TRAP'
                         ) {
-                          triggerCardDestruction(tacticalTargetSelection.selectedUids);
+                          const targetHints: DestructionZoneHint[] = [];
+                          p2.monsterZones.forEach((m, idx) => {
+                            if (m && tacticalTargetSelection.selectedUids.includes(m.uid)) {
+                              targetHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
+                            }
+                          });
+                          p2.spellTrapZones.forEach((st, idx) => {
+                            if (st && tacticalTargetSelection.selectedUids.includes(st.uid)) {
+                              targetHints.push({ uid: st.uid, isPlayer: false, zoneType: 'SPELL_TRAP', zoneIndex: idx });
+                            }
+                          });
+                          triggerCardDestruction(tacticalTargetSelection.selectedUids, targetHints);
                           soundFX.playDestruction();
+                          triggerCameraShake(340);
                         } else if (
                           tacticalTargetSelection.action === 'RETURN_TO_HAND'
                         ) {
@@ -2992,29 +3381,30 @@ export const Playmat: React.FC<PlaymatProps> = ({
                         tacticalTargetSelection.selectedUids
                       );
                     }}
-                    className={`px-4 py-1 text-xs font-black uppercase tracking-wider rounded-full shadow-lg transition-all flex items-center gap-1.5 border ${
+                    className={`px-3 py-1 text-[clamp(9.5px,1.6vh,12px)] font-black uppercase tracking-wider rounded-full shadow-lg transition-all flex items-center gap-1.5 border ${
                       tacticalTargetSelection.selectedUids.length > 0
                         ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 border-amber-300 cursor-pointer'
                         : 'bg-[#1c1917] text-amber-200/60 border-amber-900/40 cursor-not-allowed opacity-75'
                     }`}
                   >
-                    <span>{actionMeta.icon}</span>
-                    <span>
+                    {renderTacticalActionIcon(tacticalTargetSelection.action, 'w-3.5 h-3.5 shrink-0')}
+                    <span className="truncate">
                       {tacticalTargetSelection.selectedUids.length > 0
                         ? languagePt
                           ? `Confirmar ${actionMeta.confirmVerb} (${tacticalTargetSelection.selectedUids.length})`
                           : `Confirm ${actionMeta.confirmVerb} (${tacticalTargetSelection.selectedUids.length})`
                         : languagePt
-                        ? 'Escolha o Alvo no Campo 3D'
-                        : 'Select Target on 3D Field'}
+                        ? 'Escolha o Alvo no Campo'
+                        : 'Select Target on Field'}
                     </span>
                   </button>
 
                   <button
                     onClick={() => setTacticalTargetSelection(null)}
-                    className="px-2.5 py-1 text-[10px] sm:text-[11px] font-bold text-stone-300 hover:text-white bg-[#292524] rounded-full border border-stone-700 uppercase transition-colors cursor-pointer"
+                    className="px-2 py-1 text-[clamp(9px,1.4vh,11px)] font-bold text-stone-300 hover:text-white bg-[#292524] rounded-full border border-stone-700 uppercase transition-colors cursor-pointer inline-flex items-center gap-1"
                   >
-                    {languagePt ? 'Cancelar' : 'Cancel'}
+                    <CloseIcon className="w-3 h-3" />
+                    <span>{languagePt ? 'Cancelar' : 'Cancel'}</span>
                   </button>
                 </div>
               );
@@ -3025,40 +3415,42 @@ export const Playmat: React.FC<PlaymatProps> = ({
             p2.monsterZones.every((m) => m === null) && (
               <button
                 onClick={() => handleOpponentZoneClick(null)}
-                className="px-5 py-1.5 bg-gradient-to-b from-red-700 to-red-800 hover:from-red-600 hover:to-red-700 text-stone-100 font-black text-xs uppercase tracking-widest rounded-full shadow-2xl border-2 border-amber-400 animate-bounce flex items-center gap-1.5 cursor-pointer"
+                className="px-[clamp(12px,2vw,20px)] py-[clamp(4px,0.9vh,7px)] bg-gradient-to-b from-red-700 to-red-800 hover:from-red-600 hover:to-red-700 text-stone-100 font-black text-[clamp(9.5px,1.6vh,12px)] uppercase tracking-widest rounded-full shadow-2xl border-2 border-amber-400 animate-bounce flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <span className="font-mono text-xs font-black mr-1">[ATAQUE]</span>{' '}
-                {languagePt
-                  ? 'ATACAR DIRETAMENTE OS LPs!'
-                  : 'DIRECT ATTACK LIFE POINTS!'}
+                <SwordsIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>
+                  {languagePt
+                    ? 'ATACAR DIRETAMENTE OS LPs!'
+                    : 'DIRECT ATTACK LIFE POINTS!'}
+                </span>
               </button>
             )}
         </div>
       )}
 
-      {/* 6. RODAPÉ DIREITO: CONTROLES TÁTICOS (CFG, RENDER-SE, INFO, LOG COM ÍCONES SVG) */}
-      <div className="fixed bottom-3 right-3 z-30 flex items-center gap-2">
+      {/* 6. RODAPÉ DIREITO: CONTROLES TÁTICOS (PROPORCIONAL POR %, 100% ÍCONES SVG) */}
+      <div className="fixed bottom-[2%] right-[1.2%] z-30 flex items-center gap-[clamp(4px,0.7vw,8px)]">
         <button
           onClick={() => setIsSettingsModalOpen(true)}
-          className="w-10 h-10 rounded-full bg-[#141210]/95 border border-amber-800/75 hover:border-amber-500 text-amber-300 hover:text-amber-200 shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md group"
+          className="w-[clamp(30px,6vh,40px)] h-[clamp(30px,6vh,40px)] rounded-full bg-[#141210]/95 border border-amber-800/75 hover:border-amber-500 text-amber-300 hover:text-amber-200 shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md group"
           title={languagePt ? 'Configurações de Áudio e Idioma' : 'Audio and Language Settings'}
           aria-label={languagePt ? 'Abrir Configurações' : 'Open Settings'}
         >
-          <SettingsIcon className="w-4 h-4 transition-transform group-hover:rotate-45" />
+          <SettingsIcon className="w-[clamp(13px,2.2vh,16px)] h-[clamp(13px,2.2vh,16px)] transition-transform group-hover:rotate-45" />
         </button>
 
         <button
           onClick={() => setShowSurrenderModal(true)}
-          className="px-3.5 py-2 rounded-full bg-[#141210]/95 border border-amber-800/75 hover:border-red-600/80 text-amber-200/90 hover:text-red-300 font-mono text-[10px] font-black tracking-wider shadow-lg flex items-center gap-1.5 cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md group"
+          className="h-[clamp(30px,6vh,40px)] px-[clamp(8px,1.1vw,14px)] rounded-full bg-[#141210]/95 border border-amber-800/75 hover:border-red-600/80 text-amber-200/90 hover:text-red-300 font-mono text-[clamp(8px,1.35vh,10px)] font-black tracking-wider shadow-lg flex items-center gap-1 cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md group"
           title={languagePt ? 'Sair ou Render-se do Duelo' : 'Surrender or Exit Duel'}
         >
-          <SurrenderIcon className="w-3.5 h-3.5 text-amber-400 group-hover:text-red-400 transition-colors" />
-          <span>{languagePt ? 'RENDER-SE' : 'SURRENDER'}</span>
+          <SurrenderIcon className="w-[clamp(12px,2vh,14px)] h-[clamp(12px,2vh,14px)] text-amber-400 group-hover:text-red-400 transition-colors shrink-0" />
+          <span className="hidden sm:inline">{languagePt ? 'RENDER-SE' : 'SURRENDER'}</span>
         </button>
 
         <button
           onClick={() => setIsFieldInfoOpen((prev) => !prev)}
-          className={`w-10 h-10 rounded-full bg-[#141210]/95 border font-mono text-[10px] font-black shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md ${
+          className={`w-[clamp(30px,6vh,40px)] h-[clamp(30px,6vh,40px)] rounded-full bg-[#141210]/95 border font-mono text-[10px] font-black shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md ${
             isFieldInfoOpen
               ? 'border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
               : 'border-amber-800/75 hover:border-amber-500 text-amber-300/80 hover:text-amber-200'
@@ -3066,12 +3458,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
           title={languagePt ? 'Resumo de Cartas no Campo' : 'Field Cards Summary'}
           aria-label={languagePt ? 'Informações do Campo' : 'Field Info'}
         >
-          <InfoIcon className="w-4 h-4" />
+          <InfoIcon className="w-[clamp(13px,2.2vh,16px)] h-[clamp(13px,2.2vh,16px)]" />
         </button>
 
         <button
           onClick={() => setIsLogOpen((prev) => !prev)}
-          className={`w-10 h-10 rounded-full bg-[#141210]/95 border font-mono text-[10px] font-black shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md ${
+          className={`w-[clamp(30px,6vh,40px)] h-[clamp(30px,6vh,40px)] rounded-full bg-[#141210]/95 border font-mono text-[10px] font-black shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md ${
             isLogOpen
               ? 'border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
               : 'border-amber-800/75 hover:border-amber-500 text-amber-300/80 hover:text-amber-200'
@@ -3079,15 +3471,18 @@ export const Playmat: React.FC<PlaymatProps> = ({
           title={languagePt ? 'Histórico de Ações do Duelo' : 'Duel Action Log'}
           aria-label={languagePt ? 'Histórico de Duelo' : 'Duel Log'}
         >
-          <LogIcon className="w-4 h-4" />
+          <LogIcon className="w-[clamp(13px,2.2vh,16px)] h-[clamp(13px,2.2vh,16px)]" />
         </button>
       </div>
 
-      {/* DRAWER FLUTUANTE DE RESUMO DO CAMPO ([INFO]) */}
+      {/* DRAWER FLUTUANTE DE RESUMO DO CAMPO (PROPORCIONAL POR %) */}
       {isFieldInfoOpen && (
-        <div className="fixed bottom-16 right-3 z-40 w-72 bg-[#141210]/95 border border-amber-800/75 rounded-xl p-3 shadow-2xl backdrop-blur-md text-xs font-mono text-stone-200 animate-fadeIn">
+        <div className="fixed bottom-[13%] right-[1.2%] z-40 w-[min(36%,290px)] min-w-[215px] bg-[#141210]/95 border border-amber-800/75 rounded-xl p-2.5 shadow-2xl backdrop-blur-md text-[clamp(9.5px,1.5vh,12px)] font-mono text-stone-200 animate-fadeIn">
           <div className="flex items-center justify-between border-b border-stone-800 pb-1.5 mb-2">
-            <span className="font-black text-amber-400">[STATUS DO CAMPO 3D]</span>
+            <span className="font-black text-amber-400 inline-flex items-center gap-1.5">
+              <LayersIcon className="w-3.5 h-3.5" />
+              <span>{languagePt ? 'STATUS DO CAMPO' : 'FIELD STATUS'}</span>
+            </span>
             <button
               onClick={() => setIsFieldInfoOpen(false)}
               className="text-stone-400 hover:text-stone-100 p-0.5 rounded hover:bg-stone-800/50 cursor-pointer transition-colors"
@@ -3096,17 +3491,17 @@ export const Playmat: React.FC<PlaymatProps> = ({
               <CloseIcon className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="space-y-1.5 text-[11px]">
-            <div className="flex justify-between">
-              <span className="text-amber-300 font-bold">{p1.nickname}:</span>
-              <span>
+          <div className="space-y-1.5 text-[clamp(9px,1.4vh,11px)]">
+            <div className="flex justify-between gap-2">
+              <span className="text-amber-300 font-bold truncate">{p1.nickname}:</span>
+              <span className="shrink-0">
                 {languagePt ? 'Mão' : 'Hand'} {p1.hand.length} | Deck {p1.deck.length} |{' '}
                 {languagePt ? 'Cem.' : 'GY'} {p1.graveyard.length}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-red-300 font-bold">{p2.nickname}:</span>
-              <span>
+            <div className="flex justify-between gap-2">
+              <span className="text-red-300 font-bold truncate">{p2.nickname}:</span>
+              <span className="shrink-0">
                 {languagePt ? 'Mão' : 'Hand'} {p2.hand.length} | Deck {p2.deck.length} |{' '}
                 {languagePt ? 'Cem.' : 'GY'} {p2.graveyard.length}
               </span>
@@ -3115,12 +3510,13 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </div>
       )}
 
-      {/* DRAWER FLUTUANTE DO HISTÓRICO DO DUELO ([LOG]) */}
+      {/* DRAWER FLUTUANTE DO HISTÓRICO DO DUELO (100% ÍCONES SVG, SEM EMOJIS) */}
       {isLogOpen && (
-        <div className="fixed bottom-16 right-3 z-40 w-80 max-h-56 bg-[#141210]/95 border border-amber-800/75 rounded-xl p-3 overflow-y-auto shadow-2xl backdrop-blur-md text-[10px] font-mono text-stone-300 animate-fadeIn">
+        <div className="fixed bottom-[13%] right-[1.2%] z-40 w-[min(40%,330px)] min-w-[225px] max-h-[46dvh] bg-[#141210]/95 border border-amber-800/75 rounded-xl p-2.5 overflow-y-auto shadow-2xl backdrop-blur-md text-[clamp(8.5px,1.4vh,10.5px)] font-mono text-stone-300 animate-fadeIn">
           <div className="flex items-center justify-between border-b border-stone-800 pb-1.5 mb-2 sticky top-0 bg-[#141210]/95">
-            <span className="font-black text-amber-400">
-              {languagePt ? '[HISTÓRICO DO DUELO]' : '[DUEL LOG]'}
+            <span className="font-black text-amber-400 inline-flex items-center gap-1.5">
+              <LogIcon className="w-3.5 h-3.5" />
+              <span>{languagePt ? 'HISTÓRICO DO DUELO' : 'DUEL LOG'}</span>
             </span>
             <button
               onClick={() => setIsLogOpen(false)}
@@ -3131,48 +3527,71 @@ export const Playmat: React.FC<PlaymatProps> = ({
             </button>
           </div>
           <div className="space-y-1">
-            {match.log.slice(-12).map((line, idx) => (
-              <div key={idx} className="leading-snug border-b border-stone-800/70 py-0.5">
-                {line}
-              </div>
-            ))}
+            {match.log.slice(-12).map((line, idx) => {
+              const parsed = formatLogEntry(line);
+              return (
+                <div key={idx} className="leading-snug border-b border-stone-800/70 py-1 flex items-start gap-1.5">
+                  <span className="mt-0.5 shrink-0">
+                    {parsed.kind === 'battle' ? (
+                      <SwordsIcon className="w-3 h-3 text-red-400" />
+                    ) : parsed.kind === 'destroy' ? (
+                      <FlameIcon className="w-3 h-3 text-amber-500" />
+                    ) : parsed.kind === 'trap' ? (
+                      <BoltIcon className="w-3 h-3 text-amber-300" />
+                    ) : parsed.kind === 'flip' ? (
+                      <RotateCwIcon className="w-3 h-3 text-amber-400" />
+                    ) : parsed.kind === 'spell' ? (
+                      <SparklesIcon className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <InfoIcon className="w-3 h-3 text-stone-500" />
+                    )}
+                  </span>
+                  <span className="break-words">{parsed.text}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* MODAL DE ESCOLHA DE POSIÇÃO DE INVOCAÇÃO (RIGHT-DOCKED TACTICAL HUD) */}
+      {/* MODAL DE ESCOLHA DE POSIÇÃO DE INVOCAÇÃO (RIGHT-DOCKED PROPORCIONAL POR %, 100% SVG) */}
       {summonChoiceModal && (
-        <div className="fixed right-4 sm:right-6 top-24 z-50 w-72 sm:w-84 max-h-[80vh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-4 shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-800">
-            <span className="text-[10px] font-mono font-black text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider">
-              [INVOCAÇÃO]
+        <div className="fixed right-[1.2%] top-[15%] z-50 w-[27%] min-w-[205px] max-w-[336px] max-h-[70dvh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(10px,2vh,16px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
+          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-stone-800">
+            <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider">
+              <SwordsIcon className="w-3 h-3" />
+              <span>{languagePt ? 'INVOCAÇÃO' : 'SUMMON'}</span>
             </span>
             <button
               onClick={() => setSummonChoiceModal(null)}
-              className="text-stone-400 hover:text-stone-100 text-xs font-mono px-1.5 py-0.5 rounded hover:bg-white/10"
+              className="text-stone-400 hover:text-stone-100 p-1 rounded hover:bg-white/10 cursor-pointer transition-colors"
+              aria-label={languagePt ? 'Fechar' : 'Close'}
             >
-              [X]
+              <CloseIcon className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <h3 className="text-base font-serif font-black text-amber-300 mb-1">
+          <h3 className="text-[clamp(11px,1.9vh,15px)] font-serif font-black text-amber-300 mb-0.5">
             {languagePt ? 'POSIÇÃO DE BATALHA' : 'BATTLE POSITION'}
           </h3>
-          <p className="text-[11px] text-stone-300 mb-3">
+          <p className="text-[clamp(9px,1.45vh,11px)] text-stone-300 mb-2">
             {languagePt ? 'Escolha a postura do monstro no campo:' : 'Choose how to place this monster:'}
           </p>
 
-          <div className="flex justify-center mb-3">
-            <div className="w-20 h-28 rounded-lg p-0.5 bg-gradient-to-br from-[#7a4e23] to-[#1a0f05] border border-amber-600/80 shadow-md">
+          <div className="flex justify-center mb-2 shrink-0">
+            <div className="w-[30%] max-w-[80px] aspect-[2/2.8] rounded-lg p-0.5 bg-gradient-to-br from-[#7a4e23] to-[#1a0f05] border border-amber-600/80 shadow-md overflow-hidden">
               <img
-                src={summonChoiceModal.card.data.imageUrl}
+                src={safeCardThumb(summonChoiceModal.card.data.imageUrl)}
                 alt={summonChoiceModal.card.data.name}
+                onError={(e) => {
+                  e.currentTarget.src = getCardBackDataUrl();
+                }}
                 className="w-full h-full object-contain rounded"
               />
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <button
               onClick={() =>
                 executeSummon(
@@ -3182,10 +3601,10 @@ export const Playmat: React.FC<PlaymatProps> = ({
                   false
                 )
               }
-              className="w-full py-2 px-3 bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
+              className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span className="font-mono text-[10px] bg-black/30 text-stone-950 px-1 rounded font-black">[ATK]</span>
-              <span>{languagePt ? 'Invocar em Modo de Ataque' : 'Summon in Attack Mode'}</span>
+              <SwordsIcon className="w-3.5 h-3.5 text-stone-950 shrink-0" />
+              <span className="truncate">{languagePt ? 'Invocar em Ataque' : 'Summon in Attack'}</span>
             </button>
 
             <button
@@ -3197,15 +3616,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
                   true
                 )
               }
-              className="w-full py-2 px-3 bg-[#292524] hover:bg-[#38322e] text-stone-100 border border-amber-800/70 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
+              className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-100 border border-amber-800/70 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span className="font-mono text-[10px] bg-black/40 text-amber-300 px-1 rounded font-black">[DEF]</span>
-              <span>{languagePt ? 'Baixar Virado para Baixo' : 'Set Face-Down (Defense)'}</span>
+              <ShieldIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">{languagePt ? 'Baixar em Defesa' : 'Set Face-Down'}</span>
             </button>
 
             <button
               onClick={() => setSummonChoiceModal(null)}
-              className="w-full py-1 text-stone-400 hover:text-stone-200 text-[11px] font-bold uppercase transition-colors"
+              className="w-full py-1 text-stone-400 hover:text-stone-200 text-[clamp(9px,1.4vh,11px)] font-bold uppercase transition-colors cursor-pointer"
             >
               {languagePt ? 'Cancelar' : 'Cancel'}
             </button>
@@ -3213,35 +3632,40 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </div>
       )}
 
-      {/* MODAL DE ESCOLHA DE CARTA MÁGICA (RIGHT-DOCKED TACTICAL HUD) */}
+      {/* MODAL DE ESCOLHA DE CARTA MÁGICA (RIGHT-DOCKED PROPORCIONAL POR %, 100% SVG) */}
       {spellChoiceModal && (
-        <div className="fixed right-4 sm:right-6 top-24 z-50 w-72 sm:w-84 max-h-[80vh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-4 shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-800">
-            <span className="text-[10px] font-mono font-black text-emerald-300 bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-700/60 uppercase tracking-wider">
-              [MAGIA]
+        <div className="fixed right-[1.2%] top-[15%] z-50 w-[27%] min-w-[205px] max-w-[336px] max-h-[70dvh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(10px,2vh,16px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
+          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-stone-800">
+            <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-emerald-300 bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-700/60 uppercase tracking-wider">
+              <SparklesIcon className="w-3 h-3" />
+              <span>{languagePt ? 'MAGIA' : 'SPELL'}</span>
             </span>
             <button
               onClick={() => setSpellChoiceModal(null)}
-              className="text-stone-400 hover:text-stone-100 text-xs font-mono px-1.5 py-0.5 rounded hover:bg-white/10"
+              className="text-stone-400 hover:text-stone-100 p-1 rounded hover:bg-white/10 cursor-pointer transition-colors"
+              aria-label={languagePt ? 'Fechar' : 'Close'}
             >
-              [X]
+              <CloseIcon className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="w-20 h-28 mx-auto mb-2 rounded-lg overflow-hidden border border-emerald-700/80 shadow-lg">
+          <div className="w-[30%] max-w-[80px] aspect-[2/2.8] mx-auto mb-1.5 rounded-lg overflow-hidden border border-emerald-700/80 shadow-lg shrink-0">
             <img
-              src={spellChoiceModal.card.data.imageUrl}
+              src={safeCardThumb(spellChoiceModal.card.data.imageUrl)}
               alt={spellChoiceModal.card.data.name}
+              onError={(e) => {
+                e.currentTarget.src = getCardBackDataUrl();
+              }}
               className="w-full h-full object-contain"
             />
           </div>
 
-          <h3 className="text-sm font-serif font-black text-amber-300 mb-1">
+          <h3 className="text-[clamp(11px,1.8vh,14px)] font-serif font-black text-amber-300 mb-0.5 truncate">
             {languagePt && spellChoiceModal.card.data.namePt
               ? spellChoiceModal.card.data.namePt
               : spellChoiceModal.card.data.name}
           </h3>
-          <p className="text-[11px] text-stone-300 mb-4">
+          <p className="text-[clamp(9px,1.45vh,11px)] text-stone-300 mb-2.5">
             {spellChoiceModal.isFromField
               ? languagePt
                 ? 'Deseja ativar esta Carta Mágica virada para baixo?'
@@ -3251,7 +3675,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
               : 'How would you like to play this Spell card?'}
           </p>
 
-          <div className="flex flex-col space-y-2">
+          <div className="flex flex-col gap-1.5">
             <button
               onClick={() =>
                 handleActivateSpell(
@@ -3259,17 +3683,17 @@ export const Playmat: React.FC<PlaymatProps> = ({
                   spellChoiceModal.zoneIndex
                 )
               }
-              className="w-full py-2 px-3 bg-gradient-to-b from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 text-stone-100 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
+              className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-gradient-to-b from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 text-stone-100 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span className="font-mono text-[10px] bg-black/40 text-emerald-300 px-1 rounded font-black">[ATIVAR]</span>
-              <span>
+              <BoltIcon className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <span className="truncate">
                 {spellChoiceModal.isFromField
                   ? languagePt
                     ? 'Ativar Magia'
                     : 'Activate Spell'
                   : languagePt
-                  ? 'Ativar Imediatamente'
-                  : 'Activate Immediately'}
+                  ? 'Ativar Agora'
+                  : 'Activate Now'}
               </span>
             </button>
 
@@ -3281,16 +3705,16 @@ export const Playmat: React.FC<PlaymatProps> = ({
                     spellChoiceModal.zoneIndex
                   )
                 }
-                className="w-full py-2 px-3 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-amber-800/70 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
+                className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-amber-800/70 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span className="font-mono text-[10px] bg-black/40 text-amber-300 px-1 rounded font-black">[BAIXAR]</span>
-                <span>{languagePt ? 'Baixar na Zona (Virada para Baixo)' : 'Set in Zone (Face-Down)'}</span>
+                <EyeOffIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">{languagePt ? 'Baixar Oculta' : 'Set Face-Down'}</span>
               </button>
             )}
 
             <button
               onClick={() => setSpellChoiceModal(null)}
-              className="w-full py-1 text-stone-400 hover:text-stone-200 text-[11px] font-bold uppercase transition-colors"
+              className="w-full py-1 text-stone-400 hover:text-stone-200 text-[clamp(9px,1.4vh,11px)] font-bold uppercase transition-colors cursor-pointer"
             >
               {languagePt ? 'Cancelar' : 'Cancel'}
             </button>
@@ -3300,77 +3724,91 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
       {/* MODAL DE CONFIRMAÇÃO DE SAIR / RENDER-SE */}
       {showSurrenderModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-          <div className="bg-[#141210] border-2 border-red-800 rounded-xl p-6 text-center max-w-sm shadow-2xl">
-            <h3 className="text-xl font-serif font-black text-red-400 mb-2">
-              DESEJA SAIR DO DUELO?
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-[3%] z-50 animate-fadeIn">
+          <div className="bg-[#141210] border-2 border-red-800 rounded-2xl p-[clamp(16px,3vh,24px)] text-center w-[min(86%,380px)] shadow-2xl">
+            <div className="w-11 h-11 mx-auto mb-2 rounded-xl bg-red-950/80 border border-red-700/70 flex items-center justify-center text-red-400">
+              <SurrenderIcon className="w-6 h-6" />
+            </div>
+            <h3 className="text-[clamp(1rem,2.6vh,1.25rem)] font-serif font-black text-red-400 mb-1.5">
+              {languagePt ? 'DESEJA SAIR DO DUELO?' : 'SURRENDER DUEL?'}
             </h3>
-            <p className="text-xs text-stone-300 mb-5">
-              Ao sair agora, você concederá a vitória a Seto Kaiba por rendição.
+            <p className="text-xs text-stone-300 mb-4">
+              {languagePt
+                ? 'Ao sair agora, você concederá a vitória a Seto Kaiba por rendição.'
+                : 'Leaving now will concede victory to Seto Kaiba by surrender.'}
             </p>
 
-            <div className="flex space-x-3 justify-center">
+            <div className="flex gap-2.5 justify-center">
               <button
                 onClick={handleConfirmSurrender}
-                className="flex-1 py-2 bg-red-800 hover:bg-red-700 text-stone-100 font-bold rounded-lg text-xs uppercase shadow"
+                className="flex-1 py-2 bg-red-800 hover:bg-red-700 text-stone-100 font-bold rounded-lg text-xs uppercase shadow cursor-pointer"
               >
-                Sim, Desistir
+                {languagePt ? 'Sim, Desistir' : 'Yes, Surrender'}
               </button>
               <button
                 onClick={() => setShowSurrenderModal(false)}
-                className="flex-1 py-2 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-stone-700 font-bold rounded-lg text-xs uppercase shadow"
+                className="flex-1 py-2 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-stone-700 font-bold rounded-lg text-xs uppercase shadow cursor-pointer"
               >
-                Continuar Jogando
+                {languagePt ? 'Continuar' : 'Continue'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL DE FIM DE PARTIDA */}
+      {/* MODAL DE FIM DE PARTIDA (100% SVG, RESPONSIVO MOBILE HORIZONTAL) */}
       {match.isGameOver && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-50 animate-fadeIn">
+        <div className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center p-[3%] z-50 animate-fadeIn">
           <div
-            className={`border-2 rounded-2xl p-8 text-center max-w-md shadow-2xl ${
+            className={`border-2 rounded-2xl p-[clamp(16px,3.6vh,32px)] text-center w-[min(88%,440px)] max-h-[92dvh] overflow-y-auto shadow-2xl ${
               match.winnerPlayerId === p1.id
                 ? 'bg-[#141210] border-amber-500'
                 : 'bg-[#161212] border-red-800'
             }`}
           >
             <div
-              className={`text-5xl mb-2 ${
-                match.winnerPlayerId === p1.id ? 'text-amber-400 animate-bounce' : 'text-red-400 animate-pulse'
+              className={`w-[clamp(52px,11vh,76px)] h-[clamp(52px,11vh,76px)] mx-auto mb-3 rounded-2xl border-2 flex items-center justify-center ${
+                match.winnerPlayerId === p1.id
+                  ? 'bg-amber-950/70 border-amber-400 text-amber-300 animate-bounce'
+                  : 'bg-red-950/70 border-red-700 text-red-400 animate-pulse'
               }`}
             >
-              {match.winnerPlayerId === p1.id ? '[VITÓRIA]' : '[DERROTA]'}
+              {match.winnerPlayerId === p1.id ? (
+                <TrophyIcon className="w-[clamp(28px,6vh,42px)] h-[clamp(28px,6vh,42px)]" />
+              ) : (
+                <SkullIcon className="w-[clamp(28px,6vh,42px)] h-[clamp(28px,6vh,42px)]" />
+              )}
             </div>
             <h1
-              className={`text-3xl font-black mb-2 font-serif tracking-widest ${
+              className={`text-[clamp(1.35rem,4.5vh,2rem)] font-black mb-1.5 font-serif tracking-widest ${
                 match.winnerPlayerId === p1.id
                   ? 'text-amber-300'
                   : 'text-red-500'
               }`}
             >
-              {match.winnerPlayerId === p1.id ? 'VITÓRIA!' : 'DERROTA!'}
+              {match.winnerPlayerId === p1.id
+                ? languagePt ? 'VITÓRIA!' : 'VICTORY!'
+                : languagePt ? 'DERROTA!' : 'DEFEAT!'}
             </h1>
-            <p className="text-stone-200 font-semibold mb-6 text-sm">{match.winReason}</p>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
+            <p className="text-stone-200 font-semibold mb-5 text-[clamp(11px,1.9vh,14px)]">{match.winReason}</p>
+            <div className="flex flex-row gap-2.5 justify-center items-center">
               <button
                 onClick={handleResetMatch}
-                className={`w-full sm:w-auto px-6 py-2.5 font-black uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-105 text-xs ${
+                className={`flex-1 px-4 py-2.5 font-black uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-105 text-xs cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                   match.winnerPlayerId === p1.id
                     ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950'
                     : 'bg-gradient-to-b from-red-700 to-red-800 hover:from-red-600 hover:to-red-700 text-white'
                 }`}
               >
-                Novo Duelo
+                <RotateCwIcon className="w-3.5 h-3.5" />
+                <span>{languagePt ? 'Novo Duelo' : 'New Duel'}</span>
               </button>
               {onExitToMenu && (
                 <button
                   onClick={onExitToMenu}
-                  className="w-full sm:w-auto px-6 py-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-amber-800/60 font-bold uppercase tracking-wider rounded-xl shadow transition-transform hover:scale-105 text-xs"
+                  className="flex-1 px-4 py-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-amber-800/60 font-bold uppercase tracking-wider rounded-xl shadow transition-transform hover:scale-105 text-xs cursor-pointer"
                 >
-                  Menu Principal
+                  {languagePt ? 'Menu Principal' : 'Main Menu'}
                 </button>
               )}
             </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { soundtrackManager } from '../utils/SoundtrackManager';
+import { soundFX } from '../utils/soundFX';
 import { getUserSettings, saveUserSettings, UserSettings } from '../utils/settings';
 import {
   CloseIcon,
@@ -7,6 +8,7 @@ import {
   VolumeMuteIcon,
   GlobeIcon,
   CheckIcon,
+  MillenniumEyeIcon,
 } from './icons/HudIcons';
 
 interface SettingsModalProps {
@@ -38,6 +40,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     soundtrackManager.unlockAudioContext();
     const nextMuted = !settings.soundMuted;
     soundtrackManager.setMuted(nextMuted);
+    soundFX.setMuted(nextMuted);
 
     const updated = saveUserSettings(userNickname, { soundMuted: nextMuted });
     setSettings(updated);
@@ -56,12 +59,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-[2.5%] bg-black/85 backdrop-blur-md animate-fadeIn select-none overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-md bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-6 sm:p-8 shadow-[0_8px_35px_rgba(0,0,0,0.92)] flex flex-col items-center overflow-hidden backdrop-blur-md">
+      <div className="relative w-[min(90%,440px)] max-h-[92dvh] overflow-y-auto bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(14px,3.4vh,30px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] flex flex-col items-center backdrop-blur-md">
         {/* Glow atmosférico suave Dark Stone & Aged Gold */}
         <div className="absolute -top-24 -left-24 w-48 h-48 bg-amber-600/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-amber-700/10 rounded-full blur-3xl pointer-events-none" />
@@ -70,26 +73,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <button
           onClick={onClose}
           aria-label={isPt ? 'Fechar configurações' : 'Close settings'}
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#1c1917] border border-amber-900/60 hover:border-amber-500 text-stone-400 hover:text-amber-300 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#1c1917] border border-amber-900/60 hover:border-amber-500 text-stone-400 hover:text-amber-300 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
         >
           <CloseIcon className="w-4 h-4" />
         </button>
 
         {/* Emblema e Título */}
-        <div className="flex items-center space-x-2 mb-1">
-          <span className="text-3xl text-amber-400 drop-shadow-[0_2px_10px_rgba(245,158,11,0.5)]">
-            𓂀
-          </span>
+        <div className="flex items-center space-x-2 mb-1 text-amber-400">
+          <MillenniumEyeIcon className="w-9 h-7 drop-shadow-[0_2px_10px_rgba(245,158,11,0.5)]" />
         </div>
 
         <h2
           id="settings-title"
-          className="text-xl sm:text-2xl font-black font-serif tracking-widest text-amber-300 uppercase text-center"
+          className="text-[clamp(1rem,3.4vh,1.5rem)] font-black font-serif tracking-widest text-amber-300 uppercase text-center"
         >
           {isPt ? 'Configurações' : 'Settings'}
         </h2>
-        <p className="text-[10px] text-amber-200/70 font-mono tracking-widest mt-1 mb-6 text-center uppercase">
-          {isPt ? '[PREFERÊNCIAS DE ÁUDIO E IDIOMA]' : '[AUDIO AND LANGUAGE PREFERENCES]'}
+        <p className="text-[clamp(9px,1.5vh,10px)] text-amber-200/70 font-mono tracking-widest mt-0.5 mb-[clamp(10px,2.5vh,24px)] text-center uppercase">
+          {isPt ? 'PREFERÊNCIAS DE ÁUDIO E IDIOMA' : 'AUDIO AND LANGUAGE PREFERENCES'}
         </p>
 
         {/* Lista de Configurações */}
