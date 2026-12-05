@@ -21,7 +21,6 @@ import {
   AlertTriangleIcon,
   LoaderIcon,
   SaveIcon,
-  CloudCheckIcon,
   UserIcon,
   ShieldIcon,
 } from './icons/HudIcons';
@@ -58,7 +57,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     summonerIconId || DEFAULT_SUMMONER_ICON_ID
   );
   const [icons, setIcons] = useState<SummonerIconModel[]>(DEFAULT_SUMMONER_ICONS);
-  const [iconsSource, setIconsSource] = useState<'cloud' | 'fallback'>('fallback');
   const [isLoadingIcons, setIsLoadingIcons] = useState(false);
 
   const [nickState, setNickState] = useState<NickCheckState>('same');
@@ -85,7 +83,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       .then((res) => {
         if (!active) return;
         setIcons(res.icons);
-        setIconsSource(res.source);
       })
       .finally(() => {
         if (active) setIsLoadingIcons(false);
@@ -126,7 +123,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
     setNickState('checking');
     setNickFeedback(
-      isPt ? 'Verificando disponibilidade no banco...' : 'Checking database availability...'
+      isPt ? 'Verificando disponibilidade...' : 'Checking availability...'
     );
 
     let cancelled = false;
@@ -223,11 +220,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setSelectedIconId(result.profile.summonerIconId);
       setNickState('same');
       setNickFeedback(
-        isPt ? 'Perfil sincronizado no banco de dados.' : 'Profile synced to database.'
+        isPt ? 'Perfil atualizado.' : 'Profile updated.'
       );
       setSaveSuccess(
         isPt
-          ? 'Perfil atualizado com sucesso no banco de dados!'
+          ? 'Perfil atualizado com sucesso!'
           : 'Profile updated successfully!'
       );
       onProfileUpdated(result.profile);
@@ -282,12 +279,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               >
                 {normalizeNickname(nicknameInput) || userNickname}
               </h2>
-              {canPersistToCloud ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/60 border border-emerald-600/40 text-[9px] font-mono text-emerald-400 font-bold uppercase tracking-wider shrink-0">
-                  <CloudCheckIcon className="w-3 h-3" />
-                  <span>{isPt ? 'CONTA NA NUVEM' : 'CLOUD ACCOUNT'}</span>
-                </span>
-              ) : (
+              {!canPersistToCloud && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-950/60 border border-amber-700/50 text-[9px] font-mono text-amber-300 font-bold uppercase tracking-wider shrink-0">
                   <UserIcon className="w-3 h-3" />
                   <span>{isGuest ? (isPt ? 'CONVIDADO' : 'GUEST') : 'OFFLINE'}</span>
@@ -295,9 +287,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               )}
             </div>
 
-            <p className="text-[11px] font-mono text-stone-400 truncate mt-0.5">
-              {userEmail}
-            </p>
+            {!isGuest && userEmail && (
+              <p className="text-[11px] font-mono text-stone-400 truncate mt-0.5">
+                {userEmail}
+              </p>
+            )}
             <p className="text-[10px] font-mono text-amber-200/75 uppercase tracking-wider mt-1">
               {isPt ? 'Ícone:' : 'Icon:'}{' '}
               <span className="text-amber-300 font-bold">
@@ -314,11 +308,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <span>
               {isGuest
                 ? isPt
-                  ? 'No modo Convidado não é possível alterar nickname ou salvar ícone de invocador no banco. Faça login com sua conta de duelista para personalizar seu perfil.'
-                  : 'Guest mode cannot persist nickname or summoner icon changes. Sign in to customize your profile.'
+                  ? 'No modo Convidado não é possível alterar nickname ou ícone de invocador. Faça login com sua conta de duelista para personalizar seu perfil.'
+                  : 'Guest mode cannot change nickname or summoner icon. Sign in to customize your profile.'
                 : isPt
-                  ? 'Serviço Supabase offline. Conecte à nuvem para salvar alterações no perfil.'
-                  : 'Supabase service offline. Connect to save profile changes.'}
+                  ? 'Modo offline. Conecte-se para alterar seu perfil.'
+                  : 'Offline mode. Connect to update your profile.'}
             </span>
           </div>
         )}
@@ -389,28 +383,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* Seção 2: Seletor de Ícones de Invocador (estilo LoL) */}
           <section className="p-3.5 rounded-xl bg-[#1c1917] border border-amber-900/60 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div>
-                <h3 className="text-[11px] font-mono font-black text-amber-400 uppercase tracking-wider">
-                  {isPt ? 'Ícones de Invocador' : 'Summoner Icons'}
-                </h3>
-                <p className="text-[10px] font-mono text-stone-400 mt-0.5">
-                  {isPt
-                    ? 'Escolha o emblema exibido no Menu e na Arena de Duelo.'
-                    : 'Choose the emblem displayed in the Menu and Duel Arena.'}
-                </p>
-              </div>
-              <span className="px-2 py-0.5 rounded bg-black/50 border border-amber-900/60 text-[9px] font-mono text-amber-300/90 uppercase tracking-wider">
-                {iconsSource === 'cloud'
-                  ? `${icons.length} ${isPt ? 'NO BANCO' : 'IN DB'}`
-                  : `${icons.length} ${isPt ? 'CLÁSSICOS' : 'CLASSIC'}`}
-              </span>
+            <div>
+              <h3 className="text-[11px] font-mono font-black text-amber-400 uppercase tracking-wider">
+                {isPt ? 'Ícones de Invocador' : 'Summoner Icons'}
+              </h3>
+              <p className="text-[10px] font-mono text-stone-400 mt-0.5">
+                {isPt
+                  ? 'Escolha o emblema exibido no Menu e na Arena de Duelo.'
+                  : 'Choose the emblem displayed in the Menu and Duel Arena.'}
+              </p>
             </div>
 
             {isLoadingIcons ? (
               <div className="py-6 flex items-center justify-center gap-2 text-xs font-mono text-amber-300">
                 <LoaderIcon className="w-4 h-4 animate-spin" />
-                <span>{isPt ? 'Carregando ícones do banco...' : 'Loading summoner icons...'}</span>
+                <span>{isPt ? 'Carregando ícones...' : 'Loading summoner icons...'}</span>
               </div>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-[220px] overflow-y-auto pr-1 py-1">

@@ -11,7 +11,6 @@ import {
 } from '../utils/profileService';
 import {
   MillenniumEyeIcon,
-  CloudCheckIcon,
   AlertTriangleIcon,
   LoaderIcon,
   LogInIcon,
@@ -284,7 +283,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <h1 className="text-[clamp(1rem,3.4vh,1.5rem)] font-black font-serif tracking-widest text-amber-300 text-center">
           REINO DOS DUELISTAS
         </h1>
-        <p className="text-[clamp(8.5px,1.45vh,10px)] text-amber-200/70 font-mono tracking-widest uppercase mt-0.5 mb-1.5">
+        <p
+          className={`text-[clamp(8.5px,1.45vh,10px)] text-amber-200/70 font-mono tracking-widest uppercase mt-0.5 ${
+            isSupabaseConfigured ? 'mb-[clamp(10px,2.4vh,20px)]' : 'mb-1.5'
+          }`}
+        >
           {isForgotPassword
             ? 'RECUPERAÇÃO DE SENHA'
             : isSignUp
@@ -292,12 +295,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               : 'ACESSO À ARENA SAGRADA'}
         </p>
 
-        {isSupabaseConfigured ? (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-[clamp(8px,2.2vh,20px)] rounded bg-black/60 border border-emerald-600/40 text-[9px] font-mono text-emerald-400 font-bold uppercase tracking-wider">
-            <CloudCheckIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>NUVEM SEGURA ATIVA • SUPABASE AUTH</span>
-          </span>
-        ) : (
+        {!isSupabaseConfigured && (
           <span
             className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-[clamp(8px,2.2vh,20px)] rounded bg-amber-950/60 border border-amber-600/40 text-[9px] font-mono text-amber-300 font-bold uppercase tracking-wider text-center"
             title={`Diagnóstico: URL=${SUPABASE_URL ? 'Conectada' : 'Não detectada'} | Chave=${SUPABASE_ANON_KEY ? 'Detectada' : 'Não detectada'}`}
