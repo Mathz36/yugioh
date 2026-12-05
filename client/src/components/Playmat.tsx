@@ -2,7 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { DuelMatchSession } from '@duel/duel-match-session';
 import { CLASSIC_CARDS, createKaibaDeck } from '@duel/starter-decks';
 import { CardData, CardInstance, BattlePosition } from '@duel/duel-types';
-import { DuelBot } from '@duel/duel-bot';
+import { DuelBot, BOT_ACTION_DELAY_MS, BotSpellTrapActionResult } from '@duel/duel-bot';
+import {
+  buildSpellTrapNotification,
+  SpellTrapNotificationPayload,
+} from '../utils/effectNotifications';
 import { soundFX } from '../utils/soundFX';
 import { soundtrackManager } from '../utils/SoundtrackManager';
 import { getUserSettings, UserSettings } from '../utils/settings';
@@ -62,10 +66,19 @@ export interface ActionBanner {
   cardImage?: string;
   description: string;
   badge?: string;
+  ownerLabel?: string;
+  isOpponent?: boolean;
+  showCardBack?: boolean;
 }
 
 export interface PriorityPrompt {
-  type: 'TRAP_HOLE' | 'MIRROR_FORCE' | 'KURIBOH' | 'WABOKU';
+  type:
+    | 'TRAP_HOLE'
+    | 'MIRROR_FORCE'
+    | 'KURIBOH'
+    | 'WABOKU'
+    | 'BOOST_ATK_TRAP'
+    | 'BOOST_DEF_TRAP';
   badge: string;
   badgeIcon?: string;
   title: string;
@@ -110,6 +123,8 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const playerLpRef = useRef<HTMLDivElement | null>(null);
   const opponentLpRef = useRef<HTMLDivElement | null>(null);
   const activeTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const actionBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flipEffectBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const scheduleTimer = (callback: () => void, delayMs: number) => {
     const id = setTimeout(() => {
@@ -123,6 +138,14 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const clearAllTimers = () => {
     activeTimersRef.current.forEach((id) => clearTimeout(id));
     activeTimersRef.current = [];
+    if (actionBannerTimerRef.current) {
+      clearTimeout(actionBannerTimerRef.current);
+      actionBannerTimerRef.current = null;
+    }
+    if (flipEffectBannerTimerRef.current) {
+      clearTimeout(flipEffectBannerTimerRef.current);
+      flipEffectBannerTimerRef.current = null;
+    }
   };
 
   // Modais e Estados Visuais
@@ -185,7 +208,8 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const [destroyedCardUids, setDestroyedCardUids] = useState<string[]>([]);
   const [destructionHints, setDestructionHints] = useState<DestructionZoneHint[]>([]);
   const [floatingDamage, setFloatingDamage] = useState<{ amount: number; isPlayer: boolean; zoneIndex: number | null } | null>(null);
-  const [floatingHeal, setFloatingHeal] = useState<{ amount: number } | null>(null);
+  const [floatingHeal, setFloatingHeal] = useState<{ amount: number; isPlayer?: boolean } | null>(null);
+  const [isBotReacting, setIsBotReacting] = useState<boolean>(false);
 
   // Dispara a animação visual de destruição/explosão 3D com hints de coordenada e limpa após 650ms
   const triggerCardDestruction = (
@@ -299,18 +323,67 @@ export const Playmat: React.FC<PlaymatProps> = ({
     return { kind: 'info', text: cleaned };
   };
 
-  // Dispara o Action Banner de ativação de cartas com miniatura 40x56px e tipografia dourada
+  // Dispara o Action Banner cancelando qualquer timer anterior para evitar limpeza prematura entre ações de 2s
   const triggerActionBanner = (
     cardName: string,
     description: string,
     cardImage?: string,
     badge = '[ATIVAÇÃO]',
-    durationMs = 3200
+    durationMs = 3200,
+    options?: { ownerLabel?: string; isOpponent?: boolean; showCardBack?: boolean }
   ) => {
-    setActionBanner({ cardName, description, cardImage, badge });
-    scheduleTimer(() => {
+    if (actionBannerTimerRef.current) {
+      clearTimeout(actionBannerTimerRef.current);
+      actionBannerTimerRef.current = null;
+    }
+    setActionBanner({
+      cardName,
+      description,
+      cardImage,
+      badge,
+      ownerLabel: options?.ownerLabel,
+      isOpponent: options?.isOpponent,
+      showCardBack: options?.showCardBack,
+    });
+    actionBannerTimerRef.current = setTimeout(() => {
+      actionBannerTimerRef.current = null;
       setActionBanner(null);
     }, durationMs);
+  };
+
+  const triggerFlipEffectBanner = (
+    banner: { cardName: string; action: string },
+    durationMs = 2600
+  ) => {
+    if (flipEffectBannerTimerRef.current) {
+      clearTimeout(flipEffectBannerTimerRef.current);
+      flipEffectBannerTimerRef.current = null;
+    }
+    setFlipEffectBanner(banner);
+    flipEffectBannerTimerRef.current = setTimeout(() => {
+      flipEffectBannerTimerRef.current = null;
+      setFlipEffectBanner(null);
+    }, durationMs);
+  };
+
+  const emitSpellTrapNotification = (
+    payload: SpellTrapNotificationPayload,
+    durationMs = 2800,
+    showCardBack = false
+  ) => {
+    triggerActionBanner(
+      payload.cardName,
+      payload.description,
+      payload.cardImage,
+      payload.badge,
+      durationMs,
+      {
+        ownerLabel: payload.ownerLabel,
+        isOpponent: payload.isOpponent,
+        showCardBack,
+      }
+    );
+    showNotification(payload.toastText);
   };
 
   // Metadados visuais e mensagens dinâmicas para ações táticas genéricas com alvo (estilo técnico sem emojis)
@@ -521,7 +594,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const p1 = session.player1;
   const p2 = session.player2; // Bot
   const match = session.matchState;
-  const isPlayerTurn = match.activePlayerId === p1.id && countdown === null;
+  const isPlayerTurn = match.activePlayerId === p1.id && countdown === null && !isBotReacting;
 
   // Inicialização e Ciclo de Vida da Trilha Sonora da Partida
   useEffect(() => {
@@ -592,11 +665,129 @@ export const Playmat: React.FC<PlaymatProps> = ({
     forceUpdate();
   };
 
+  // Emite VFX, SFX e notificações (ActionBanner + toast) para cada ação individual de Magia/Armadilha do Bot
+  const applyBotSpellTrapActionFeedback = (result: BotSpellTrapActionResult) => {
+    const botName = session.player2.nickname;
+
+    if (result.kind === 'SET_TRAP') {
+      soundFX.playPlaceCard();
+      const payload = buildSpellTrapNotification({
+        actor: 'BOT',
+        actorName: botName,
+        card: result.card.data,
+        kind: 'SET_TRAP',
+        action: result.action,
+        languagePt,
+      });
+      emitSpellTrapNotification(payload, 2800, true);
+      return;
+    }
+
+    const formatHintName = (h: { name: string; namePt?: string }) =>
+      languagePt && h.namePt ? h.namePt : h.name;
+
+    const removedHints: DestructionZoneHint[] = [
+      ...result.destroyedOpponentMonsters.map((h) => ({
+        uid: h.uid,
+        isPlayer: true,
+        zoneType: 'MONSTER' as const,
+        zoneIndex: h.zoneIndex,
+      })),
+      ...result.destroyedBotMonsters.map((h) => ({
+        uid: h.uid,
+        isPlayer: false,
+        zoneType: 'MONSTER' as const,
+        zoneIndex: h.zoneIndex,
+      })),
+      ...result.destroyedOpponentSpellTraps.map((h) => ({
+        uid: h.uid,
+        isPlayer: true,
+        zoneType: 'SPELL_TRAP' as const,
+        zoneIndex: h.zoneIndex,
+      })),
+    ];
+
+    const destroyedNames = [
+      ...result.destroyedOpponentMonsters.map(formatHintName),
+      ...result.destroyedBotMonsters.map(formatHintName),
+      ...result.destroyedOpponentSpellTraps.map(formatHintName),
+    ];
+
+    const action = result.action;
+    if (action === 'DRAW_CARDS') {
+      soundFX.playDrawCard();
+    } else if (action === 'DESTROY_ALL_MONSTERS' || result.card.data.id === '53129443') {
+      triggerFieldVfx('DARK_HOLE', 950);
+      soundFX.playDestruction();
+      triggerCameraShake(580);
+    } else if (
+      action === 'DESTROY_OPPONENT_MONSTERS' ||
+      action === 'DESTROY_ALL_OPPONENT_MONSTERS' ||
+      action === 'RAIGEKI' ||
+      result.card.data.id === '12580477'
+    ) {
+      soundFX.playAttackStrike();
+      triggerFieldVfx('RAIGEKI', 920);
+      setRaigekiActive(true);
+      scheduleTimer(() => setRaigekiActive(false), 920);
+      triggerCameraShake(580);
+      if (removedHints.length > 0) {
+        soundFX.playDestruction();
+      }
+    } else if (action === 'DESTROY_LOWEST_ATK_MONSTER' || action === 'DESTROY_SPELL_TRAP') {
+      if (removedHints.length > 0) {
+        soundFX.playDestruction();
+        triggerCameraShake(380);
+      } else {
+        soundFX.playPlaceCard();
+      }
+    } else if (action === 'GAIN_LP') {
+      const gained = result.lpGained ?? Number(result.card.data.effectDefinition?.value ?? 1000);
+      soundFX.playHeal();
+      setFloatingHeal({ amount: gained, isPlayer: false });
+      scheduleTimer(() => setFloatingHeal(null), 1400);
+    } else if (action === 'INFLICT_DAMAGE') {
+      const dmg = result.damageDealt ?? Number(result.card.data.effectDefinition?.value ?? 500);
+      soundFX.playCollisionImpact(true);
+      triggerCameraShake(360);
+      setTargetHitZone({ isPlayer: true, zoneIndex: null });
+      scheduleTimer(() => setTargetHitZone(null), 460);
+      setFloatingDamage({ amount: dmg, isPlayer: true, zoneIndex: null });
+      scheduleTimer(() => setFloatingDamage(null), 1400);
+    } else {
+      soundFX.playPlaceCard();
+    }
+
+    if (removedHints.length > 0) {
+      triggerCardDestruction(
+        removedHints.map((h) => h.uid),
+        removedHints
+      );
+    }
+
+    const payload = buildSpellTrapNotification({
+      actor: 'BOT',
+      actorName: botName,
+      card: result.card.data,
+      kind: 'ACTIVATE_SPELL',
+      action,
+      languagePt,
+      destroyedNames,
+      cardsDrawn: result.cardsDrawn,
+      value: action === 'GAIN_LP' ? result.lpGained : result.damageDealt,
+    });
+    emitSpellTrapNotification(payload, 2800);
+  };
+
   const handleEndTurn = () => {
     if (!isPlayerTurn || match.isGameOver) return;
-    
+
     // Anuncia a passagem do turno
-    showNotification(`[TURNO] ${p1.nickname} passou o turno para ${p2.nickname}`);
+    showNotification(
+      languagePt
+        ? `[TURNO] ${p1.nickname} passou o turno para ${p2.nickname}`
+        : `[TURN] ${p1.nickname} passed the turn to ${p2.nickname}`
+    );
     session.endTurn();
     setSelectedHandCardUid(null);
     setSelectedAttackerZone(null);
@@ -604,83 +795,73 @@ export const Playmat: React.FC<PlaymatProps> = ({
     setSelectedTributeZones([]);
     forceUpdate();
 
-    // Executa a IA do Bot com feedback visual e tempos reais
+    // Helper para encerrar o turno do Bot e devolver o controle ao jogador
+    const endBotTurnToPlayer = () => {
+      if (session.matchState.isGameOver) return;
+      let safety = 0;
+      while (
+        session.matchState.activePlayerId !== p1.id &&
+        !session.matchState.isGameOver &&
+        safety < 5
+      ) {
+        session.nextPhase();
+        safety++;
+      }
+      if (session.matchState.isGameOver) {
+        forceUpdate();
+        return;
+      }
+      showNotification(
+        languagePt
+          ? `[TURNO] É a vez de ${p1.nickname} duelar!`
+          : `[TURN] It is ${p1.nickname}'s turn to duel!`
+      );
+      forceUpdate();
+
+      const lastCard = session.player1.hand[session.player1.hand.length - 1];
+      if (lastCard) {
+        soundFX.playDrawCard();
+        setRecentDrawnUids([lastCard.uid]);
+        scheduleTimer(() => setRecentDrawnUids([]), 900);
+      }
+    };
+
+    // Executa Magias e Armadilhas do Bot UMA POR VEZ com intervalo de 2s (BOT_ACTION_DELAY_MS)
+    const runBotSpellTrapQueue = (onDone: () => void) => {
+      if (session.matchState.isGameOver) return;
+      const actionResult = DuelBot.evaluateNextSpellOrTrapAction(session);
+      if (!actionResult) {
+        onDone();
+        return;
+      }
+
+      applyBotSpellTrapActionFeedback(actionResult);
+      forceUpdate();
+
+      if (session.matchState.isGameOver) return;
+      scheduleTimer(() => {
+        runBotSpellTrapQueue(onDone);
+      }, BOT_ACTION_DELAY_MS);
+    };
+
+    // Executa a IA do Bot aguardando 2s antes da primeira ação para leitura confortável
     scheduleTimer(() => {
       const bot = session.getActivePlayer();
       const opponent = session.getOpponentPlayer();
       if (session.matchState.isGameOver) return;
 
-      // Helper para executar magias/armadilhas do Bot disparando explosões 3D e áudio nas cartas destruídas
-      const runBotSpellsWithVfx = () => {
-        const prevP1 = session.player1.monsterZones.map((m, idx) => (m ? { uid: m.uid, idx } : null));
-        const prevP2 = session.player2.monsterZones.map((m, idx) => (m ? { uid: m.uid, idx } : null));
-        const prevBotGyLen = bot.graveyard.length;
+      const attemptedAttackerUids = new Set<string>();
 
-        DuelBot.evaluateAndPlaySpellsAndTraps(session);
-
-        const removedHints: DestructionZoneHint[] = [];
-        prevP1.forEach((item) => {
-          if (item && !session.player1.monsterZones.some((m) => m?.uid === item.uid)) {
-            removedHints.push({ uid: item.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: item.idx });
-          }
-        });
-        prevP2.forEach((item) => {
-          if (item && !session.player2.monsterZones.some((m) => m?.uid === item.uid)) {
-            removedHints.push({ uid: item.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: item.idx });
-          }
-        });
-
-        const playedCards = bot.graveyard.slice(prevBotGyLen);
-        const usedDarkHole = playedCards.some(
-          (c) => c.data.effectDefinition?.action === 'DESTROY_ALL_MONSTERS' || c.data.id === '53129443'
-        );
-        const usedRaigeki = playedCards.some(
-          (c) => c.data.effectDefinition?.action === 'DESTROY_OPPONENT_MONSTERS' || c.data.id === '12580477'
-        );
-
-        if (usedDarkHole) {
-          triggerFieldVfx('DARK_HOLE', 900);
-        } else if (usedRaigeki) {
-          triggerFieldVfx('RAIGEKI', 900);
-        }
-
-        if (removedHints.length > 0) {
-          triggerCardDestruction(
-            removedHints.map((h) => h.uid),
-            removedHints
-          );
-          soundFX.playDestruction();
-          triggerCameraShake(450);
-        }
-      };
-
-      // 1a. Bot avalia e ativa Magias / posiciona Armadilhas antes de invocar
-      runBotSpellsWithVfx();
-      forceUpdate();
-      if (session.matchState.isGameOver) return;
-
-      // Helper para prosseguir com a Main Phase pós-invocação e transição para Battle Phase
-      const proceedWithBotTurnAfterSummon = () => {
-        if (session.matchState.isGameOver) return;
-
-        // 1c. Reavalia Magias/Armadilhas pós-invocação
-        runBotSpellsWithVfx();
-        forceUpdate();
-        if (session.matchState.isGameOver) return;
-
-        // 2. Transição para Battle Phase
-        scheduleTimer(() => {
-        session.nextPhase(); // Move to BATTLE
-        forceUpdate();
-
-        // Encontra atacantes elegíveis do bot (que não tenham sido invocados no turno atual)
-        const botAttackers = bot.monsterZones
+      const findNextBotAttack = () => {
+        const eligibleAttackers = bot.monsterZones
           .map((m, idx) => ({ card: m, index: idx }))
-          .filter((item): item is { card: CardInstance; index: number } =>
-            item.card !== null &&
-            item.card.position === 'ATTACK' &&
-            !item.card.hasAttacked &&
-            item.card.turnSummoned !== session.matchState.currentTurn
+          .filter(
+            (item): item is { card: CardInstance; index: number } =>
+              item.card !== null &&
+              item.card.position === 'ATTACK' &&
+              !item.card.hasAttacked &&
+              !attemptedAttackerUids.has(item.card.uid) &&
+              item.card.turnSummoned !== session.matchState.currentTurn
           )
           .sort(
             (a, b) =>
@@ -688,496 +869,638 @@ export const Playmat: React.FC<PlaymatProps> = ({
               session.getEffectiveAttack(a.card, bot, opponent)
           );
 
-        if (botAttackers.length > 0) {
-          const attacker = botAttackers[0];
-          const opponentMonsters = opponent.monsterZones
-            .map((m, idx) => ({ card: m, index: idx }))
-            .filter((item): item is { card: CardInstance; index: number } => item.card !== null);
+        const opponentMonsters = opponent.monsterZones
+          .map((m, idx) => ({ card: m, index: idx }))
+          .filter((item): item is { card: CardInstance; index: number } => item.card !== null);
 
-          // Determina alvo único usando ATK efetivo (garante consistência entre lunge 3D e resolução de combate)
-          const selectedBotTarget =
-            opponentMonsters.length === 0
-              ? null
-              : opponentMonsters.find((t) => {
-                  const atkEff = session.getEffectiveAttack(attacker.card, bot, opponent);
-                  const defEff = session.getEffectiveAttack(t.card, opponent, bot);
-                  return (
-                    (t.card.position === 'ATTACK' && atkEff > defEff) ||
-                    (t.card.position === 'DEFENSE' && atkEff > t.card.data.defense)
-                  );
-                }) || opponentMonsters[0];
+        for (const attacker of eligibleAttackers) {
+          if (opponentMonsters.length === 0) {
+            return { attacker, selectedTarget: null, opponentMonsters };
+          }
+          const atkEff = session.getEffectiveAttack(attacker.card, bot, opponent);
+          const favorableTarget = opponentMonsters.find((t) => {
+            if (t.card.isFaceDown) {
+              return atkEff >= 1000;
+            }
+            if (t.card.position === 'ATTACK') {
+              return atkEff > session.getEffectiveAttack(t.card, opponent, bot);
+            }
+            return atkEff > t.card.data.defense;
+          });
+          if (favorableTarget) {
+            return { attacker, selectedTarget: favorableTarget, opponentMonsters };
+          }
+        }
+        return null;
+      };
 
-          const targetZoneIdx = selectedBotTarget ? selectedBotTarget.index : null;
-          const { deltaX, deltaY } = calculateLungeDelta(false, attacker.index, targetZoneIdx);
+      const runNextBotAttack = () => {
+        if (session.matchState.isGameOver) return;
+        const plan = findNextBotAttack();
+        if (!plan) {
+          endBotTurnToPlayer();
+          return;
+        }
 
-          const proceedWithBotAttack = () => {
-            // Animação de investida 3D do Bot (Lunge) com whoosh de ataque
-            soundFX.playAttackStrike();
-            setLungingZone({ isPlayer: false, zoneIndex: attacker.index, targetIndex: targetZoneIdx, deltaX, deltaY });
+        const { attacker, selectedTarget, opponentMonsters } = plan;
+        attemptedAttackerUids.add(attacker.card.uid);
 
-            scheduleTimer(() => {
-              soundFX.playCollisionImpact(opponentMonsters.length === 0);
-              triggerCameraShake(320);
+        const targetZoneIdx = selectedTarget ? selectedTarget.index : null;
+        const { deltaX, deltaY } = calculateLungeDelta(false, attacker.index, targetZoneIdx);
 
-              const finishBotTurn = () => {
-                scheduleTimer(() => {
-                  setLungingZone(null);
-                  forceUpdate();
+        const afterSingleAttack = () => {
+          scheduleTimer(() => {
+            setLungingZone(null);
+            forceUpdate();
+          }, 540);
 
-                  // 3. Fim do turno do Bot, retornando ao jogador
-                  scheduleTimer(() => {
-                    session.nextPhase(); // MAIN2
-                    session.nextPhase(); // END -> Turno do Jogador
-                    showNotification(`[TURNO] É a vez de ${p1.nickname} duelar!`);
-                    forceUpdate();
+          if (session.matchState.isGameOver) return;
+          scheduleTimer(() => {
+            runNextBotAttack();
+          }, BOT_ACTION_DELAY_MS);
+        };
 
-                    const lastCard = session.player1.hand[session.player1.hand.length - 1];
-                    if (lastCard) {
-                      soundFX.playDrawCard();
-                      setRecentDrawnUids([lastCard.uid]);
-                      scheduleTimer(() => setRecentDrawnUids([]), 900);
-                    }
-                  }, 600);
-                }, 540);
-              };
+        const proceedWithBotAttack = () => {
+          soundFX.playAttackStrike();
+          setLungingZone({
+            isPlayer: false,
+            zoneIndex: attacker.index,
+            targetIndex: targetZoneIdx,
+            deltaX,
+            deltaY,
+          });
 
-              const executePlayerDamageOrKuriboh = (
-                dmgAmount: number,
-                onDamageConfirmed: () => void,
-                onShieldedAttack: () => void
-              ) => {
-                // Checa se Waboku está ativo para o jogador
-                if (session.isWabokuActiveForPlayerId === p1.id) {
-                  showNotification(
-                    languagePt
-                      ? '[WABOKU] O poder sagrado de Waboku protegeu seus monstros e anulou todo dano de batalha!'
-                      : '[WABOKU] Waboku sacred power protected your monsters and prevented all battle damage!'
-                  );
-                  onShieldedAttack();
-                  finishBotTurn();
-                  return;
-                }
+          scheduleTimer(() => {
+            soundFX.playCollisionImpact(opponentMonsters.length === 0);
+            triggerCameraShake(320);
 
-                if (dmgAmount > 0 && session.canActivateKuriboh(p1.id)) {
-                  const kuribohCard = p1.hand.find(
-                    (c) =>
-                      c.data.id === '40640057' ||
-                      c.data.name.toLowerCase() === 'kuriboh' ||
-                      c.data.effectDefinition?.action === 'PREVENT_BATTLE_DAMAGE' ||
-                      c.data.effectDefinition?.action === 'KURIBOH_DISCARD'
-                  );
-                  const kuribohName =
-                    languagePt && kuribohCard?.data.namePt ? kuribohCard.data.namePt : 'Kuriboh';
-
-                  setPriorityPrompt({
-                    type: 'KURIBOH',
-                    badge: languagePt ? 'EFEITO RÁPIDO' : 'QUICK EFFECT',
-                    badgeIcon: '[EFEITO]',
-                    title: languagePt ? 'JANELA DE PRIORIDADE' : 'PRIORITY WINDOW',
-                    cardName: kuribohName,
-                    cardImage: kuribohCard?.data.imageUrl,
-                    cardType: 'MONSTER',
-                    accentColor: 'amber',
-                    message: languagePt ? (
-                      <>
-                        Você está prestes a receber <strong className="text-red-400 font-mono font-black text-sm">{dmgAmount}</strong> de dano de batalha! Deseja descartar <strong className="text-amber-300">{kuribohName}</strong> da sua mão para absorver todo o dano?
-                      </>
-                    ) : (
-                      <>
-                        You are about to take <strong className="text-red-400 font-mono font-black text-sm">{dmgAmount}</strong> battle damage! Discard <strong className="text-amber-300">{kuribohName}</strong> from your hand to prevent all damage?
-                      </>
-                    ),
-                    confirmText: languagePt ? 'Ativar Kuriboh' : 'Activate Kuriboh',
-                    declineText: languagePt ? 'Receber Dano' : 'Take Damage',
-                    onConfirm: () => {
-                      setPriorityPrompt(null);
-                      session.activateKuriboh(p1.id);
-                      soundFX.playMagicShield();
-                      triggerActionBanner(
-                        kuribohName,
-                        languagePt ? 'Kuriboh foi descartado da mão e absorveu todo o dano de batalha!' : 'Kuriboh was discarded and absorbed all battle damage!',
-                        kuribohCard?.data.imageUrl,
-                        '[EFEITO]'
-                      );
-                      showNotification(
-                        languagePt
-                          ? '[KURIBOH] Kuriboh absorveu todo o dano do ataque!'
-                          : '[KURIBOH] Kuriboh absorbed all battle damage!'
-                      );
-                      onShieldedAttack();
-                      finishBotTurn();
-                    },
-                    onDecline: () => {
-                      setPriorityPrompt(null);
-                      onDamageConfirmed();
-                      finishBotTurn();
-                    },
-                  });
-                } else {
-                  onDamageConfirmed();
-                  finishBotTurn();
-                }
-              };
-
-              if (opponentMonsters.length === 0) {
-                // Ataque Direto nos LPs do Jogador!
-                setTargetHitZone({ isPlayer: true, zoneIndex: null });
-                scheduleTimer(() => setTargetHitZone(null), 500);
-                const dmg = session.getEffectiveAttack(attacker.card, bot, opponent);
-
-                executePlayerDamageOrKuriboh(
-                  dmg,
-                  () => {
-                    setFloatingDamage({ amount: dmg, isPlayer: true, zoneIndex: null });
-                    scheduleTimer(() => setFloatingDamage(null), 1200);
-                    session.declareAttack(attacker.index, null);
-                  },
-                  () => {
-                    session.declareAttack(attacker.index, null);
-                  }
-                );
-              } else {
-                const target = selectedBotTarget || opponentMonsters[0];
-
-                setTargetHitZone({ isPlayer: true, zoneIndex: target.index });
-                scheduleTimer(() => setTargetHitZone(null), 500);
-
-                const attackerEffAtk = session.getEffectiveAttack(attacker.card, bot, opponent);
-                const defenderEffAtk = session.getEffectiveAttack(target.card, opponent, bot);
-
-                // Checa se a carta do jogador estava virada para baixo antes de revelar
-                const wasFaceDown = Boolean(target.card.isFaceDown);
-                const isTargetFlipDefense =
-                  wasFaceDown && target.card.position === 'DEFENSE' && target.card.data.effectType === 'FLIP';
-                if (wasFaceDown) {
-                  soundFX.playFlipCard(isTargetFlipDefense);
-                  setFlippedZones((prev) => [
-                    ...prev,
-                    { isPlayer: true, zoneIndex: target.index, wasFaceDown: true },
-                  ]);
-                  scheduleTimer(() => {
-                    setFlippedZones((prev) => prev.filter((z) => !(z.isPlayer && z.zoneIndex === target.index)));
-                  }, 520);
-                }
-
-                // Checa se o alvo em DEFENSE possui Efeito FLIP (apenas se estava virado para baixo)
-                if (isTargetFlipDefense) {
-                  const flipName = (languagePt && target.card.data.namePt) ? target.card.data.namePt : target.card.data.name;
-                  const attackerName = (languagePt && attacker.card.data.namePt) ? attacker.card.data.namePt : attacker.card.data.name;
-                  const action = target.card.data.effectDefinition?.action;
-                  setFlipEffectBanner({ cardName: flipName, action: action || 'FLIP' });
-                  scheduleTimer(() => setFlipEffectBanner(null), 2500);
-
-                  if (action === 'DESTROY_MONSTER') {
-                    showNotification(
-                      languagePt
-                        ? `[EFEITO FLIP] ${flipName} destruiu ${attackerName}!`
-                        : `[FLIP EFFECT] ${flipName} destroyed ${attackerName}!`
-                    );
-                    soundFX.playDestruction();
-                    setIsCameraShaking(true);
-                    scheduleTimer(() => setIsCameraShaking(false), 400);
-                    triggerCardDestruction(attacker.card.uid);
-
-                    scheduleTimer(() => {
-                      session.declareAttack(attacker.index, target.index);
-                      finishBotTurn();
-                      forceUpdate();
-                    }, 650);
-                    return;
-                  } else if (action === 'RETURN_TO_HAND') {
-                    showNotification(
-                      languagePt
-                        ? `[EFEITO FLIP] ${flipName} devolveu ${attackerName} para a mão!`
-                        : `[FLIP EFFECT] ${flipName} returned ${attackerName} to hand!`
-                    );
-                    soundFX.playReturnToHand();
-                    scheduleTimer(() => {
-                      session.declareAttack(attacker.index, target.index);
-                      finishBotTurn();
-                      forceUpdate();
-                    }, 650);
-                    return;
-                  }
-
-                  // O efeito FLIP interrompe o ataque antes do cálculo de dano/destruição:
-                  // O monstro do jogador NÃO morre!
-                  session.declareAttack(attacker.index, target.index);
-                  finishBotTurn();
-                  forceUpdate();
-                  return;
-                }
-
-                const isPlayerWaboku = session.isWabokuActiveForPlayerId === p1.id;
-
-                if (target.card.position === 'ATTACK') {
-                  if (attackerEffAtk > defenderEffAtk) {
-                    const dmg = isPlayerWaboku ? 0 : attackerEffAtk - defenderEffAtk;
-                    if (!isPlayerWaboku) {
-                      triggerCardDestruction(target.card.uid);
-                      soundFX.playDestruction();
-                    } else {
-                      soundFX.playMagicShield();
-                    }
-
-                    executePlayerDamageOrKuriboh(
-                      dmg,
-                      () => {
-                        if (dmg > 0) {
-                          setFloatingDamage({ amount: dmg, isPlayer: true, zoneIndex: target.index });
-                          scheduleTimer(() => setFloatingDamage(null), 1200);
-                        }
-                        session.declareAttack(attacker.index, target.index);
-                      },
-                      () => {
-                        session.declareAttack(attacker.index, target.index);
-                      }
-                    );
-                  } else if (attackerEffAtk < defenderEffAtk) {
-                    const dmg = defenderEffAtk - attackerEffAtk;
-                    triggerCardDestruction(attacker.card.uid);
-                    soundFX.playDestruction();
-                    setFloatingDamage({ amount: dmg, isPlayer: false, zoneIndex: attacker.index });
-                    scheduleTimer(() => setFloatingDamage(null), 1200);
-                    session.declareAttack(attacker.index, target.index);
-                    finishBotTurn();
-                  } else {
-                    // Empate
-                    if (!isPlayerWaboku) {
-                      triggerCardDestruction([attacker.card.uid, target.card.uid]);
-                    } else {
-                      triggerCardDestruction(attacker.card.uid);
-                    }
-                    soundFX.playDestruction();
-                    session.declareAttack(attacker.index, target.index);
-                    finishBotTurn();
-                  }
-                } else if (target.card.position === 'DEFENSE') {
-                  if (attackerEffAtk > target.card.data.defense) {
-                    if (!isPlayerWaboku) {
-                      triggerCardDestruction(target.card.uid);
-                      soundFX.playDestruction();
-                    } else {
-                      soundFX.playMagicShield();
-                      showNotification(
-                        languagePt
-                          ? '[WABOKU] O monstro em defesa foi protegido pela aura sagrada de Waboku!'
-                          : '[WABOKU] Defense monster was protected by Waboku sacred aura!'
-                      );
-                    }
-                  } else if (attackerEffAtk < target.card.data.defense) {
-                    const dmg = target.card.data.defense - attackerEffAtk;
-                    setFloatingDamage({ amount: dmg, isPlayer: false, zoneIndex: attacker.index });
-                    scheduleTimer(() => setFloatingDamage(null), 1200);
-                  }
-                  session.declareAttack(attacker.index, target.index);
-                  finishBotTurn();
-                }
-              }
-
-              forceUpdate();
-            }, 280);
-          };
-
-          // Reação de Armadilha do Jogador: Checa se o jogador possui Mirror Force baixada com turnSet < currentTurn
-          const playerMirrorCheck = session.canActivateMirrorForce(p1.id);
-          if (playerMirrorCheck.canActivate) {
-            const trapCard = p1.spellTrapZones[playerMirrorCheck.trapZoneIndex];
-            const trapName =
-              languagePt && trapCard?.data.namePt
-                ? trapCard.data.namePt
-                : (trapCard?.data.name || 'Força Espelho');
-
-            setPriorityPrompt({
-              type: 'MIRROR_FORCE',
-              badge: languagePt ? 'RESPOSTA DE ATAQUE' : 'ATTACK REACTION',
-              badgeIcon: '[ARMADILHA]',
-              title: languagePt ? 'JANELA DE PRIORIDADE' : 'PRIORITY WINDOW',
-              cardName: trapName,
-              cardImage: trapCard?.data.imageUrl,
-              cardType: 'TRAP',
-              accentColor: 'cyan',
-              message: languagePt
-                ? 'Deseja ativar Força Espelho (Mirror Force) em resposta ao ataque declarado?'
-                : 'Do you wish to activate Mirror Force in response to the declared attack?',
-              confirmText: languagePt ? 'Ativar Força Espelho' : 'Activate Mirror Force',
-              declineText: languagePt ? 'Guardar / Passar' : 'Keep / Pass',
-              onConfirm: () => {
-                setPriorityPrompt(null);
-                const botAttackHints: DestructionZoneHint[] = [];
-                bot.monsterZones.forEach((m, idx) => {
-                  if (m && m.position === 'ATTACK') {
-                    botAttackHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
-                  }
-                });
-                const botAttackersUids = botAttackHints.map((h) => h.uid);
-
-                session.activateMirrorForce(p1.id, playerMirrorCheck.trapZoneIndex);
-                triggerFieldVfx('MIRROR_FORCE', 900);
-                soundFX.playDestruction();
-                triggerCameraShake(500);
-
-                if (botAttackersUids.length > 0) {
-                  triggerCardDestruction(botAttackersUids, botAttackHints);
-                }
-
-                triggerActionBanner(
-                  trapName,
-                  languagePt
-                    ? 'O ataque foi refletido e todos os monstros de ataque do adversário foram destruídos!'
-                    : 'The attack was reflected and all opponent attack position monsters were destroyed!',
-                  trapCard?.data.imageUrl,
-                  '[ARMADILHA]'
-                );
-
+            const executePlayerDamageOrKuriboh = (
+              dmgAmount: number,
+              onDamageConfirmed: () => void,
+              onShieldedAttack: () => void
+            ) => {
+              if (session.isWabokuActiveForPlayerId === p1.id) {
                 showNotification(
                   languagePt
-                    ? '[FORÇA ESPELHO] O ataque foi refletido e todos os monstros de ataque do adversário foram destruídos!'
-                    : '[MIRROR FORCE] The attack was reflected and all opponent attack monsters were destroyed!'
+                    ? '[WABOKU] O poder sagrado de Waboku protegeu seus monstros e anulou todo dano de batalha!'
+                    : '[WABOKU] Waboku sacred power protected your monsters and prevented all battle damage!'
                 );
+                onShieldedAttack();
+                afterSingleAttack();
+                return;
+              }
 
-                setLungingZone(null);
-                forceUpdate();
+              if (dmgAmount > 0 && session.canActivateKuriboh(p1.id)) {
+                const kuribohCard = p1.hand.find(
+                  (c) =>
+                    c.data.id === '40640057' ||
+                    c.data.name.toLowerCase() === 'kuriboh' ||
+                    c.data.effectDefinition?.action === 'PREVENT_BATTLE_DAMAGE' ||
+                    c.data.effectDefinition?.action === 'KURIBOH_DISCARD'
+                );
+                const kuribohName =
+                  languagePt && kuribohCard?.data.namePt ? kuribohCard.data.namePt : 'Kuriboh';
 
+                setPriorityPrompt({
+                  type: 'KURIBOH',
+                  badge: languagePt ? 'EFEITO RÁPIDO' : 'QUICK EFFECT',
+                  badgeIcon: '[EFEITO]',
+                  title: languagePt ? 'JANELA DE PRIORIDADE' : 'PRIORITY WINDOW',
+                  cardName: kuribohName,
+                  cardImage: kuribohCard?.data.imageUrl,
+                  cardType: 'MONSTER',
+                  accentColor: 'amber',
+                  message: languagePt ? (
+                    <>
+                      Você está prestes a receber{' '}
+                      <strong className="text-red-400 font-mono font-black text-sm">
+                        {dmgAmount}
+                      </strong>{' '}
+                      de dano de batalha! Deseja descartar{' '}
+                      <strong className="text-amber-300">{kuribohName}</strong> da sua mão para
+                      absorver todo o dano?
+                    </>
+                  ) : (
+                    <>
+                      You are about to take{' '}
+                      <strong className="text-red-400 font-mono font-black text-sm">
+                        {dmgAmount}
+                      </strong>{' '}
+                      battle damage! Discard{' '}
+                      <strong className="text-amber-300">{kuribohName}</strong> from your hand to
+                      prevent all damage?
+                    </>
+                  ),
+                  confirmText: languagePt ? 'Ativar Kuriboh' : 'Activate Kuriboh',
+                  declineText: languagePt ? 'Receber Dano' : 'Take Damage',
+                  onConfirm: () => {
+                    setPriorityPrompt(null);
+                    session.activateKuriboh(p1.id);
+                    soundFX.playMagicShield();
+                    if (kuribohCard) {
+                      emitSpellTrapNotification(
+                        buildSpellTrapNotification({
+                          actor: 'PLAYER',
+                          actorName: p1.nickname,
+                          card: kuribohCard.data,
+                          kind: 'HAND_TRIGGER',
+                          action: 'PREVENT_BATTLE_DAMAGE',
+                          languagePt,
+                        })
+                      );
+                    } else {
+                      triggerActionBanner(
+                        kuribohName,
+                        languagePt
+                          ? 'Kuriboh foi descartado da mão e absorveu todo o dano de batalha!'
+                          : 'Kuriboh was discarded and absorbed all battle damage!',
+                        undefined,
+                        languagePt ? 'EFEITO' : 'EFFECT',
+                        2800,
+                        { ownerLabel: languagePt ? 'VOCÊ' : 'YOU', isOpponent: false }
+                      );
+                      showNotification(
+                        languagePt
+                          ? 'Kuriboh absorveu todo o dano do ataque!'
+                          : 'Kuriboh absorbed all battle damage!'
+                      );
+                    }
+                    onShieldedAttack();
+                    forceUpdate();
+                    afterSingleAttack();
+                  },
+                  onDecline: () => {
+                    setPriorityPrompt(null);
+                    onDamageConfirmed();
+                    forceUpdate();
+                    afterSingleAttack();
+                  },
+                });
+              } else {
+                onDamageConfirmed();
+                afterSingleAttack();
+              }
+            };
+
+            if (opponentMonsters.length === 0) {
+              // Ataque Direto nos LPs do Jogador
+              setTargetHitZone({ isPlayer: true, zoneIndex: null });
+              scheduleTimer(() => setTargetHitZone(null), 500);
+              const dmg = session.getEffectiveAttack(attacker.card, bot, opponent);
+
+              executePlayerDamageOrKuriboh(
+                dmg,
+                () => {
+                  setFloatingDamage({ amount: dmg, isPlayer: true, zoneIndex: null });
+                  scheduleTimer(() => setFloatingDamage(null), 1200);
+                  session.declareAttack(attacker.index, null);
+                },
+                () => {
+                  session.declareAttack(attacker.index, null);
+                }
+              );
+            } else {
+              const target = selectedTarget || opponentMonsters[0];
+
+              setTargetHitZone({ isPlayer: true, zoneIndex: target.index });
+              scheduleTimer(() => setTargetHitZone(null), 500);
+
+              const attackerEffAtk = session.getEffectiveAttack(attacker.card, bot, opponent);
+              const defenderEffAtk = session.getEffectiveAttack(target.card, opponent, bot);
+
+              const wasFaceDown = Boolean(target.card.isFaceDown);
+              const isTargetFlipDefense =
+                wasFaceDown &&
+                target.card.position === 'DEFENSE' &&
+                target.card.data.effectType === 'FLIP';
+              if (wasFaceDown) {
+                soundFX.playFlipCard(isTargetFlipDefense);
+                setFlippedZones((prev) => [
+                  ...prev,
+                  { isPlayer: true, zoneIndex: target.index, wasFaceDown: true },
+                ]);
                 scheduleTimer(() => {
-                  session.nextPhase(); // MAIN2
-                  session.nextPhase(); // END -> Turno do Jogador
-                  showNotification(`[TURNO] É a vez de ${p1.nickname} duelar!`);
-                  forceUpdate();
-
-                  const lastCard = session.player1.hand[session.player1.hand.length - 1];
-                  if (lastCard) {
-                    soundFX.playDrawCard();
-                    setRecentDrawnUids([lastCard.uid]);
-                    scheduleTimer(() => setRecentDrawnUids([]), 900);
-                  }
-                }, 1000);
-              },
-              onDecline: () => {
-                setPriorityPrompt(null);
-                proceedWithBotAttack();
-              },
-            });
-          } else {
-            proceedWithBotAttack();
-          }
-        } else {
-          // Sem ataques, passa o turno de volta
-          scheduleTimer(() => {
-            session.nextPhase(); // MAIN2
-            session.nextPhase(); // END -> Turno do Jogador
-            showNotification(`[TURNO] É a vez de ${p1.nickname} duelar!`);
-            forceUpdate();
-
-            const lastCard = session.player1.hand[session.player1.hand.length - 1];
-            if (lastCard) {
-              soundFX.playDrawCard();
-              setRecentDrawnUids([lastCard.uid]);
-              scheduleTimer(() => setRecentDrawnUids([]), 900);
-            }
-          }, 600);
-        }
-      }, 950);
-    };
-
-    let hasPausedForReaction = false;
-
-    // 1b. Bot Summon com animação de Slam e Janela de Prioridade para Trap Hole
-    if (!bot.hasNormalSummonedThisTurn) {
-      const summonResult = DuelBot.evaluateAndSummon(session);
-      if (summonResult) {
-        soundFX.playPlaceCard();
-        setSlamZone({ isPlayer: false, zoneIndex: summonResult.zoneIndex });
-        scheduleTimer(() => setSlamZone(null), 500);
-
-        // Verifica se o Jogador possui Trap Hole (Buraco Armadilha) armada contra a invocação do Bot
-        if (!summonResult.summonedCard.isFaceDown) {
-          const summonedMonster = summonResult.summonedCard;
-          const summonedUid = summonedMonster.uid;
-          const summonedName =
-            languagePt && summonedMonster.data.namePt
-              ? summonedMonster.data.namePt
-              : summonedMonster.data.name;
-          const summonedAtk = summonedMonster.data.attack;
-
-          const reaction = DuelBot.checkPlayerReactionOnSummon(
-            session,
-            p1.id,
-            summonResult.zoneIndex
-          );
-
-          if (reaction.canActivate && reaction.trapZoneIndex !== -1) {
-            hasPausedForReaction = true;
-            const trapCard = reaction.card || p1.spellTrapZones[reaction.trapZoneIndex];
-            const trapName =
-              languagePt && trapCard?.data.namePt
-                ? trapCard.data.namePt
-                : (trapCard?.data.name || 'Buraco Armadilha');
-
-            setPriorityPrompt({
-              type: 'TRAP_HOLE',
-              badge: languagePt ? 'RESPOSTA DE INVOCAÇÃO' : 'SUMMON REACTION',
-              badgeIcon: '[ARMADILHA]',
-              title: languagePt ? 'JANELA DE PRIORIDADE' : 'PRIORITY WINDOW',
-              cardName: trapName,
-              cardImage: trapCard?.data.imageUrl,
-              cardType: 'TRAP',
-              accentColor: 'purple',
-              message: languagePt
-                ? `O oponente invocou ${summonedName} (ATK ${summonedAtk}). Deseja ativar sua carta armadilha ${trapName}?`
-                : `Opponent summoned ${summonedName} (ATK ${summonedAtk}). Do you wish to activate your trap card ${trapName}?`,
-              confirmText: languagePt ? 'Ativar Buraco Armadilha' : 'Activate Trap Hole',
-              declineText: languagePt ? 'Guardar / Passar' : 'Keep / Pass',
-              onConfirm: () => {
-                setPriorityPrompt(null);
-                const success = session.activateTrapHole(
-                  p1.id,
-                  reaction.trapZoneIndex,
-                  summonResult.zoneIndex
-                );
-                if (success) {
-                  soundFX.playDestruction();
-                  triggerCameraShake(420);
-                  triggerCardDestruction(summonedUid, [
-                    { uid: summonedUid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: summonResult.zoneIndex },
-                  ]);
-                  triggerActionBanner(
-                    trapName,
-                    languagePt
-                      ? `${summonedName} caiu no Buraco Armadilha e foi destruído!`
-                      : `${summonedName} fell into the Trap Hole and was destroyed!`,
-                    trapCard?.data.imageUrl,
-                    '[ARMADILHA]'
+                  setFlippedZones((prev) =>
+                    prev.filter((z) => !(z.isPlayer && z.zoneIndex === target.index))
                   );
+                }, 520);
+              }
+
+              if (isTargetFlipDefense) {
+                const flipName =
+                  languagePt && target.card.data.namePt
+                    ? target.card.data.namePt
+                    : target.card.data.name;
+                const attackerName =
+                  languagePt && attacker.card.data.namePt
+                    ? attacker.card.data.namePt
+                    : attacker.card.data.name;
+                const action = target.card.data.effectDefinition?.action;
+                triggerFlipEffectBanner({ cardName: flipName, action: action || 'FLIP' }, 2500);
+
+                if (action === 'DESTROY_MONSTER') {
                   showNotification(
                     languagePt
-                      ? `[BURACO ARMADILHA] Buraco Armadilha ativado! ${summonedName} foi destruído!`
-                      : `[TRAP HOLE] Trap Hole activated! ${summonedName} was destroyed!`
+                      ? `[EFEITO FLIP] ${flipName} destruiu ${attackerName}!`
+                      : `[FLIP EFFECT] ${flipName} destroyed ${attackerName}!`
                   );
-                  forceUpdate();
+                  soundFX.playDestruction();
+                  triggerCameraShake(400);
+                  triggerCardDestruction(attacker.card.uid, [
+                    {
+                      uid: attacker.card.uid,
+                      isPlayer: false,
+                      zoneType: 'MONSTER',
+                      zoneIndex: attacker.index,
+                    },
+                  ]);
+
+                  scheduleTimer(() => {
+                    session.declareAttack(attacker.index, target.index);
+                    forceUpdate();
+                    afterSingleAttack();
+                  }, 650);
+                  return;
+                } else if (action === 'RETURN_TO_HAND') {
+                  showNotification(
+                    languagePt
+                      ? `[EFEITO FLIP] ${flipName} devolveu ${attackerName} para a mão!`
+                      : `[FLIP EFFECT] ${flipName} returned ${attackerName} to hand!`
+                  );
+                  soundFX.playReturnToHand();
+                  scheduleTimer(() => {
+                    session.declareAttack(attacker.index, target.index);
+                    forceUpdate();
+                    afterSingleAttack();
+                  }, 650);
+                  return;
                 }
-                scheduleTimer(() => {
-                  proceedWithBotTurnAfterSummon();
-                }, 700);
-              },
-              onDecline: () => {
-                setPriorityPrompt(null);
-                proceedWithBotTurnAfterSummon();
-              },
-            });
+
+                session.declareAttack(attacker.index, target.index);
+                forceUpdate();
+                afterSingleAttack();
+                return;
+              }
+
+              const isPlayerWaboku = session.isWabokuActiveForPlayerId === p1.id;
+
+              if (target.card.position === 'ATTACK') {
+                if (attackerEffAtk > defenderEffAtk) {
+                  const dmg = isPlayerWaboku ? 0 : attackerEffAtk - defenderEffAtk;
+                  if (!isPlayerWaboku) {
+                    triggerCardDestruction(target.card.uid, [
+                      {
+                        uid: target.card.uid,
+                        isPlayer: true,
+                        zoneType: 'MONSTER',
+                        zoneIndex: target.index,
+                      },
+                    ]);
+                    soundFX.playDestruction();
+                  } else {
+                    soundFX.playMagicShield();
+                  }
+
+                  executePlayerDamageOrKuriboh(
+                    dmg,
+                    () => {
+                      if (dmg > 0) {
+                        setFloatingDamage({ amount: dmg, isPlayer: true, zoneIndex: target.index });
+                        scheduleTimer(() => setFloatingDamage(null), 1200);
+                      }
+                      session.declareAttack(attacker.index, target.index);
+                    },
+                    () => {
+                      session.declareAttack(attacker.index, target.index);
+                    }
+                  );
+                } else if (attackerEffAtk < defenderEffAtk) {
+                  const dmg = defenderEffAtk - attackerEffAtk;
+                  triggerCardDestruction(attacker.card.uid, [
+                    {
+                      uid: attacker.card.uid,
+                      isPlayer: false,
+                      zoneType: 'MONSTER',
+                      zoneIndex: attacker.index,
+                    },
+                  ]);
+                  soundFX.playDestruction();
+                  setFloatingDamage({ amount: dmg, isPlayer: false, zoneIndex: attacker.index });
+                  scheduleTimer(() => setFloatingDamage(null), 1200);
+                  session.declareAttack(attacker.index, target.index);
+                  afterSingleAttack();
+                } else {
+                  if (!isPlayerWaboku) {
+                    triggerCardDestruction([attacker.card.uid, target.card.uid], [
+                      {
+                        uid: attacker.card.uid,
+                        isPlayer: false,
+                        zoneType: 'MONSTER',
+                        zoneIndex: attacker.index,
+                      },
+                      {
+                        uid: target.card.uid,
+                        isPlayer: true,
+                        zoneType: 'MONSTER',
+                        zoneIndex: target.index,
+                      },
+                    ]);
+                  } else {
+                    triggerCardDestruction(attacker.card.uid, [
+                      {
+                        uid: attacker.card.uid,
+                        isPlayer: false,
+                        zoneType: 'MONSTER',
+                        zoneIndex: attacker.index,
+                      },
+                    ]);
+                  }
+                  soundFX.playDestruction();
+                  session.declareAttack(attacker.index, target.index);
+                  afterSingleAttack();
+                }
+              } else if (target.card.position === 'DEFENSE') {
+                if (attackerEffAtk > target.card.data.defense) {
+                  if (!isPlayerWaboku) {
+                    triggerCardDestruction(target.card.uid, [
+                      {
+                        uid: target.card.uid,
+                        isPlayer: true,
+                        zoneType: 'MONSTER',
+                        zoneIndex: target.index,
+                      },
+                    ]);
+                    soundFX.playDestruction();
+                  } else {
+                    soundFX.playMagicShield();
+                    showNotification(
+                      languagePt
+                        ? '[WABOKU] O monstro em defesa foi protegido pela aura sagrada de Waboku!'
+                        : '[WABOKU] Defense monster was protected by Waboku sacred aura!'
+                    );
+                  }
+                } else if (attackerEffAtk < target.card.data.defense) {
+                  const dmg = target.card.data.defense - attackerEffAtk;
+                  setFloatingDamage({ amount: dmg, isPlayer: false, zoneIndex: attacker.index });
+                  scheduleTimer(() => setFloatingDamage(null), 1200);
+                }
+                session.declareAttack(attacker.index, target.index);
+                afterSingleAttack();
+              }
+            }
+
+            forceUpdate();
+          }, 280);
+        };
+
+        // Reação de Armadilha do Jogador: Mirror Force
+        const playerMirrorCheck = session.canActivateMirrorForce(p1.id);
+        if (playerMirrorCheck.canActivate) {
+          const trapCard = p1.spellTrapZones[playerMirrorCheck.trapZoneIndex];
+          const trapName =
+            languagePt && trapCard?.data.namePt
+              ? trapCard.data.namePt
+              : trapCard?.data.name || 'Força Espelho';
+
+          setPriorityPrompt({
+            type: 'MIRROR_FORCE',
+            badge: languagePt ? 'RESPOSTA DE ATAQUE' : 'ATTACK REACTION',
+            badgeIcon: '[ARMADILHA]',
+            title: languagePt ? 'JANELA DE PRIORIDADE' : 'PRIORITY WINDOW',
+            cardName: trapName,
+            cardImage: trapCard?.data.imageUrl,
+            cardType: 'TRAP',
+            accentColor: 'cyan',
+            message: languagePt
+              ? 'Deseja ativar Força Espelho (Mirror Force) em resposta ao ataque declarado?'
+              : 'Do you wish to activate Mirror Force in response to the declared attack?',
+            confirmText: languagePt ? 'Ativar Força Espelho' : 'Activate Mirror Force',
+            declineText: languagePt ? 'Guardar / Passar' : 'Keep / Pass',
+            onConfirm: () => {
+              setPriorityPrompt(null);
+              const botAttackHints: DestructionZoneHint[] = [];
+              const destroyedNames: string[] = [];
+              bot.monsterZones.forEach((m, idx) => {
+                if (m && m.position === 'ATTACK') {
+                  botAttackHints.push({
+                    uid: m.uid,
+                    isPlayer: false,
+                    zoneType: 'MONSTER',
+                    zoneIndex: idx,
+                  });
+                  destroyedNames.push(languagePt && m.data.namePt ? m.data.namePt : m.data.name);
+                }
+              });
+
+              session.activateMirrorForce(p1.id, playerMirrorCheck.trapZoneIndex);
+              triggerFieldVfx('MIRROR_FORCE', 900);
+              soundFX.playDestruction();
+              triggerCameraShake(500);
+
+              if (botAttackHints.length > 0) {
+                triggerCardDestruction(
+                  botAttackHints.map((h) => h.uid),
+                  botAttackHints
+                );
+              }
+
+              emitSpellTrapNotification(
+                buildSpellTrapNotification({
+                  actor: 'PLAYER',
+                  actorName: p1.nickname,
+                  card: trapCard?.data ?? CLASSIC_CARDS.MIRROR_FORCE,
+                  kind: 'ACTIVATE_TRAP',
+                  action: 'TRIGGER_ON_ATTACK_MIRROR_FORCE',
+                  languagePt,
+                  destroyedNames,
+                })
+              );
+
+              setLungingZone(null);
+              forceUpdate();
+
+              scheduleTimer(() => {
+                endBotTurnToPlayer();
+              }, BOT_ACTION_DELAY_MS);
+            },
+            onDecline: () => {
+              setPriorityPrompt(null);
+              proceedWithBotAttack();
+            },
+          });
+        } else {
+          proceedWithBotAttack();
+        }
+      };
+
+      const runBotBattlePhase = () => {
+        if (session.matchState.isGameOver) return;
+
+        const hasPlannedAttack = findNextBotAttack() !== null;
+        if (!hasPlannedAttack) {
+          endBotTurnToPlayer();
+          return;
+        }
+
+        const enteredPhase = session.nextPhase();
+        if (enteredPhase !== 'BATTLE') {
+          endBotTurnToPlayer();
+          return;
+        }
+
+        showNotification(
+          languagePt
+            ? `[BATALHA] ${bot.nickname} entrou na Fase de Batalha!`
+            : `[BATTLE] ${bot.nickname} entered the Battle Phase!`
+        );
+        forceUpdate();
+
+        scheduleTimer(() => {
+          runNextBotAttack();
+        }, BOT_ACTION_DELAY_MS);
+      };
+
+      const proceedWithBotTurnAfterSummon = () => {
+        if (session.matchState.isGameOver) return;
+        // 1c. Reavalia Magias/Armadilhas pós-invocação uma por uma (2s cada)
+        runBotSpellTrapQueue(runBotBattlePhase);
+      };
+
+      const runBotSummonStep = () => {
+        if (session.matchState.isGameOver) return;
+
+        if (!bot.hasNormalSummonedThisTurn) {
+          const summonResult = DuelBot.evaluateAndSummon(session);
+          if (summonResult) {
+            const summonedMonster = summonResult.summonedCard;
+            const summonedUid = summonedMonster.uid;
+            soundFX.playPlaceCard();
+            setSlamZone({ isPlayer: false, zoneIndex: summonResult.zoneIndex });
+            scheduleTimer(() => setSlamZone(null), 500);
+
+            if (summonedMonster.isFaceDown) {
+              const hiddenTitle = languagePt ? 'Monstro Oculto' : 'Face-Down Monster';
+              const hiddenDesc = languagePt
+                ? `${bot.nickname} baixou um monstro em Posição de Defesa.`
+                : `${bot.nickname} set a monster in Defense Position.`;
+              triggerActionBanner(
+                hiddenTitle,
+                hiddenDesc,
+                undefined,
+                languagePt ? 'OCULTA' : 'SET',
+                2800,
+                { ownerLabel: 'BOT', isOpponent: true, showCardBack: true }
+              );
+              showNotification(hiddenDesc);
+            } else {
+              const summonedName =
+                languagePt && summonedMonster.data.namePt
+                  ? summonedMonster.data.namePt
+                  : summonedMonster.data.name;
+              const summonedAtk = summonedMonster.data.attack;
+              const summonDesc = languagePt
+                ? `${bot.nickname} invocou ${summonedName} (ATK ${summonedAtk})!`
+                : `${bot.nickname} summoned ${summonedName} (ATK ${summonedAtk})!`;
+              triggerActionBanner(
+                summonedName,
+                summonDesc,
+                summonedMonster.data.imageUrl,
+                languagePt ? 'INVOCAÇÃO' : 'SUMMON',
+                2800,
+                { ownerLabel: 'BOT', isOpponent: true }
+              );
+              showNotification(summonDesc);
+
+              const reaction = DuelBot.checkPlayerReactionOnSummon(
+                session,
+                p1.id,
+                summonResult.zoneIndex
+              );
+
+              if (reaction.canActivate && reaction.trapZoneIndex !== -1) {
+                const trapCard = reaction.card || p1.spellTrapZones[reaction.trapZoneIndex];
+                const trapName =
+                  languagePt && trapCard?.data.namePt
+                    ? trapCard.data.namePt
+                    : trapCard?.data.name || 'Buraco Armadilha';
+
+                setPriorityPrompt({
+                  type: 'TRAP_HOLE',
+                  badge: languagePt ? 'RESPOSTA DE INVOCAÇÃO' : 'SUMMON REACTION',
+                  badgeIcon: '[ARMADILHA]',
+                  title: languagePt ? 'JANELA DE PRIORIDADE' : 'PRIORITY WINDOW',
+                  cardName: trapName,
+                  cardImage: trapCard?.data.imageUrl,
+                  cardType: 'TRAP',
+                  accentColor: 'purple',
+                  message: languagePt
+                    ? `O oponente invocou ${summonedName} (ATK ${summonedAtk}). Deseja ativar sua carta armadilha ${trapName}?`
+                    : `Opponent summoned ${summonedName} (ATK ${summonedAtk}). Do you wish to activate your trap card ${trapName}?`,
+                  confirmText: languagePt ? 'Ativar Buraco Armadilha' : 'Activate Trap Hole',
+                  declineText: languagePt ? 'Guardar / Passar' : 'Keep / Pass',
+                  onConfirm: () => {
+                    setPriorityPrompt(null);
+                    const success = session.activateTrapHole(
+                      p1.id,
+                      reaction.trapZoneIndex,
+                      summonResult.zoneIndex
+                    );
+                    if (success) {
+                      soundFX.playDestruction();
+                      triggerCameraShake(420);
+                      triggerCardDestruction(summonedUid, [
+                        {
+                          uid: summonedUid,
+                          isPlayer: false,
+                          zoneType: 'MONSTER',
+                          zoneIndex: summonResult.zoneIndex,
+                        },
+                      ]);
+                      emitSpellTrapNotification(
+                        buildSpellTrapNotification({
+                          actor: 'PLAYER',
+                          actorName: p1.nickname,
+                          card: trapCard?.data ?? CLASSIC_CARDS.TRAP_HOLE,
+                          kind: 'ACTIVATE_TRAP',
+                          action: 'TRAP_TRIGGER_ON_SUMMON',
+                          languagePt,
+                          targetMonsterName: summonedName,
+                          destroyedNames: [summonedName],
+                        })
+                      );
+                      forceUpdate();
+                    }
+                    scheduleTimer(() => {
+                      proceedWithBotTurnAfterSummon();
+                    }, BOT_ACTION_DELAY_MS);
+                  },
+                  onDecline: () => {
+                    setPriorityPrompt(null);
+                    scheduleTimer(() => {
+                      proceedWithBotTurnAfterSummon();
+                    }, BOT_ACTION_DELAY_MS);
+                  },
+                });
+                forceUpdate();
+                return;
+              }
+            }
+
+            forceUpdate();
+            scheduleTimer(() => {
+              proceedWithBotTurnAfterSummon();
+            }, BOT_ACTION_DELAY_MS);
+            return;
           }
         }
-        forceUpdate();
-      }
-    }
 
-    if (!hasPausedForReaction) {
-      scheduleTimer(() => {
         proceedWithBotTurnAfterSummon();
-      }, 400);
-    }
-  }, 950);
-};
+      };
+
+      // 1a. Bot ativa Magias / baixa Armadilhas antes de invocar, uma por uma (2s cada)
+      runBotSpellTrapQueue(runBotSummonStep);
+    }, BOT_ACTION_DELAY_MS);
+  };
 
   const handleSelectHandCard = (card: CardInstance) => {
     setInspectedCard(card);
@@ -1477,8 +1800,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
       }, 520);
 
       if (posResult.flipped && posResult.flipEffect) {
-        setFlipEffectBanner(posResult.flipEffect);
-        scheduleTimer(() => setFlipEffectBanner(null), 3000);
+        triggerFlipEffectBanner(posResult.flipEffect, 3000);
 
         if (posResult.flipEffect.action === 'DESTROY_MONSTER') {
           soundFX.playDestruction();
@@ -1541,7 +1863,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
       setSlamZone({ isPlayer: true, zoneIndex });
       scheduleTimer(() => setSlamZone(null), 500);
 
-      // 2. Verifica se o Bot possui Trap Hole (Buraco Armadilha) armada contra a Invocação Normal aberta do Jogador
+      // 2. Verifica se o Bot possui Trap Hole armada contra a Invocação Normal aberta do Jogador (delay de 2s)
       if (!isFaceDown) {
         const summonedCard = p1.monsterZones[zoneIndex];
         if (summonedCard) {
@@ -1550,24 +1872,40 @@ export const Playmat: React.FC<PlaymatProps> = ({
             languagePt && summonedCard.data.namePt
               ? summonedCard.data.namePt
               : summonedCard.data.name;
-          const trapTriggered = DuelBot.tryActivateTrapHoleOnSummon(session, p2.id, zoneIndex);
-          if (trapTriggered) {
-            soundFX.playDestruction();
-            triggerCameraShake(420);
-            triggerCardDestruction(summonedUid, [
-              { uid: summonedUid, isPlayer: true, zoneType: 'MONSTER', zoneIndex },
-            ]);
-            triggerActionBanner(
-              languagePt ? 'Buraco Armadilha' : 'Trap Hole',
-              languagePt ? `${summonedName} caiu no Buraco Armadilha do oponente!` : `${summonedName} fell into opponent's Trap Hole!`,
-              CLASSIC_CARDS.TRAP_HOLE.imageUrl,
-              'ARMADILHA'
-            );
+          const botTrapCheck = session.canActivateTrapHole(summonedCard, p2.id);
+          if (botTrapCheck.canActivate && botTrapCheck.trapZoneIndex !== -1) {
+            const botTrapCard = p2.spellTrapZones[botTrapCheck.trapZoneIndex];
+            setIsBotReacting(true);
             showNotification(
               languagePt
-                ? `[ARMADILHA DO OPONENTE] Buraco Armadilha destruiu ${summonedName}!`
-                : `[OPPONENT TRAP] Trap Hole destroyed ${summonedName}!`
+                ? `${p2.nickname} está reagindo à sua invocação...`
+                : `${p2.nickname} is reacting to your summon...`
             );
+            scheduleTimer(() => {
+              setIsBotReacting(false);
+              if (session.matchState.isGameOver) return;
+              const trapTriggered = DuelBot.tryActivateTrapHoleOnSummon(session, p2.id, zoneIndex);
+              if (trapTriggered) {
+                soundFX.playDestruction();
+                triggerCameraShake(420);
+                triggerCardDestruction(summonedUid, [
+                  { uid: summonedUid, isPlayer: true, zoneType: 'MONSTER', zoneIndex },
+                ]);
+                emitSpellTrapNotification(
+                  buildSpellTrapNotification({
+                    actor: 'BOT',
+                    actorName: p2.nickname,
+                    card: botTrapCard?.data ?? CLASSIC_CARDS.TRAP_HOLE,
+                    kind: 'ACTIVATE_TRAP',
+                    action: 'TRAP_TRIGGER_ON_SUMMON',
+                    languagePt,
+                    targetMonsterName: summonedName,
+                    destroyedNames: [summonedName],
+                  })
+                );
+                forceUpdate();
+              }
+            }, BOT_ACTION_DELAY_MS);
           }
         }
       }
@@ -1578,80 +1916,146 @@ export const Playmat: React.FC<PlaymatProps> = ({
     }
   };
 
+  // Helper para abrir confirmação de armadilhas manuais baixadas (Waboku, Reinforcements, Castle Walls)
+  const tryPromptManualTrapActivation = (zoneIndex: number, currentSlot: CardInstance): boolean => {
+    if (typeof currentSlot.turnSet !== 'number' || currentSlot.turnSet >= match.currentTurn) {
+      showNotification(
+        languagePt
+          ? '[AVISO] Armadilhas baixadas não podem ser ativadas no mesmo turno em que foram colocadas no campo.'
+          : '[WARNING] Set traps cannot be activated during the same turn they were placed.'
+      );
+      return true;
+    }
+
+    const action = currentSlot.data.effectDefinition?.action;
+    const cardName =
+      languagePt && currentSlot.data.namePt ? currentSlot.data.namePt : currentSlot.data.name;
+
+    const isWaboku =
+      action === 'WABOKU_SHIELD' ||
+      action === 'PREVENT_BATTLE_DAMAGE_TURN' ||
+      action === 'PREVENT_BATTLE_DAMAGE_AND_DESTRUCTION' ||
+      action === 'PREVENT_BATTLE_DAMAGE' ||
+      action === 'WABOKU' ||
+      currentSlot.data.id === '12607053' ||
+      currentSlot.data.name.toLowerCase() === 'waboku';
+
+    if (isWaboku) {
+      setPriorityPrompt({
+        type: 'WABOKU',
+        badge: languagePt ? 'ARMADILHA NORMAL' : 'NORMAL TRAP',
+        badgeIcon: '[ARMADILHA]',
+        title: languagePt ? 'ATIVAÇÃO DE ARMADILHA' : 'TRAP ACTIVATION',
+        cardName,
+        cardImage: currentSlot.data.imageUrl,
+        cardType: 'TRAP',
+        accentColor: 'sky',
+        message: languagePt
+          ? `Deseja ativar ${cardName} agora? Uma aura sagrada envolverá seus monstros, impedindo sua destruição em batalha e reduzindo todo dano de batalha a 0 neste turno.`
+          : `Activate ${cardName} now? A sacred aura will protect your monsters from battle destruction and reduce battle damage to 0 this turn.`,
+        confirmText: languagePt ? 'Ativar Waboku' : 'Activate Waboku',
+        declineText: languagePt ? 'Guardar / Passar' : 'Keep / Cancel',
+        onConfirm: () => {
+          setPriorityPrompt(null);
+          handleActivateWaboku(zoneIndex);
+        },
+        onDecline: () => {
+          setPriorityPrompt(null);
+        },
+      });
+      return true;
+    }
+
+    if (action === 'BOOST_ATK_TRAP' || action === 'BOOST_DEF_TRAP') {
+      const faceUpMonsters = p1.monsterZones.filter(
+        (m): m is CardInstance => m !== null && !m.isFaceDown
+      );
+      if (faceUpMonsters.length === 0) {
+        showNotification(
+          languagePt
+            ? `[AVISO] Você precisa de pelo menos 1 monstro com a face para cima para ativar ${cardName}.`
+            : `[WARNING] You need at least 1 face-up monster to activate ${cardName}.`
+        );
+        return true;
+      }
+
+      const bestTarget = [...faceUpMonsters].sort((a, b) =>
+        action === 'BOOST_ATK_TRAP'
+          ? b.data.attack - a.data.attack
+          : b.data.defense - a.data.defense
+      )[0];
+      const targetName =
+        languagePt && bestTarget.data.namePt ? bestTarget.data.namePt : bestTarget.data.name;
+      const boost = Number(currentSlot.data.effectDefinition?.value ?? 500);
+      const statLabel = action === 'BOOST_ATK_TRAP' ? 'ATK' : 'DEF';
+
+      setPriorityPrompt({
+        type: action,
+        badge: languagePt ? 'ARMADILHA NORMAL' : 'NORMAL TRAP',
+        badgeIcon: '[ARMADILHA]',
+        title: languagePt ? 'ATIVAÇÃO DE ARMADILHA' : 'TRAP ACTIVATION',
+        cardName,
+        cardImage: currentSlot.data.imageUrl,
+        cardType: 'TRAP',
+        accentColor: action === 'BOOST_ATK_TRAP' ? 'amber' : 'sky',
+        message: languagePt
+          ? `Deseja ativar ${cardName} para conceder +${boost} de ${statLabel} a ${targetName}?`
+          : `Activate ${cardName} to grant +${boost} ${statLabel} to ${targetName}?`,
+        confirmText: languagePt ? `Ativar (+${boost} ${statLabel})` : `Activate (+${boost} ${statLabel})`,
+        declineText: languagePt ? 'Guardar / Passar' : 'Keep / Cancel',
+        onConfirm: () => {
+          setPriorityPrompt(null);
+          handleActivateBoostTrap(zoneIndex, action, bestTarget.uid);
+        },
+        onDecline: () => {
+          setPriorityPrompt(null);
+        },
+      });
+      return true;
+    }
+
+    showNotification(
+      languagePt
+        ? '[ARMADILHA] Esta armadilha é de ativação reativa (ex: Força Espelho, Buraco Armadilha) e responderá automaticamente às ações do oponente!'
+        : '[TRAP] This trap is reactive (e.g., Mirror Force, Trap Hole) and triggers in response to opponent actions!'
+    );
+    return true;
+  };
+
   // Clique na Zona de Magias e Armadilhas do Jogador
   const handlePlayerSpellTrapZoneClick = (zoneIndex: number) => {
-    if (match.isGameOver) return;
+    if (match.isGameOver || isBotReacting) return;
 
     const currentSlot = p1.spellTrapZones[zoneIndex];
 
-    // Se estiver no turno do oponente: permite inspecionar e ativar armadilhas livres (ex: Waboku)
+    // Se estiver no turno do oponente: permite inspecionar e ativar armadilhas manuais (Waboku, Reinforcements, Castle Walls)
     if (!isPlayerTurn) {
       if (currentSlot) {
         setInspectedCard(currentSlot);
 
         if (isTrapCard(currentSlot) && currentSlot.isFaceDown) {
-          if (typeof currentSlot.turnSet === 'number' && currentSlot.turnSet < match.currentTurn) {
-            const action = currentSlot.data.effectDefinition?.action;
-            const isWaboku =
-              action === 'WABOKU_SHIELD' ||
-              action === 'PREVENT_BATTLE_DAMAGE_TURN' ||
-              action === 'PREVENT_BATTLE_DAMAGE_AND_DESTRUCTION' ||
-              action === 'PREVENT_BATTLE_DAMAGE' ||
-              action === 'WABOKU' ||
-              currentSlot.data.id === '12607053' ||
-              currentSlot.data.name.toLowerCase() === 'waboku';
-
-            if (isWaboku) {
-              const cardName =
-                languagePt && currentSlot.data.namePt ? currentSlot.data.namePt : currentSlot.data.name;
-              setPriorityPrompt({
-                type: 'WABOKU',
-                badge: languagePt ? 'ARMADILHA NORMAL' : 'NORMAL TRAP',
-                badgeIcon: '[ARMADILHA]',
-                title: languagePt ? 'ATIVAÇÃO DE ARMADILHA' : 'TRAP ACTIVATION',
-                cardName,
-                cardImage: currentSlot.data.imageUrl,
-                cardType: 'TRAP',
-                accentColor: 'sky',
-                message: languagePt
-                  ? `Deseja ativar ${cardName} agora? Uma aura sagrada envolverá seus monstros, impedindo sua destruição em batalha e reduzindo todo dano de batalha a 0 neste turno.`
-                  : `Activate ${cardName} now? A sacred aura will protect your monsters from battle destruction and reduce battle damage to 0 this turn.`,
-                confirmText: languagePt ? 'Ativar Waboku' : 'Activate Waboku',
-                declineText: languagePt ? 'Guardar / Passar' : 'Keep / Cancel',
-                onConfirm: () => {
-                  setPriorityPrompt(null);
-                  handleActivateWaboku(zoneIndex);
-                },
-                onDecline: () => {
-                  setPriorityPrompt(null);
-                },
-              });
-              return;
-            } else {
-              showNotification(
-                languagePt
-                  ? '[ARMADILHA] Esta armadilha é de ativação reativa (ex: Força Espelho, Buraco Armadilha) e responderá a ações do oponente!'
-                  : '[TRAP] This trap triggers in response to specific opponent actions!'
-              );
-              return;
-            }
-          } else {
-            showNotification(
-              languagePt
-                ? '[AVISO] Armadilhas baixadas não podem ser ativadas no mesmo turno em que foram colocadas no campo.'
-                : '[WARNING] Set traps cannot be activated during the same turn they were placed.'
-            );
-            return;
-          }
-        } else {
-          showNotification(
-            languagePt
-              ? '[AVISO] Você não pode ativar cartas mágicas normais durante o turno do oponente!'
-              : '[WARNING] You cannot activate normal spells during opponent turn!'
-          );
+          tryPromptManualTrapActivation(zoneIndex, currentSlot);
           return;
         }
+        showNotification(
+          languagePt
+            ? '[AVISO] Você não pode ativar cartas mágicas normais durante o turno do oponente!'
+            : '[WARNING] You cannot activate normal spells during opponent turn!'
+        );
       }
+      return;
+    }
+
+    // Permite ativar armadilhas manuais baixadas também durante a Fase de Batalha do próprio jogador
+    if (
+      match.phase === 'BATTLE' &&
+      !selectedHandCardUid &&
+      currentSlot &&
+      isTrapCard(currentSlot) &&
+      currentSlot.isFaceDown
+    ) {
+      setInspectedCard(currentSlot);
+      tryPromptManualTrapActivation(zoneIndex, currentSlot);
       return;
     }
 
@@ -1688,57 +2092,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
         // Se for Carta Armadilha virada para baixo:
         if (isTrapCard(currentSlot) && currentSlot.isFaceDown) {
-          if (typeof currentSlot.turnSet === 'number' && currentSlot.turnSet < match.currentTurn) {
-            const action = currentSlot.data.effectDefinition?.action;
-            const isWaboku =
-              action === 'WABOKU_SHIELD' ||
-              action === 'PREVENT_BATTLE_DAMAGE_TURN' ||
-              action === 'PREVENT_BATTLE_DAMAGE_AND_DESTRUCTION' ||
-              action === 'PREVENT_BATTLE_DAMAGE' ||
-              action === 'WABOKU' ||
-              currentSlot.data.id === '12607053' ||
-              currentSlot.data.name.toLowerCase() === 'waboku';
-
-            if (isWaboku) {
-              const cardName =
-                languagePt && currentSlot.data.namePt ? currentSlot.data.namePt : currentSlot.data.name;
-              setPriorityPrompt({
-                type: 'WABOKU',
-                badge: languagePt ? 'ARMADILHA NORMAL' : 'NORMAL TRAP',
-                badgeIcon: '[ARMADILHA]',
-                title: languagePt ? 'ATIVAÇÃO DE ARMADILHA' : 'TRAP ACTIVATION',
-                cardName,
-                cardImage: currentSlot.data.imageUrl,
-                cardType: 'TRAP',
-                accentColor: 'sky',
-                message: languagePt
-                  ? `Deseja ativar ${cardName} agora? Uma aura sagrada envolverá seus monstros, impedindo sua destruição em batalha e reduzindo todo dano de batalha a 0 neste turno.`
-                  : `Activate ${cardName} now? A sacred aura will protect your monsters from battle destruction and reduce battle damage to 0 this turn.`,
-                confirmText: languagePt ? 'Ativar Waboku' : 'Activate Waboku',
-                declineText: languagePt ? 'Guardar / Passar' : 'Keep / Cancel',
-                onConfirm: () => {
-                  setPriorityPrompt(null);
-                  handleActivateWaboku(zoneIndex);
-                },
-                onDecline: () => {
-                  setPriorityPrompt(null);
-                },
-              });
-              return;
-            } else {
-              showNotification(
-                languagePt
-                  ? '[ARMADILHA] Esta armadilha é de ativação reativa e será disparada em resposta às ações do adversário!'
-                  : '[TRAP] This trap is reactive and triggers in response to opponent actions!'
-              );
-            }
-          } else {
-            showNotification(
-              languagePt
-                ? '[AVISO] Cartas Armadilha baixadas não podem ser ativadas no mesmo turno em que foram colocadas no campo.'
-                : '[WARNING] Set Trap cards cannot be activated during the same turn they were placed on the field.'
-            );
-          }
+          tryPromptManualTrapActivation(zoneIndex, currentSlot);
         }
       }
       return;
@@ -1804,12 +2158,16 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
       const typeLower = card.data.type.toLowerCase();
       const isTrap = typeLower.includes('trap') || typeLower.includes('armadilha');
-      const cardTypeLabel = isTrap ? (languagePt ? 'Armadilha' : 'Trap') : (languagePt ? 'Mágica' : 'Spell');
 
-      showNotification(
-        languagePt
-          ? `[BAIXAR] Carta ${cardTypeLabel} baixada virada para baixo na zona!`
-          : `[SET] ${cardTypeLabel} card set face-down in the zone!`
+      emitSpellTrapNotification(
+        buildSpellTrapNotification({
+          actor: 'PLAYER',
+          actorName: p1.nickname,
+          card: card.data,
+          kind: isTrap ? 'SET_TRAP' : 'SET_SPELL',
+          languagePt,
+        }),
+        2400
       );
       forceUpdate();
     } else {
@@ -1823,121 +2181,245 @@ export const Playmat: React.FC<PlaymatProps> = ({
     const success = session.activateWaboku(p1.id, zoneIndex);
     if (success) {
       soundFX.playMagicShield();
-      triggerActionBanner(
-        languagePt && trapCard?.data.namePt ? trapCard.data.namePt : 'Waboku',
-        languagePt
-          ? 'Uma aura sagrada protege seus monstros contra destruição e anula todo dano de batalha neste turno!'
-          : 'A sacred aura protects your monsters from destruction and prevents battle damage this turn!',
-        trapCard?.data.imageUrl || CLASSIC_CARDS.WABOKU.imageUrl,
-        'ARMADILHA'
-      );
-      showNotification(
-        languagePt
-          ? '[WABOKU] Waboku ativado! Uma aura sagrada protege seus monstros contra destruição e anula todo dano de batalha!'
-          : '[WABOKU] Waboku activated! A sacred aura protects your monsters and prevents battle damage!'
+      emitSpellTrapNotification(
+        buildSpellTrapNotification({
+          actor: 'PLAYER',
+          actorName: p1.nickname,
+          card: trapCard?.data ?? CLASSIC_CARDS.WABOKU,
+          kind: 'ACTIVATE_TRAP',
+          action: 'WABOKU_SHIELD',
+          languagePt,
+        })
       );
       setPriorityPrompt(null);
       forceUpdate();
     }
   };
 
-  // Executa a Ativação de Carta Mágica com VFX cinematográficos
+  // Executa a Ativação de Armadilhas de Bônus (Reinforcements / Castle Walls) pelo Jogador
+  const handleActivateBoostTrap = (
+    zoneIndex: number,
+    action: 'BOOST_ATK_TRAP' | 'BOOST_DEF_TRAP',
+    targetMonsterUid?: string
+  ) => {
+    const trapCard = p1.spellTrapZones[zoneIndex];
+    if (!trapCard) return;
+
+    const targetMonster =
+      (targetMonsterUid
+        ? p1.monsterZones.find((m) => m?.uid === targetMonsterUid && !m.isFaceDown)
+        : undefined) ?? p1.monsterZones.find((m) => m !== null && !m.isFaceDown);
+
+    if (!targetMonster) {
+      showNotification(
+        languagePt
+          ? '[AVISO] Nenhum monstro com a face para cima disponível para receber o bônus.'
+          : '[WARNING] No face-up monster available to receive the boost.'
+      );
+      return;
+    }
+
+    const targetName =
+      languagePt && targetMonster.data.namePt ? targetMonster.data.namePt : targetMonster.data.name;
+    const boost = Number(trapCard.data.effectDefinition?.value ?? 500);
+
+    const success = session.activateTrap(trapCard.uid, targetMonster.uid);
+    if (success) {
+      soundFX.playMagicShield();
+      emitSpellTrapNotification(
+        buildSpellTrapNotification({
+          actor: 'PLAYER',
+          actorName: p1.nickname,
+          card: trapCard.data,
+          kind: 'ACTIVATE_TRAP',
+          action,
+          languagePt,
+          targetMonsterName: targetName,
+          value: boost,
+        })
+      );
+      setPriorityPrompt(null);
+      forceUpdate();
+    } else {
+      showNotification(
+        languagePt
+          ? '[FALHA] Não foi possível ativar a Carta Armadilha.'
+          : '[FAILED] Failed to activate Trap card.'
+      );
+    }
+  };
+
+  // Executa a Ativação de Carta Mágica com VFX cinematográficos e notificação unificada
   const handleActivateSpell = (card: CardInstance, zoneIndex?: number) => {
     const action = card.data.effectDefinition?.action;
-    const cardDisplayName = languagePt && card.data.namePt ? card.data.namePt : card.data.name;
 
-    // Efeito Raigeki: Destrói todos os monstros do oponente com animação de relâmpago e explosão
+    // Efeito Raigeki: Destrói todos os monstros do oponente com relâmpago e explosão
     if (
       action === 'DESTROY_ALL_OPPONENT_MONSTERS' ||
       action === 'DESTROY_OPPONENT_MONSTERS' ||
       action === 'RAIGEKI' ||
       card.data.id === '12580477'
     ) {
-      const oppHints: DestructionZoneHint[] = [];
-      p2.monsterZones.forEach((m, idx) => {
-        if (m) oppHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
-      });
-
-      soundFX.playAttackStrike();
-      triggerCameraShake(650);
-      triggerFieldVfx('RAIGEKI', 920);
-
-      setRaigekiActive(true);
-      scheduleTimer(() => setRaigekiActive(false), 920);
-
-      if (oppHints.length > 0) {
-        triggerCardDestruction(
-          oppHints.map((h) => h.uid),
-          oppHints
-        );
-        soundFX.playDestruction();
-      }
+      const prevOpp = p2.monsterZones.map((m, idx) =>
+        m
+          ? {
+              uid: m.uid,
+              idx,
+              name: languagePt && m.data.namePt ? m.data.namePt : m.data.name,
+            }
+          : null
+      );
 
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
+        const oppHints: DestructionZoneHint[] = [];
+        const destroyedNames: string[] = [];
+        prevOpp.forEach((item) => {
+          if (item && !p2.monsterZones.some((m) => m?.uid === item.uid)) {
+            oppHints.push({ uid: item.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: item.idx });
+            destroyedNames.push(item.name);
+          }
+        });
+
+        soundFX.playAttackStrike();
+        triggerCameraShake(650);
+        triggerFieldVfx('RAIGEKI', 920);
+        setRaigekiActive(true);
+        scheduleTimer(() => setRaigekiActive(false), 920);
+
+        if (oppHints.length > 0) {
+          triggerCardDestruction(
+            oppHints.map((h) => h.uid),
+            oppHints
+          );
+          soundFX.playDestruction();
+        }
+
         setSelectedHandCardUid(null);
         setSpellChoiceModal(null);
-        triggerActionBanner(
-          cardDisplayName,
-          languagePt
-            ? 'Relâmpagos celestiais aniquilam todas as forças do adversário!'
-            : 'Heavenly lightning annihilates all opponent monsters!',
-          card.data.imageUrl,
-          'MAGIA'
-        );
-        showNotification(
-          languagePt
-            ? `${cardDisplayName} ativado! Todos os monstros do oponente foram aniquilados!`
-            : `${cardDisplayName} activated! All opponent monsters were destroyed!`
+        emitSpellTrapNotification(
+          buildSpellTrapNotification({
+            actor: 'PLAYER',
+            actorName: p1.nickname,
+            card: card.data,
+            kind: 'ACTIVATE_SPELL',
+            action: 'DESTROY_OPPONENT_MONSTERS',
+            languagePt,
+            destroyedNames,
+          })
         );
         forceUpdate();
+      } else {
+        showNotification(languagePt ? '[FALHA] Falha ao ativar Carta Mágica.' : '[FAILED] Failed to activate Spell card.');
       }
       return;
     }
 
     // Efeito Dark Hole (Buraco Negro): Destrói todos os monstros em ambos os campos
     if (action === 'DESTROY_ALL_MONSTERS') {
-      const allHints: DestructionZoneHint[] = [];
-      p1.monsterZones.forEach((m, idx) => {
-        if (m) allHints.push({ uid: m.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: idx });
-      });
-      p2.monsterZones.forEach((m, idx) => {
-        if (m) allHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
-      });
-
-      triggerFieldVfx('DARK_HOLE', 950);
-      if (allHints.length > 0) {
-        triggerCardDestruction(
-          allHints.map((h) => h.uid),
-          allHints
-        );
-      }
-      soundFX.playDestruction();
-      triggerCameraShake(650);
+      const prevP1 = p1.monsterZones.map((m, idx) =>
+        m ? { uid: m.uid, idx, name: languagePt && m.data.namePt ? m.data.namePt : m.data.name } : null
+      );
+      const prevP2 = p2.monsterZones.map((m, idx) =>
+        m ? { uid: m.uid, idx, name: languagePt && m.data.namePt ? m.data.namePt : m.data.name } : null
+      );
 
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
+        const allHints: DestructionZoneHint[] = [];
+        const destroyedNames: string[] = [];
+        prevP1.forEach((item) => {
+          if (item && !p1.monsterZones.some((m) => m?.uid === item.uid)) {
+            allHints.push({ uid: item.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: item.idx });
+            destroyedNames.push(item.name);
+          }
+        });
+        prevP2.forEach((item) => {
+          if (item && !p2.monsterZones.some((m) => m?.uid === item.uid)) {
+            allHints.push({ uid: item.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: item.idx });
+            destroyedNames.push(item.name);
+          }
+        });
+
+        triggerFieldVfx('DARK_HOLE', 950);
+        if (allHints.length > 0) {
+          triggerCardDestruction(
+            allHints.map((h) => h.uid),
+            allHints
+          );
+        }
+        soundFX.playDestruction();
+        triggerCameraShake(650);
+
         setSelectedHandCardUid(null);
         setSpellChoiceModal(null);
-        triggerActionBanner(
-          cardDisplayName,
-          languagePt
-            ? 'O vórtice dimensional destruiu todos os monstros no campo!'
-            : 'The dimensional vortex destroyed all monsters on the field!',
-          card.data.imageUrl,
-          'MAGIA'
-        );
-        showNotification(
-          languagePt
-            ? `${cardDisplayName} ativado! O campo foi aniquilado!`
-            : `${cardDisplayName} activated! The entire field was destroyed!`
+        emitSpellTrapNotification(
+          buildSpellTrapNotification({
+            actor: 'PLAYER',
+            actorName: p1.nickname,
+            card: card.data,
+            kind: 'ACTIVATE_SPELL',
+            action: 'DESTROY_ALL_MONSTERS',
+            languagePt,
+            destroyedNames,
+          })
         );
         forceUpdate();
+      } else {
+        showNotification(languagePt ? '[FALHA] Falha ao ativar Carta Mágica.' : '[FAILED] Failed to activate Spell card.');
       }
       return;
     }
 
-    // Efeito Pot of Greed (Pote da Ganância): Compra 2 cartas
+    // Efeito Fissure (Fissura): Destrói o monstro com face para cima de menor ATK do oponente com explosão 3D
+    if (action === 'DESTROY_LOWEST_ATK_MONSTER') {
+      const prevOpp = p2.monsterZones.map((m, idx) =>
+        m ? { uid: m.uid, idx, name: languagePt && m.data.namePt ? m.data.namePt : m.data.name } : null
+      );
+
+      const success = session.activateSpell(card.uid, zoneIndex);
+      if (success) {
+        const removedHints: DestructionZoneHint[] = [];
+        const destroyedNames: string[] = [];
+        prevOpp.forEach((item) => {
+          if (item && !p2.monsterZones.some((m) => m?.uid === item.uid)) {
+            removedHints.push({ uid: item.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: item.idx });
+            destroyedNames.push(item.name);
+          }
+        });
+
+        if (removedHints.length > 0) {
+          triggerCardDestruction(
+            removedHints.map((h) => h.uid),
+            removedHints
+          );
+          soundFX.playDestruction();
+          triggerCameraShake(380);
+        } else {
+          soundFX.playPlaceCard();
+        }
+
+        setSelectedHandCardUid(null);
+        setSpellChoiceModal(null);
+        emitSpellTrapNotification(
+          buildSpellTrapNotification({
+            actor: 'PLAYER',
+            actorName: p1.nickname,
+            card: card.data,
+            kind: 'ACTIVATE_SPELL',
+            action: 'DESTROY_LOWEST_ATK_MONSTER',
+            languagePt,
+            destroyedNames,
+          })
+        );
+        forceUpdate();
+      } else {
+        showNotification(languagePt ? '[FALHA] Falha ao ativar Carta Mágica.' : '[FAILED] Failed to activate Spell card.');
+      }
+      return;
+    }
+
+    // Efeito Pot of Greed (Pote da Ganância): Compra cartas
     if (action === 'DRAW_CARDS') {
       const currentHandUids = new Set(p1.hand.map((c) => c.uid));
       const success = session.activateSpell(card.uid, zoneIndex);
@@ -1952,18 +2434,20 @@ export const Playmat: React.FC<PlaymatProps> = ({
           scheduleTimer(() => setRecentDrawnUids([]), 1200);
         }
 
-        triggerActionBanner(
-          cardDisplayName,
-          languagePt ? 'Você comprou 2 cartas do seu deck!' : 'You drew 2 cards from your deck!',
-          card.data.imageUrl,
-          'MAGIA'
-        );
-        showNotification(
-          languagePt
-            ? `${cardDisplayName} ativado! Você comprou 2 cartas!`
-            : `${cardDisplayName} activated! You drew 2 cards!`
+        emitSpellTrapNotification(
+          buildSpellTrapNotification({
+            actor: 'PLAYER',
+            actorName: p1.nickname,
+            card: card.data,
+            kind: 'ACTIVATE_SPELL',
+            action: 'DRAW_CARDS',
+            languagePt,
+            cardsDrawn: newlyDrawn.length || Number(card.data.effectDefinition?.value ?? 2),
+          })
         );
         forceUpdate();
+      } else {
+        showNotification(languagePt ? '[FALHA] Falha ao ativar Carta Mágica.' : '[FAILED] Failed to activate Spell card.');
       }
       return;
     }
@@ -1971,26 +2455,27 @@ export const Playmat: React.FC<PlaymatProps> = ({
     // Efeito de Recuperação de Vida (Cura): GAIN_LP
     if (action === 'GAIN_LP') {
       const value = Number(card.data.effectDefinition?.value || 1000);
-      soundFX.playHeal();
-      setFloatingHeal({ amount: value });
-      scheduleTimer(() => setFloatingHeal(null), 1400);
-
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
+        soundFX.playHeal();
+        setFloatingHeal({ amount: value, isPlayer: true });
+        scheduleTimer(() => setFloatingHeal(null), 1400);
         setSelectedHandCardUid(null);
         setSpellChoiceModal(null);
-        triggerActionBanner(
-          cardDisplayName,
-          languagePt ? `Você recuperou ${value} Pontos de Vida!` : `You gained ${value} Life Points!`,
-          card.data.imageUrl,
-          'MAGIA'
-        );
-        showNotification(
-          languagePt
-            ? `${cardDisplayName} ativado! Você recuperou ${value} LP!`
-            : `${cardDisplayName} activated! You gained ${value} LP!`
+        emitSpellTrapNotification(
+          buildSpellTrapNotification({
+            actor: 'PLAYER',
+            actorName: p1.nickname,
+            card: card.data,
+            kind: 'ACTIVATE_SPELL',
+            action: 'GAIN_LP',
+            languagePt,
+            value,
+          })
         );
         forceUpdate();
+      } else {
+        showNotification(languagePt ? '[FALHA] Falha ao ativar Carta Mágica.' : '[FAILED] Failed to activate Spell card.');
       }
       return;
     }
@@ -1998,39 +2483,43 @@ export const Playmat: React.FC<PlaymatProps> = ({
     // Efeito de Dano Direto: INFLICT_DAMAGE
     if (action === 'INFLICT_DAMAGE') {
       const value = Number(card.data.effectDefinition?.value || 800);
-      soundFX.playCollisionImpact(true);
-      triggerCameraShake(360);
-      setTargetHitZone({ isPlayer: false, zoneIndex: null });
-      scheduleTimer(() => setTargetHitZone(null), 460);
-      setFloatingDamage({ amount: value, isPlayer: false, zoneIndex: null });
-      scheduleTimer(() => setFloatingDamage(null), 1400);
-
       const success = session.activateSpell(card.uid, zoneIndex);
       if (success) {
+        soundFX.playCollisionImpact(true);
+        triggerCameraShake(360);
+        setTargetHitZone({ isPlayer: false, zoneIndex: null });
+        scheduleTimer(() => setTargetHitZone(null), 460);
+        setFloatingDamage({ amount: value, isPlayer: false, zoneIndex: null });
+        scheduleTimer(() => setFloatingDamage(null), 1400);
         setSelectedHandCardUid(null);
         setSpellChoiceModal(null);
-        triggerActionBanner(
-          cardDisplayName,
-          languagePt ? `Causou ${value} de dano direto aos LPs do adversário!` : `Inflicted ${value} direct damage to opponent's LP!`,
-          card.data.imageUrl,
-          'MAGIA'
-        );
-        showNotification(
-          languagePt
-            ? `${cardDisplayName} causou ${value} de dano direto aos LPs do oponente!`
-            : `${cardDisplayName} inflicted ${value} direct damage to opponent's LP!`
+        emitSpellTrapNotification(
+          buildSpellTrapNotification({
+            actor: 'PLAYER',
+            actorName: p1.nickname,
+            card: card.data,
+            kind: 'ACTIVATE_SPELL',
+            action: 'INFLICT_DAMAGE',
+            languagePt,
+            value,
+          })
         );
         forceUpdate();
+      } else {
+        showNotification(languagePt ? '[FALHA] Falha ao ativar Carta Mágica.' : '[FAILED] Failed to activate Spell card.');
       }
       return;
     }
 
     // Efeito de Destruição de Magia/Armadilha: DESTROY_SPELL_TRAP
     if (action === 'DESTROY_SPELL_TRAP') {
-      if (checkCardRequiresTargeting(card, zoneIndex ?? 0, { isSpell: true, cardUid: card.uid })) {
+      const enteredTargeting = checkCardRequiresTargeting(card, zoneIndex ?? 0, {
+        isSpell: true,
+        cardUid: card.uid,
+      });
+      setSpellChoiceModal(null);
+      if (enteredTargeting) {
         setSelectedHandCardUid(null);
-        setSpellChoiceModal(null);
-        return;
       }
       return;
     }
@@ -2047,16 +2536,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
       setSelectedHandCardUid(null);
       setSpellChoiceModal(null);
       soundFX.playPlaceCard();
-      triggerActionBanner(
-        cardDisplayName,
-        languagePt ? 'Carta Mágica ativada com sucesso!' : 'Spell card successfully activated!',
-        card.data.imageUrl,
-        '[MAGIA]'
-      );
-      showNotification(
-        languagePt
-          ? `[MAGIA] ${cardDisplayName} ativado!`
-          : `[SPELL] ${cardDisplayName} activated!`
+      emitSpellTrapNotification(
+        buildSpellTrapNotification({
+          actor: 'PLAYER',
+          actorName: p1.nickname,
+          card: card.data,
+          kind: 'ACTIVATE_SPELL',
+          action,
+          languagePt,
+        })
       );
       forceUpdate();
     } else {
@@ -2106,42 +2594,70 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
     if (!attackingCard) return;
 
-    // Checa se o Bot possui Mirror Force baixada com turnSet < currentTurn
-    const p1AttackHintsBefore: DestructionZoneHint[] = [];
-    p1.monsterZones.forEach((m, idx) => {
-      if (m && m.position === 'ATTACK') {
-        p1AttackHintsBefore.push({ uid: m.uid, isPlayer: true, zoneType: 'MONSTER', zoneIndex: idx });
-      }
-    });
-    const botMirrorResult = DuelBot.tryActivateMirrorForceOnAttack(session, p2.id);
-    if (botMirrorResult.activated) {
-      triggerFieldVfx('MIRROR_FORCE', 900);
-      soundFX.playDestruction();
-      triggerCameraShake(500);
+    // Checa se o Bot possui Mirror Force baixada com turnSet < currentTurn (com delay de 2s para leitura)
+    const botMirrorCheck = session.canActivateMirrorForce(p2.id);
+    if (botMirrorCheck.canActivate && botMirrorCheck.trapZoneIndex !== -1) {
+      const botTrapCard = p2.spellTrapZones[botMirrorCheck.trapZoneIndex];
+      const p1AttackHintsBefore: (DestructionZoneHint & { name: string })[] = [];
+      p1.monsterZones.forEach((m, idx) => {
+        if (m && m.position === 'ATTACK') {
+          p1AttackHintsBefore.push({
+            uid: m.uid,
+            isPlayer: true,
+            zoneType: 'MONSTER',
+            zoneIndex: idx,
+            name: languagePt && m.data.namePt ? m.data.namePt : m.data.name,
+          });
+        }
+      });
 
-      if (botMirrorResult.destroyedUids.length > 0) {
-        const matched = p1AttackHintsBefore.filter((h) =>
-          botMirrorResult.destroyedUids.includes(h.uid)
-        );
-        triggerCardDestruction(botMirrorResult.destroyedUids, matched);
-      }
-
-      triggerActionBanner(
-        languagePt ? 'Força Espelho' : 'Mirror Force',
-        languagePt
-          ? 'O oponente ativou Força Espelho! Seus monstros em modo de ataque foram aniquilados!'
-          : 'Opponent activated Mirror Force! Your attack position monsters were destroyed!',
-        CLASSIC_CARDS.MIRROR_FORCE.imageUrl,
-        'ARMADILHA'
-      );
+      setIsBotReacting(true);
+      setSelectedAttackerZone(null);
       showNotification(
         languagePt
-          ? 'O oponente ativou Força Espelho! Seus monstros em modo de ataque foram aniquilados!'
-          : 'Opponent activated Mirror Force! Your attack position monsters were destroyed!'
+          ? `${p2.nickname} está reagindo ao seu ataque...`
+          : `${p2.nickname} is reacting to your attack...`
       );
-
-      setSelectedAttackerZone(null);
       forceUpdate();
+
+      scheduleTimer(() => {
+        setIsBotReacting(false);
+        if (session.matchState.isGameOver) return;
+        const botMirrorResult = DuelBot.tryActivateMirrorForceOnAttack(session, p2.id);
+        if (botMirrorResult.activated) {
+          triggerFieldVfx('MIRROR_FORCE', 900);
+          soundFX.playDestruction();
+          triggerCameraShake(500);
+
+          const matched = p1AttackHintsBefore.filter((h) =>
+            botMirrorResult.destroyedUids.includes(h.uid)
+          );
+          if (botMirrorResult.destroyedUids.length > 0) {
+            triggerCardDestruction(
+              botMirrorResult.destroyedUids,
+              matched.map(({ uid, isPlayer, zoneType, zoneIndex }) => ({
+                uid,
+                isPlayer,
+                zoneType,
+                zoneIndex,
+              }))
+            );
+          }
+
+          emitSpellTrapNotification(
+            buildSpellTrapNotification({
+              actor: 'BOT',
+              actorName: p2.nickname,
+              card: botTrapCard?.data ?? CLASSIC_CARDS.MIRROR_FORCE,
+              kind: 'ACTIVATE_TRAP',
+              action: 'TRIGGER_ON_ATTACK_MIRROR_FORCE',
+              languagePt,
+              destroyedNames: matched.map((h) => h.name),
+            })
+          );
+          forceUpdate();
+        }
+      }, BOT_ACTION_DELAY_MS);
       return;
     }
 
@@ -2203,8 +2719,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
         if (isDefendingFlipDefense) {
           const flipName = languagePt && defendingCard.data.namePt ? defendingCard.data.namePt : defendingCard.data.name;
           const action = defendingCard.data.effectDefinition?.action;
-          setFlipEffectBanner({ cardName: flipName, action: action || 'FLIP' });
-          scheduleTimer(() => setFlipEffectBanner(null), 2600);
+          triggerFlipEffectBanner({ cardName: flipName, action: action || 'FLIP' }, 2600);
 
           if (action === 'DESTROY_MONSTER') {
             triggerCardDestruction(attackingCard.uid, [
@@ -2377,6 +2892,8 @@ export const Playmat: React.FC<PlaymatProps> = ({
   // Desistir / Sair da Partida
   const handleConfirmSurrender = () => {
     clearAllTimers();
+    setIsBotReacting(false);
+    setActionBanner(null);
     session.surrender(p1.id);
     setShowSurrenderModal(false);
     forceUpdate();
@@ -2387,6 +2904,8 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
   const handleResetMatch = () => {
     clearAllTimers();
+    setIsBotReacting(false);
+    setActionBanner(null);
     soundtrackManager.playMatchMusic();
     setSession(
       new DuelMatchSession(
@@ -2487,6 +3006,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
 
   const renderBadgeIcon = (badge?: string) => {
     const upper = (badge || '').toUpperCase();
+    if (upper.includes('OCULTA') || upper === 'SET') {
+      return <EyeOffIcon className="w-3 h-3 text-stone-300 shrink-0" />;
+    }
+    if (upper.includes('INVOCAÇÃO') || upper.includes('SUMMON')) {
+      return <SwordsIcon className="w-3 h-3 text-amber-300 shrink-0" />;
+    }
     if (upper.includes('ARMADILHA') || upper.includes('TRAP')) {
       return <BoltIcon className="w-3 h-3 text-amber-400 shrink-0" />;
     }
@@ -2509,11 +3034,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
       {/* ACTION BANNER DE ATIVAÇÃO DE CARTAS (PROPORCIONAL POR %, 100% SVG) */}
       {actionBanner && (
         <div className="fixed top-[2%] left-1/2 z-50 pointer-events-none animate-slideInTop max-w-[54%] min-w-[210px]">
-          <div className="bg-[#141210]/95 border-2 border-amber-700/80 rounded-2xl px-[clamp(10px,1.6vw,20px)] py-[clamp(6px,1.2vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-[clamp(8px,1.2vw,14px)]">
-            {actionBanner.cardImage && (
-              <div className="w-[clamp(28px,5.2vh,42px)] aspect-[40/56] shrink-0 rounded border border-amber-500/80 overflow-hidden shadow-md bg-black">
+          <div
+            className={`bg-[#141210]/95 border-2 rounded-2xl px-[clamp(10px,1.6vw,20px)] py-[clamp(6px,1.2vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-[clamp(8px,1.2vw,14px)] ${
+              actionBanner.isOpponent ? 'border-red-700/85' : 'border-amber-700/80'
+            }`}
+          >
+            {(actionBanner.cardImage || actionBanner.showCardBack) && (
+              <div
+                className={`w-[clamp(28px,5.2vh,42px)] aspect-[40/56] shrink-0 rounded border overflow-hidden shadow-md bg-black ${
+                  actionBanner.isOpponent ? 'border-red-500/80' : 'border-amber-500/80'
+                }`}
+              >
                 <img
-                  src={safeCardThumb(actionBanner.cardImage)}
+                  src={
+                    actionBanner.showCardBack
+                      ? getCardBackDataUrl()
+                      : safeCardThumb(actionBanner.cardImage)
+                  }
                   alt={actionBanner.cardName}
                   onError={(e) => {
                     e.currentTarget.src = getCardBackDataUrl();
@@ -2524,6 +3061,17 @@ export const Playmat: React.FC<PlaymatProps> = ({
             )}
             <div className="flex flex-col text-left min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
+                {actionBanner.ownerLabel && (
+                  <span
+                    className={`inline-flex items-center text-[clamp(7.5px,1.2vh,9.5px)] font-mono font-black px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 ${
+                      actionBanner.isOpponent
+                        ? 'text-red-200 bg-red-950/90 border-red-700/70'
+                        : 'text-amber-200 bg-amber-900/70 border-amber-500/70'
+                    }`}
+                  >
+                    {actionBanner.ownerLabel}
+                  </span>
+                )}
                 {actionBanner.badge && (
                   <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-amber-300 bg-amber-950/90 px-1.5 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider shrink-0">
                     {renderBadgeIcon(actionBanner.badge)}
@@ -2821,6 +3369,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
           <div className="pointer-events-none absolute inset-0 rounded-bl-2xl rounded-tr-lg border-2 border-red-400 anim-impact-ring" />
         )}
 
+        {/* Floating Heal no Oponente (ex: Bot ativa Dian Keto) */}
+        {floatingHeal && floatingHeal.isPlayer === false && (
+          <div className="absolute -bottom-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
+            <span className="text-[clamp(1rem,3.4vh,1.9rem)] font-mono font-black text-emerald-400 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
+              +{floatingHeal.amount} LP
+            </span>
+          </div>
+        )}
+
         {/* Floating Damage contra o Oponente (ataque direto ou batalha) */}
         {floatingDamage && !floatingDamage.isPlayer && (
           <div className="absolute -bottom-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
@@ -2875,7 +3432,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
         )}
 
         {/* Floating Heal no Jogador */}
-        {floatingHeal && (
+        {floatingHeal && floatingHeal.isPlayer !== false && (
           <div className="absolute -top-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
             <span className="text-[clamp(1rem,3.4vh,1.9rem)] font-mono font-black text-emerald-400 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
               +{floatingHeal.amount} LP
@@ -3295,18 +3852,24 @@ export const Playmat: React.FC<PlaymatProps> = ({
           </span>
           <span
             className={`px-1 py-0.5 rounded text-[clamp(7px,1.15vh,9px)] font-mono font-bold uppercase truncate ${
-              isPlayerTurn
+              isBotReacting
+                ? 'bg-red-900/95 text-amber-200 border border-red-500/80 animate-pulse'
+                : isPlayerTurn
                 ? 'bg-amber-950/90 text-amber-200 border border-amber-700/60'
                 : 'bg-red-950/90 text-red-200 border border-red-800/60'
             }`}
           >
-            {isPlayerTurn
+            {isBotReacting
+              ? languagePt
+                ? 'REAGINDO'
+                : 'REACTING'
+              : isPlayerTurn
               ? languagePt
                 ? 'SEU TURNO'
                 : 'YOUR TURN'
               : languagePt
-              ? 'OPONENTE'
-              : 'OPPONENT'}
+              ? 'BOT...'
+              : 'BOT...'}
           </span>
         </div>
 
@@ -3372,11 +3935,31 @@ export const Playmat: React.FC<PlaymatProps> = ({
                         tacticalTargetSelection.isSpell &&
                         tacticalTargetSelection.cardUid
                       ) {
+                        const spellCard =
+                          p1.hand.find((c) => c.uid === tacticalTargetSelection.cardUid) ||
+                          p1.spellTrapZones.find((c) => c?.uid === tacticalTargetSelection.cardUid) ||
+                          null;
+                        const selectedTargetNames: string[] = [];
+                        p2.monsterZones.forEach((m) => {
+                          if (m && tacticalTargetSelection.selectedUids.includes(m.uid)) {
+                            selectedTargetNames.push(
+                              languagePt && m.data.namePt ? m.data.namePt : m.data.name
+                            );
+                          }
+                        });
+                        p2.spellTrapZones.forEach((st) => {
+                          if (st && tacticalTargetSelection.selectedUids.includes(st.uid)) {
+                            selectedTargetNames.push(
+                              languagePt && st.data.namePt ? st.data.namePt : st.data.name
+                            );
+                          }
+                        });
+
+                        const targetHints: DestructionZoneHint[] = [];
                         if (
                           tacticalTargetSelection.action === 'DESTROY_MONSTER' ||
                           tacticalTargetSelection.action === 'DESTROY_SPELL_TRAP'
                         ) {
-                          const targetHints: DestructionZoneHint[] = [];
                           p2.monsterZones.forEach((m, idx) => {
                             if (m && tacticalTargetSelection.selectedUids.includes(m.uid)) {
                               targetHints.push({ uid: m.uid, isPlayer: false, zoneType: 'MONSTER', zoneIndex: idx });
@@ -3387,25 +3970,54 @@ export const Playmat: React.FC<PlaymatProps> = ({
                               targetHints.push({ uid: st.uid, isPlayer: false, zoneType: 'SPELL_TRAP', zoneIndex: idx });
                             }
                           });
-                          triggerCardDestruction(tacticalTargetSelection.selectedUids, targetHints);
-                          soundFX.playDestruction();
-                          triggerCameraShake(340);
-                        } else if (
-                          tacticalTargetSelection.action === 'RETURN_TO_HAND'
-                        ) {
-                          soundFX.playReturnToHand();
-                        } else {
-                          soundFX.playPlaceCard();
                         }
 
+                        const targetAction = tacticalTargetSelection.action;
+                        const targetUids = [...tacticalTargetSelection.selectedUids];
                         const success = session.activateSpell(
                           tacticalTargetSelection.cardUid,
                           tacticalTargetSelection.zoneIndex,
-                          tacticalTargetSelection.selectedUids
+                          targetUids
                         );
                         setTacticalTargetSelection(null);
+
                         if (success) {
+                          if (
+                            targetAction === 'DESTROY_MONSTER' ||
+                            targetAction === 'DESTROY_SPELL_TRAP'
+                          ) {
+                            triggerCardDestruction(targetUids, targetHints);
+                            soundFX.playDestruction();
+                            triggerCameraShake(340);
+                          } else if (targetAction === 'RETURN_TO_HAND') {
+                            soundFX.playReturnToHand();
+                          } else {
+                            soundFX.playPlaceCard();
+                          }
+
+                          if (spellCard) {
+                            emitSpellTrapNotification(
+                              buildSpellTrapNotification({
+                                actor: 'PLAYER',
+                                actorName: p1.nickname,
+                                card: spellCard.data,
+                                kind: 'ACTIVATE_SPELL',
+                                action: targetAction,
+                                languagePt,
+                                destroyedNames:
+                                  targetAction === 'RETURN_TO_HAND' ? [] : selectedTargetNames,
+                                returnedNames:
+                                  targetAction === 'RETURN_TO_HAND' ? selectedTargetNames : [],
+                              })
+                            );
+                          }
                           forceUpdate();
+                        } else {
+                          showNotification(
+                            languagePt
+                              ? '[FALHA] Não foi possível ativar a Carta Mágica.'
+                              : '[FAILED] Failed to activate Spell card.'
+                          );
                         }
                         return;
                       }
