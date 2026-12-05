@@ -7,6 +7,7 @@
     "dev": "vite --port 3000 --open",
     "build": "vite build",
     "sync:cards": "tsx scripts/sync-cards.ts",
+    "keep-alive:supabase": "tsx scripts/keep-alive-supabase.ts",
     "test": "vitest run"
   },
   "dependencies": {

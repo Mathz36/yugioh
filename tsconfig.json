@@ -13,6 +13,6 @@
       "@duel/*": ["src/duel/*"]
     }
   },
-  "include": ["scripts/**/*", "src/**/*", "client/**/*"]
+  "include": ["api/**/*", "scripts/**/*", "src/**/*", "client/**/*"]
 }
 

@@ -1,0 +1,40 @@
+name: Supabase Keep-Alive Cron
+
+on:
+  schedule:
+    # Runs every 3 days at 12:00 UTC to prevent Supabase Free Tier 7-day inactivity pausing
+    - cron: '0 12 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase PostgREST (read-only query)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::notice::SUPABASE_URL or SUPABASE_ANON_KEY secret is not configured in GitHub Actions. Skipping GitHub keep-alive (Vercel Cron remains active in production)."
+            exit 0
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+          HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+            --max-time 15 \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H "Accept: application/json" \
+            -H "X-Client-Info: yugioh-github-keep-alive" \
+            "${BASE_URL}/rest/v1/cards?select=id&limit=1")
+
+          echo "Supabase keep-alive HTTP status: ${HTTP_STATUS}"
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "::error::Supabase keep-alive query failed with HTTP ${HTTP_STATUS}."
+            exit 1
+          fi
