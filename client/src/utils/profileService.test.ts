@@ -316,5 +316,68 @@ describe('Duelist Profile, Unique Nickname & Summoner Icons Service (AAA Standar
       // Assert
       expect(window.localStorage.getItem('ygo_decks_yugi')).toBe('deck-data');
     });
+
+    it('REGRESSION: should persist summoner_icon_id in database even when upsert_my_profile RPC fails with 42702 ambiguous id, and restore it on relogin with empty localStorage', async () => {
+      // Arrange: Simulate PostgreSQL 42702 error on RPC and inspect direct fallback upsert payload
+      const rpc = vi.fn().mockResolvedValueOnce({
+        data: null,
+        error: { code: '42702', message: 'column reference "id" is ambiguous' },
+      }); // upsert_my_profile fails (same nickname skips availability RPC)
+
+      let persistedRow: Record<string, any> = {
+        id: 'user-mathz',
+        nickname: 'Mathz36',
+        summoner_icon_id: 'yami-yugi',
+        avatar_url: 'https://cdn.example/yami-yugi.png',
+      };
+
+      const single = vi.fn().mockImplementation(async () => ({
+        data: persistedRow,
+        error: null,
+      }));
+      const selectAfterUpsert = vi.fn().mockReturnValue({ single });
+      const upsert = vi.fn().mockImplementation((payload: Record<string, any>) => {
+        persistedRow = { ...persistedRow, ...payload };
+        return { select: selectAfterUpsert };
+      });
+      const maybeSingle = vi.fn().mockImplementation(async () => ({
+        data: persistedRow,
+        error: null,
+      }));
+      const eq = vi.fn().mockReturnValue({ maybeSingle });
+      const selectProfile = vi.fn().mockReturnValue({ eq });
+
+      const from = vi.fn().mockReturnValue({
+        upsert,
+        select: selectProfile,
+      });
+      const updateUser = vi.fn().mockResolvedValue({ data: {}, error: null });
+      const mockClient = { rpc, from, auth: { updateUser } } as any;
+
+      // Act 1: Save profile selecting Slifer icon
+      const saveResult = await updateUserProfile(mockClient, {
+        userId: 'user-mathz',
+        currentNickname: 'Mathz36',
+        nextNickname: 'Mathz36',
+        nextIconId: 'slifer-the-sky-dragon',
+      });
+
+      // Act 2: Simulate logout / fresh browser (clear localStorage) and relogin
+      window.localStorage.clear();
+      const reloadedProfile = await loadOrEnsureUserProfile(mockClient, 'user-mathz', 'Mathz36');
+
+      // Assert: summoner_icon_id must have been saved in DB and restored on relogin!
+      expect(saveResult.success).toBe(true);
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'user-mathz',
+          nickname: 'Mathz36',
+          summoner_icon_id: 'slifer-the-sky-dragon',
+        }),
+        { onConflict: 'id' }
+      );
+      expect(persistedRow.summoner_icon_id).toBe('slifer-the-sky-dragon');
+      expect(reloadedProfile.summonerIconId).toBe('slifer-the-sky-dragon');
+    });
   });
 });

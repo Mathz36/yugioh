@@ -242,6 +242,15 @@ export function saveCachedProfile(profile: UserProfileModel): void {
   }
 }
 
+export function clearCachedProfile(userId?: string | null): void {
+  if (typeof window === 'undefined' || !window.localStorage || !userId) return;
+  try {
+    window.localStorage.removeItem(`ygo_profile_cache_${userId}`);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function getCachedProfile(userId?: string | null): UserProfileModel | null {
   if (typeof window === 'undefined' || !window.localStorage || !userId) return null;
   try {
@@ -532,11 +541,14 @@ export async function loadOrEnsureUserProfile(
       return ensured;
     }
 
-    // Fallback direct insert when RPC is not deployed yet
+    // Fallback direct upsert when RPC is not deployed or fails (always persists summoner_icon_id)
+    const fallbackAvatarUrl = resolveSummonerIconImageUrl(DEFAULT_SUMMONER_ICON_ID);
     await client.from('profiles').upsert(
       {
         id: userId,
         nickname: nickToPersist,
+        summoner_icon_id: DEFAULT_SUMMONER_ICON_ID,
+        avatar_url: fallbackAvatarUrl,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'id' }
@@ -546,7 +558,7 @@ export async function loadOrEnsureUserProfile(
       id: userId,
       nickname: nickToPersist,
       summonerIconId: cached?.summonerIconId || DEFAULT_SUMMONER_ICON_ID,
-      avatarUrl: cached?.avatarUrl ?? null,
+      avatarUrl: cached?.avatarUrl ?? fallbackAvatarUrl,
     };
     saveCachedProfile(ensuredFallback);
     return ensuredFallback;
@@ -648,20 +660,41 @@ export async function updateUserProfile(
       };
     }
 
-    // Fallback direct upsert if migration RPC is not applied yet
-    const directRes = await client
+    // Fallback direct upsert (always writes summoner_icon_id + avatar_url to public.profiles)
+    let directRes = await client
       .from('profiles')
       .upsert(
         {
           id: params.userId,
           nickname: cleanNick,
+          summoner_icon_id: cleanIconId,
           avatar_url: resolvedAvatarUrl,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'id' }
       )
-      .select('id, nickname, avatar_url, updated_at')
+      .select('id, nickname, summoner_icon_id, avatar_url, updated_at')
       .single();
+
+    // Legacy retry only if remote DB genuinely lacks the summoner_icon_id column
+    if (
+      directRes.error &&
+      String(directRes.error.message || '').toLowerCase().includes('summoner_icon_id')
+    ) {
+      directRes = await client
+        .from('profiles')
+        .upsert(
+          {
+            id: params.userId,
+            nickname: cleanNick,
+            avatar_url: resolvedAvatarUrl,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        )
+        .select('id, nickname, avatar_url, updated_at')
+        .single();
+    }
 
     if (directRes.error) {
       const directErr = `${directRes.error.code || ''} ${directRes.error.message || ''}`.toLowerCase();
@@ -681,7 +714,7 @@ export async function updateUserProfile(
     savedProfile = {
       id: String(directRes.data?.id || params.userId),
       nickname: String(directRes.data?.nickname || cleanNick),
-      summonerIconId: cleanIconId,
+      summonerIconId: String((directRes.data as any)?.summoner_icon_id || cleanIconId),
       avatarUrl: directRes.data?.avatar_url ?? resolvedAvatarUrl,
       updatedAt: directRes.data?.updated_at,
     };

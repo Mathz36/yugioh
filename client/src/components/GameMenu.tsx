@@ -17,7 +17,6 @@ import {
   LockIcon,
   StarIcon,
   BotIcon,
-  UserIcon,
 } from './icons/HudIcons';
 
 interface GameMenuProps {
@@ -239,56 +238,6 @@ export const GameMenu: React.FC<GameMenuProps> = ({
             </span>
           </button>
 
-          {/* Opção 4: Perfil do Duelista (Nickname Único & Ícone de Invocador) */}
-          <button
-            onClick={() => setIsProfileOpen(true)}
-            className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/80 border border-amber-900/60 hover:border-amber-500 shadow-md transition-all group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
-          >
-            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
-              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
-                <UserIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
-                  {isPt ? 'Perfil' : 'Profile'}
-                </h2>
-                <p className="text-[clamp(8.5px,1.4vh,11.5px)] text-stone-400 mt-0.5 font-mono truncate">
-                  {isPt
-                    ? 'Alterar nickname e ícone de invocador'
-                    : 'Change nickname & summoner icon'}
-                </p>
-              </div>
-            </div>
-            <span className="text-stone-400 group-hover:text-amber-300 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
-              <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
-            </span>
-          </button>
-
-          {/* Opção 5: Configurações */}
-          <button
-            onClick={() => setIsSettingsOpen(true)}
-            className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#141210]/95 border border-stone-800 hover:border-amber-700/70 shadow-md transition-all group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
-          >
-            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
-              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#1c1917] border border-stone-700 flex items-center justify-center text-stone-300 shadow-inner shrink-0 group-hover:rotate-45 transition-transform">
-                <SettingsIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-200 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
-                  {isPt ? 'Configurações' : 'Settings'}
-                </h2>
-                <p className="text-[clamp(8.5px,1.4vh,11.5px)] text-stone-400 mt-0.5 font-mono truncate">
-                  {isPt
-                    ? `Áudio: ${settings.soundMuted ? 'Mudo' : 'Ativo'} • Idioma: PT-BR`
-                    : `Audio: ${settings.soundMuted ? 'Muted' : 'Active'} • Language: EN`}
-                </p>
-              </div>
-            </div>
-            <span className="text-stone-400 group-hover:text-amber-300 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
-              <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
-            </span>
-          </button>
-
         </nav>
 
         {/* Rodapé: Botão de Desconectar e Informações */}
@@ -306,6 +255,21 @@ export const GameMenu: React.FC<GameMenuProps> = ({
         </footer>
 
       </aside>
+
+      {/* Botão flutuante de Configurações (Engrenagem) no canto inferior direito */}
+      <button
+        type="button"
+        onClick={() => setIsSettingsOpen(true)}
+        aria-label={isPt ? 'Abrir Configurações' : 'Open Settings'}
+        title={
+          isPt
+            ? `Configurações • Áudio: ${settings.soundMuted ? 'Mudo' : 'Ativo'} • Idioma: PT-BR`
+            : `Settings • Audio: ${settings.soundMuted ? 'Muted' : 'Active'} • Language: EN`
+        }
+        className="fixed bottom-[clamp(12px,2.6vh,24px)] right-[clamp(12px,2vw,24px)] z-20 w-[clamp(40px,6.8vh,52px)] h-[clamp(40px,6.8vh,52px)] rounded-xl bg-[#141210]/90 hover:bg-[#1c1917] border-2 border-amber-800/75 hover:border-amber-400 text-amber-300 hover:text-amber-200 shadow-[0_6px_25px_rgba(0,0,0,0.9)] hover:shadow-[0_0_20px_rgba(245,158,11,0.3)] backdrop-blur-md flex items-center justify-center transition-all cursor-pointer active:scale-95 group"
+      >
+        <SettingsIcon className="w-[clamp(20px,3.4vh,26px)] h-[clamp(20px,3.4vh,26px)] group-hover:rotate-45 transition-transform duration-200" />
+      </button>
 
       {/* Modal de Configurações Persistentes */}
       <SettingsModal

@@ -272,6 +272,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
     caller_id UUID := auth.uid();
     clean_nick TEXT;
@@ -314,13 +315,13 @@ BEGIN
         WHERE p.id = caller_id;
 
         IF resolved_icon_id IS NULL THEN
-            resolved_icon_id := 'millennium-eye';
+            resolved_icon_id := 'yami-yugi';
         END IF;
     END IF;
 
     INSERT INTO public.profiles (id, nickname, summoner_icon_id, avatar_url, updated_at)
     VALUES (caller_id, clean_nick, resolved_icon_id, resolved_avatar_url, TIMEZONE('utc'::text, NOW()))
-    ON CONFLICT (id) DO UPDATE
+    ON CONFLICT ON CONSTRAINT profiles_pkey DO UPDATE
     SET nickname = EXCLUDED.nickname,
         summoner_icon_id = EXCLUDED.summoner_icon_id,
         avatar_url = EXCLUDED.avatar_url,

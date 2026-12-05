@@ -24,6 +24,7 @@ import {
 import {
   DEFAULT_SUMMONER_ICON_ID,
   UserProfileModel,
+  clearCachedProfile,
   getCachedProfile,
   loadOrEnsureUserProfile,
 } from './utils/profileService';
@@ -339,6 +340,24 @@ export const App: React.FC = () => {
                   null,
             isGuest: false,
           }));
+
+          // Always refresh authoritative nickname & summoner icon from public.profiles on sign-in
+          if (event === 'SIGNED_IN') {
+            loadOrEnsureUserProfile(supabaseClient, session.user.id, userNick).then(
+              (dbProfile) => {
+                setCurrentUser((prev) =>
+                  prev && prev.id === session.user.id
+                    ? {
+                        ...prev,
+                        nickname: dbProfile.nickname,
+                        summonerIconId: dbProfile.summonerIconId,
+                        avatarUrl: dbProfile.avatarUrl,
+                      }
+                    : prev
+                );
+              }
+            );
+          }
         } else {
           setCurrentUser((prev) => (prev?.isGuest ? prev : null));
         }
@@ -464,6 +483,9 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = async () => {
+    if (currentUser?.id) {
+      clearCachedProfile(currentUser.id);
+    }
     if (isSupabaseConfigured && supabase) {
       try {
         await supabase.auth.signOut();
