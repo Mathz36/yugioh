@@ -6,6 +6,10 @@ import {
   requestPasswordRecovery,
 } from '../utils/passwordRecovery';
 import {
+  checkNicknameAvailability,
+  validateNickname,
+} from '../utils/profileService';
+import {
   MillenniumEyeIcon,
   CloudCheckIcon,
   AlertTriangleIcon,
@@ -119,12 +123,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setIsLoading(true);
       try {
         if (isSignUp) {
+          const nickValidation = validateNickname(resolvedNickname);
+          if (!nickValidation.valid) {
+            setErrorMsg(nickValidation.error || 'Nickname inválido.');
+            setIsLoading(false);
+            return;
+          }
+
+          const nickAvailability = await checkNicknameAvailability(
+            supabase,
+            nickValidation.normalized
+          );
+          if (!nickAvailability.available) {
+            setErrorMsg(
+              nickAvailability.error ||
+                'Este nickname já está em uso por outro duelista. Escolha outro nome.'
+            );
+            setIsLoading(false);
+            return;
+          }
+
           const { data, error } = await supabase.auth.signUp({
             email: cleanEmail,
             password: cleanPassword,
             options: {
               data: {
-                nickname: resolvedNickname,
+                nickname: nickValidation.normalized,
               },
             },
           });
@@ -137,11 +161,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           if (data.session && data.user) {
             localStorage.setItem('ygo_last_email', cleanEmail);
-            localStorage.setItem('ygo_last_nickname', resolvedNickname);
+            localStorage.setItem('ygo_last_nickname', nickValidation.normalized);
             onLoginSuccess({
               id: data.user.id,
               email: cleanEmail,
-              nickname: resolvedNickname,
+              nickname: nickValidation.normalized,
               isGuest: false,
             });
             return;

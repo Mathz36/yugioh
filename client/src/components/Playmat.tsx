@@ -8,7 +8,14 @@ import { soundtrackManager } from '../utils/SoundtrackManager';
 import { getUserSettings, UserSettings } from '../utils/settings';
 import { getActiveDeckForDuel } from '../utils/deckStorage';
 import { isCompactLandscapeViewport } from '../utils/responsiveLayout';
+import {
+  KAIBA_BOT_ICON_ID,
+  loadSummonerIcons,
+  resolveSummonerIconImageUrl,
+} from '../utils/profileService';
+import { supabase, isSupabaseConfigured } from '../supabase';
 import { SettingsModal } from './SettingsModal';
+import { SummonerAvatar } from './SummonerAvatar';
 import { DuelArena3D, DestructionZoneHint } from './duel3d/DuelArena3D';
 import { Card3DShowcase } from './duel3d/Card3DShowcase';
 import { getCardBackDataUrl, resolveCardImageUrl } from './duel3d/cardTextureGenerator';
@@ -42,6 +49,8 @@ import {
 
 export interface PlaymatProps {
   playerNickname?: string;
+  playerSummonerIconId?: string | null;
+  playerAvatarUrl?: string | null;
   playerDeck?: CardData[];
   playerDeckName?: string;
   onExitToMenu?: () => void;
@@ -73,6 +82,8 @@ export interface PriorityPrompt {
 
 export const Playmat: React.FC<PlaymatProps> = ({
   playerNickname = 'Yugi Muto',
+  playerSummonerIconId = null,
+  playerAvatarUrl = null,
   playerDeck,
   onExitToMenu,
   onHardwareError,
@@ -134,6 +145,22 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const [selectedAttackerZone, setSelectedAttackerZone] = useState<number | null>(null);
   const [inspectedCard, setInspectedCard] = useState<CardInstance | null>(null);
   const [languagePt, setLanguagePt] = useState<boolean>(() => getUserSettings(playerNickname).language === 'pt');
+  const [opponentAvatarUrl, setOpponentAvatarUrl] = useState<string | null>(() =>
+    resolveSummonerIconImageUrl(KAIBA_BOT_ICON_ID)
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+    loadSummonerIcons(supabase).then(({ icons }) => {
+      if (!active) return;
+      const kaibaUrl = resolveSummonerIconImageUrl(KAIBA_BOT_ICON_ID, null, icons);
+      if (kaibaUrl) setOpponentAvatarUrl(kaibaUrl);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [showSurrenderModal, setShowSurrenderModal] = useState<boolean>(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState<boolean>(() => {
@@ -2821,9 +2848,13 @@ export const Playmat: React.FC<PlaymatProps> = ({
           </div>
         </div>
 
-        <div className="w-[clamp(26px,5.2vh,44px)] h-[clamp(26px,5.2vh,44px)] rounded-lg bg-[#291d1d] border border-red-800/80 text-red-200 flex items-center justify-center font-black text-[clamp(11px,2.1vh,16px)] shadow-inner shrink-0">
-          {p2.nickname.charAt(0) || 'K'}
-        </div>
+        <SummonerAvatar
+          iconId={KAIBA_BOT_ICON_ID}
+          imageUrl={opponentAvatarUrl}
+          nickname={p2.nickname}
+          sizeClassName="w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
+          borderClassName="border-red-800/85"
+        />
       </div>
 
       {/* 3. RODAPÉ ESQUERDO: PLACA DE LP DO JOGADOR (PROPORCIONAL POR %) */}
@@ -2861,9 +2892,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
           </div>
         )}
 
-        <div className="w-[clamp(26px,5.2vh,44px)] h-[clamp(26px,5.2vh,44px)] rounded-lg bg-[#292524] border border-amber-600/80 text-amber-200 flex items-center justify-center font-black text-[clamp(11px,2.1vh,16px)] shadow-inner uppercase shrink-0">
-          {p1.nickname.charAt(0) || 'D'}
-        </div>
+        <SummonerAvatar
+          iconId={playerSummonerIconId}
+          imageUrl={playerAvatarUrl}
+          nickname={p1.nickname}
+          sizeClassName="w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
+        />
 
         <div className="flex flex-col items-start text-left min-w-0">
           <div className="flex items-center gap-1 max-w-full">

@@ -21,6 +21,12 @@ import {
   validateRecoverySession,
   verifyRecoveryTokenHash,
 } from './utils/passwordRecovery';
+import {
+  DEFAULT_SUMMONER_ICON_ID,
+  UserProfileModel,
+  getCachedProfile,
+  loadOrEnsureUserProfile,
+} from './utils/profileService';
 import { OrientationGuard } from './components/OrientationGuard';
 import {
   AlertTriangleIcon,
@@ -32,6 +38,8 @@ export interface UserSession {
   id?: string;
   email: string;
   nickname: string;
+  summonerIconId?: string | null;
+  avatarUrl?: string | null;
   isGuest?: boolean;
 }
 
@@ -239,17 +247,46 @@ export const App: React.FC = () => {
         }
 
         if (session?.user) {
-          const userNick =
+          const cachedProfile = getCachedProfile(session.user.id);
+          const fallbackNick =
+            cachedProfile?.nickname ||
             session.user.user_metadata?.nickname ||
             session.user.email?.split('@')[0] ||
             'Duelista';
+          const initialIconId =
+            cachedProfile?.summonerIconId ||
+            session.user.user_metadata?.summoner_icon_id ||
+            DEFAULT_SUMMONER_ICON_ID;
+          const initialAvatarUrl =
+            cachedProfile?.avatarUrl ??
+            session.user.user_metadata?.avatar_url ??
+            null;
+
           setCurrentUser({
             id: session.user.id,
             email: session.user.email || '',
-            nickname: userNick,
+            nickname: fallbackNick,
+            summonerIconId: initialIconId,
+            avatarUrl: initialAvatarUrl,
             isGuest: false,
           });
           setCurrentView('MENU');
+
+          // Ensure profile exists in DB and sync authoritative nickname & summoner icon
+          loadOrEnsureUserProfile(supabaseClient, session.user.id, fallbackNick).then(
+            (dbProfile) => {
+              setCurrentUser((prev) =>
+                prev && prev.id === session.user.id
+                  ? {
+                      ...prev,
+                      nickname: dbProfile.nickname,
+                      summonerIconId: dbProfile.summonerIconId,
+                      avatarUrl: dbProfile.avatarUrl,
+                    }
+                  : prev
+              );
+            }
+          );
         }
       });
 
@@ -278,14 +315,28 @@ export const App: React.FC = () => {
         }
 
         if (session?.user) {
+          const cachedProfile = getCachedProfile(session.user.id);
           const userNick =
+            cachedProfile?.nickname ||
             session.user.user_metadata?.nickname ||
             session.user.email?.split('@')[0] ||
             'Duelista';
-          setCurrentUser(() => ({
+          setCurrentUser((prev) => ({
             id: session.user.id,
             email: session.user.email || '',
-            nickname: userNick,
+            nickname: prev?.id === session.user.id ? prev.nickname : userNick,
+            summonerIconId:
+              prev?.id === session.user.id
+                ? prev.summonerIconId
+                : cachedProfile?.summonerIconId ||
+                  session.user.user_metadata?.summoner_icon_id ||
+                  DEFAULT_SUMMONER_ICON_ID,
+            avatarUrl:
+              prev?.id === session.user.id
+                ? prev.avatarUrl
+                : cachedProfile?.avatarUrl ??
+                  session.user.user_metadata?.avatar_url ??
+                  null,
             isGuest: false,
           }));
         } else {
@@ -360,9 +411,45 @@ export const App: React.FC = () => {
   const handleLoginSuccess = (user: UserSession) => {
     setAuthInitialNotice(null);
     setAuthInitialMode('login');
-    setCurrentUser(user);
+    const cached = !user.isGuest && user.id ? getCachedProfile(user.id) : null;
+    const enrichedUser: UserSession = {
+      ...user,
+      nickname: cached?.nickname || user.nickname,
+      summonerIconId:
+        user.summonerIconId || cached?.summonerIconId || DEFAULT_SUMMONER_ICON_ID,
+      avatarUrl: user.avatarUrl ?? cached?.avatarUrl ?? null,
+    };
+    setCurrentUser(enrichedUser);
     setCurrentView('MENU');
+
+    if (!user.isGuest && user.id && isSupabaseConfigured && supabase) {
+      loadOrEnsureUserProfile(supabase, user.id, enrichedUser.nickname).then((dbProfile) => {
+        setCurrentUser((prev) =>
+          prev && prev.id === user.id
+            ? {
+                ...prev,
+                nickname: dbProfile.nickname,
+                summonerIconId: dbProfile.summonerIconId,
+                avatarUrl: dbProfile.avatarUrl,
+              }
+            : prev
+        );
+      });
+    }
   };
+
+  const handleProfileUpdated = useCallback((updatedProfile: UserProfileModel) => {
+    setCurrentUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            nickname: updatedProfile.nickname,
+            summonerIconId: updatedProfile.summonerIconId,
+            avatarUrl: updatedProfile.avatarUrl,
+          }
+        : prev
+    );
+  }, []);
 
   const handlePlayVsBot = () => {
     setCurrentView('DUEL_BOT');
@@ -479,10 +566,16 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* 2. Menu Principal de Jogo (Online, Deck Builder e Solo vs Bot) */}
+        {/* 2. Menu Principal de Jogo (Online, Deck Builder, Perfil e Solo vs Bot) */}
         {currentView === 'MENU' && currentUser && (
           <GameMenu
+            userId={currentUser.id}
+            userEmail={currentUser.email}
             userNickname={currentUser.nickname}
+            summonerIconId={currentUser.summonerIconId}
+            avatarUrl={currentUser.avatarUrl}
+            isGuest={currentUser.isGuest}
+            onProfileUpdated={handleProfileUpdated}
             onPlayVsBot={handlePlayVsBot}
             onOpenDeckBuilder={handleOpenDeckBuilder}
             onLogout={handleLogout}
@@ -502,6 +595,8 @@ export const App: React.FC = () => {
         {currentView === 'DUEL_BOT' && currentUser && (
           <Playmat
             playerNickname={currentUser.nickname}
+            playerSummonerIconId={currentUser.summonerIconId}
+            playerAvatarUrl={currentUser.avatarUrl}
             playerDeck={activeDeckData?.cards}
             playerDeckName={activeDeckData?.deckName}
             onExitToMenu={handleExitToMenu}

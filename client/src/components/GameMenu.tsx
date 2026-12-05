@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { soundtrackManager } from '../utils/SoundtrackManager';
 import { soundFX } from '../utils/soundFX';
 import { getUserSettings, UserSettings } from '../utils/settings';
+import { KAIBA_BOT_ICON_ID, UserProfileModel } from '../utils/profileService';
 import { SettingsModal } from './SettingsModal';
+import { ProfileModal } from './ProfileModal';
+import { SummonerAvatar } from './SummonerAvatar';
 import { WebGPUBackdrop } from './duel3d/WebGPUBackdrop';
 import {
-  SwordsIcon,
   PvPIcon,
   DeckCardsIcon,
   SettingsIcon,
@@ -15,23 +17,37 @@ import {
   LockIcon,
   StarIcon,
   BotIcon,
+  UserIcon,
 } from './icons/HudIcons';
 
 interface GameMenuProps {
+  userId?: string;
+  userEmail?: string;
   userNickname: string;
+  summonerIconId?: string | null;
+  avatarUrl?: string | null;
+  isGuest?: boolean;
+  onProfileUpdated?: (profile: UserProfileModel) => void;
   onPlayVsBot: () => void;
   onOpenDeckBuilder: () => void;
   onLogout: () => void;
 }
 
 export const GameMenu: React.FC<GameMenuProps> = ({
+  userId,
+  userEmail = '',
   userNickname,
+  summonerIconId,
+  avatarUrl,
+  isGuest = false,
+  onProfileUpdated,
   onPlayVsBot,
   onOpenDeckBuilder,
   onLogout,
 }) => {
   const [settings, setSettings] = useState<UserSettings>(() => getUserSettings(userNickname));
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   useEffect(() => {
     const currentSettings = getUserSettings(userNickname);
@@ -96,10 +112,30 @@ export const GameMenu: React.FC<GameMenuProps> = ({
               <br />
               {isPt ? 'Duelistas' : 'Kingdom'}
             </h1>
-            <p className="text-[clamp(9.5px,1.7vh,13px)] text-stone-300 font-mono tracking-wider mt-1 truncate">
-              {isPt ? 'Duelista:' : 'Duelist:'}{' '}
-              <span className="text-amber-400 font-bold">{userNickname}</span>
-            </p>
+            <button
+              type="button"
+              onClick={() => setIsProfileOpen(true)}
+              title={isPt ? 'Abrir Perfil do Duelista' : 'Open Duelist Profile'}
+              className="mt-2 w-full flex items-center gap-2.5 p-1.5 rounded-xl bg-[#1c1917]/80 hover:bg-[#292524]/90 border border-amber-900/50 hover:border-amber-500/70 transition-all cursor-pointer text-left group"
+            >
+              <SummonerAvatar
+                iconId={summonerIconId}
+                imageUrl={avatarUrl}
+                nickname={userNickname}
+                sizeClassName="w-[clamp(30px,5.2vh,42px)] h-[clamp(30px,5.2vh,42px)]"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[clamp(8px,1.2vh,9.5px)] text-amber-400/75 font-mono uppercase tracking-widest leading-none">
+                  {isPt ? 'Duelista' : 'Duelist'}
+                </p>
+                <p className="text-[clamp(10.5px,1.8vh,14px)] text-amber-300 group-hover:text-amber-200 font-mono font-bold truncate mt-0.5">
+                  {userNickname}
+                </p>
+              </div>
+              <span className="text-[9px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300 shrink-0">
+                {isPt ? 'PERFIL' : 'PROFILE'}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -112,9 +148,12 @@ export const GameMenu: React.FC<GameMenuProps> = ({
             className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-gradient-to-r from-amber-950/40 via-[#1c1917] to-[#141210] border-2 border-amber-600/80 hover:border-amber-400 shadow-[0_4px_25px_rgba(0,0,0,0.85)] hover:shadow-[0_4px_30px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5 active:scale-[0.99]"
           >
             <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
-              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-600/80 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
-                <SwordsIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
-              </div>
+              <SummonerAvatar
+                iconId={KAIBA_BOT_ICON_ID}
+                nickname="Seto Kaiba"
+                sizeClassName="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)]"
+                className="group-hover:scale-105 transition-transform"
+              />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h2 className="text-[clamp(11px,2.1vh,16px)] font-black text-amber-300 group-hover:text-amber-200 font-serif tracking-wide truncate">
@@ -200,7 +239,32 @@ export const GameMenu: React.FC<GameMenuProps> = ({
             </span>
           </button>
 
-          {/* Opção 4: Configurações */}
+          {/* Opção 4: Perfil do Duelista (Nickname Único & Ícone de Invocador) */}
+          <button
+            onClick={() => setIsProfileOpen(true)}
+            className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/80 border border-amber-900/60 hover:border-amber-500 shadow-md transition-all group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
+          >
+            <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
+                <UserIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
+                  {isPt ? 'Perfil' : 'Profile'}
+                </h2>
+                <p className="text-[clamp(8.5px,1.4vh,11.5px)] text-stone-400 mt-0.5 font-mono truncate">
+                  {isPt
+                    ? 'Alterar nickname e ícone de invocador'
+                    : 'Change nickname & summoner icon'}
+                </p>
+              </div>
+            </div>
+            <span className="text-stone-400 group-hover:text-amber-300 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
+              <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
+            </span>
+          </button>
+
+          {/* Opção 5: Configurações */}
           <button
             onClick={() => setIsSettingsOpen(true)}
             className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#141210]/95 border border-stone-800 hover:border-amber-700/70 shadow-md transition-all group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
@@ -249,6 +313,22 @@ export const GameMenu: React.FC<GameMenuProps> = ({
         onClose={() => setIsSettingsOpen(false)}
         userNickname={userNickname}
         onSettingsChanged={handleSettingsChanged}
+      />
+
+      {/* Modal de Perfil do Duelista (Nickname Único & Ícones de Invocador) */}
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        userId={userId}
+        userEmail={userEmail}
+        userNickname={userNickname}
+        summonerIconId={summonerIconId}
+        avatarUrl={avatarUrl}
+        isGuest={isGuest}
+        isPt={isPt}
+        onProfileUpdated={(updatedProfile) => {
+          onProfileUpdated?.(updatedProfile);
+        }}
       />
     </div>
   );

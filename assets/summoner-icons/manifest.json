@@ -1,0 +1,72 @@
+[
+  {
+    "id": "yami-yugi",
+    "file": "yami-yugi.png",
+    "name": "Yami Yugi",
+    "name_pt": "Yami Yugi",
+    "description": "O Rei dos Jogos, portador do Enigma do Milênio.",
+    "category": "DUELIST",
+    "is_default": true,
+    "sort_order": 1
+  },
+  {
+    "id": "seto-kaiba",
+    "file": "seto-kaiba.png",
+    "name": "Seto Kaiba",
+    "name_pt": "Seto Kaiba",
+    "description": "Presidente da KaibaCorp e mestre dos Dragões Brancos.",
+    "category": "DUELIST",
+    "is_default": false,
+    "sort_order": 2
+  },
+  {
+    "id": "dark-magician",
+    "file": "dark-magician.png",
+    "name": "Dark Magician",
+    "name_pt": "Mago Negro",
+    "description": "O mago definitivo em termos de ataque e defesa.",
+    "category": "MONSTER",
+    "is_default": false,
+    "sort_order": 3
+  },
+  {
+    "id": "blue-eyes-white-dragon",
+    "file": "blue-eyes-white-dragon.png",
+    "name": "Blue-Eyes White Dragon",
+    "name_pt": "Dragão Branco de Olhos Azuis",
+    "description": "Este dragão lendário é uma poderosa máquina de destruição.",
+    "category": "MONSTER",
+    "is_default": false,
+    "sort_order": 4
+  },
+  {
+    "id": "slifer-the-sky-dragon",
+    "file": "slifer-the-sky-dragon.png",
+    "name": "Slifer the Sky Dragon",
+    "name_pt": "Slifer, o Dragão Celeste",
+    "description": "Os céus se tornam escuros e o trovão ruge com sua chegada.",
+    "category": "DIVINE",
+    "is_default": false,
+    "sort_order": 5
+  },
+  {
+    "id": "obelisk-the-tormentor",
+    "file": "obelisk-the-tormentor.png",
+    "name": "Obelisk the Tormentor",
+    "name_pt": "Obelisco, o Atormentador",
+    "description": "Sua descida faz a terra tremer e os ventos uivarem.",
+    "category": "DIVINE",
+    "is_default": false,
+    "sort_order": 6
+  },
+  {
+    "id": "winged-dragon-of-ra",
+    "file": "winged-dragon-of-ra.png",
+    "name": "The Winged Dragon of Ra",
+    "name_pt": "O Dragão Alado de Rá",
+    "description": "A divindade solar suprema entre os Deuses Egípcios.",
+    "category": "DIVINE",
+    "is_default": false,
+    "sort_order": 7
+  }
+]
