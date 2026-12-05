@@ -111,30 +111,6 @@ export const GameMenu: React.FC<GameMenuProps> = ({
               <br />
               {isPt ? 'Duelistas' : 'Kingdom'}
             </h1>
-            <button
-              type="button"
-              onClick={() => setIsProfileOpen(true)}
-              title={isPt ? 'Abrir Perfil do Duelista' : 'Open Duelist Profile'}
-              className="mt-2 w-full flex items-center gap-2.5 p-1.5 rounded-xl bg-[#1c1917]/80 hover:bg-[#292524]/90 border border-amber-900/50 hover:border-amber-500/70 transition-all cursor-pointer text-left group"
-            >
-              <SummonerAvatar
-                iconId={summonerIconId}
-                imageUrl={avatarUrl}
-                nickname={userNickname}
-                sizeClassName="w-[clamp(30px,5.2vh,42px)] h-[clamp(30px,5.2vh,42px)]"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-[clamp(8px,1.2vh,9.5px)] text-amber-400/75 font-mono uppercase tracking-widest leading-none">
-                  {isPt ? 'Duelista' : 'Duelist'}
-                </p>
-                <p className="text-[clamp(10.5px,1.8vh,14px)] text-amber-300 group-hover:text-amber-200 font-mono font-bold truncate mt-0.5">
-                  {userNickname}
-                </p>
-              </div>
-              <span className="text-[9px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700/60 text-amber-300 shrink-0">
-                {isPt ? 'PERFIL' : 'PROFILE'}
-              </span>
-            </button>
           </div>
         </div>
 
@@ -240,14 +216,34 @@ export const GameMenu: React.FC<GameMenuProps> = ({
 
         </nav>
 
-        {/* Rodapé: Botão de Desconectar e Informações */}
-        <footer className="pt-[clamp(6px,1.5vh,16px)] border-t border-amber-900/40 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[clamp(8px,1.3vh,10px)] text-amber-400/60 font-mono uppercase tracking-wider truncate">
-            {isPt ? 'REINO DOS DUELISTAS' : 'DUELIST KINGDOM'}
-          </span>
+        {/* Rodapé: Perfil do Duelista à esquerda e Botão de Desconectar à direita */}
+        <footer className="pt-[clamp(8px,1.6vh,16px)] border-t border-amber-900/40 flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsProfileOpen(true)}
+            aria-label={isPt ? 'Abrir Perfil do Duelista' : 'Open Duelist Profile'}
+            title={isPt ? 'Alterar nickname e ícone de invocador' : 'Change nickname and summoner icon'}
+            className="min-w-0 flex-1 flex items-center gap-2 p-1 pr-2.5 rounded-xl bg-[#1c1917]/80 hover:bg-[#292524]/90 border border-amber-900/50 hover:border-amber-500/70 transition-all cursor-pointer text-left group"
+          >
+            <SummonerAvatar
+              iconId={summonerIconId}
+              imageUrl={avatarUrl}
+              nickname={userNickname}
+              sizeClassName="w-[clamp(28px,4.8vh,38px)] h-[clamp(28px,4.8vh,38px)]"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-[clamp(7.5px,1.15vh,9px)] text-amber-400/75 font-mono uppercase tracking-widest leading-none">
+                {isPt ? 'Duelista' : 'Duelist'}
+              </p>
+              <p className="text-[clamp(10px,1.7vh,13px)] text-amber-300 group-hover:text-amber-200 font-mono font-bold truncate mt-0.5">
+                {userNickname}
+              </p>
+            </div>
+          </button>
+
           <button
             onClick={onLogout}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[clamp(8.5px,1.4vh,10px)] text-red-400 hover:text-red-200 bg-[#1c1917] hover:bg-red-950/40 border border-stone-800 hover:border-red-900/60 font-mono font-black uppercase tracking-wider transition-all cursor-pointer shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[clamp(8.5px,1.4vh,10px)] text-red-400 hover:text-red-200 bg-[#1c1917] hover:bg-red-950/40 border border-stone-800 hover:border-red-900/60 font-mono font-black uppercase tracking-wider transition-all cursor-pointer shrink-0"
           >
             <LogoutIcon className="w-3.5 h-3.5 text-red-400" />
             <span>{isPt ? 'SAIR' : 'LOGOUT'}</span>
