@@ -1,5 +1,9 @@
-import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
-import { AuthModal, AuthSuccessPayload } from './components/AuthModal';
+import React, { useState, useEffect, useRef, useCallback, Component, ErrorInfo, ReactNode } from 'react';
+import { AuthModal, AuthModalMode, AuthSuccessPayload } from './components/AuthModal';
+import {
+  PasswordRecoveryModal,
+  RecoveryModalStage,
+} from './components/PasswordRecoveryModal';
 import { GameMenu } from './components/GameMenu';
 import { Playmat } from './components/Playmat';
 import { DeckBuilder } from './components/DeckBuilder';
@@ -9,6 +13,14 @@ import {
   HardwareAccelerationStatus,
 } from './components/duel3d/webgpuCore';
 import { supabase, isSupabaseConfigured } from './supabase';
+import {
+  PASSWORD_RECOVERY_PATH,
+  clearSensitiveAuthUrlParams,
+  parseRecoveryUrl,
+  translateRecoveryError,
+  validateRecoverySession,
+  verifyRecoveryTokenHash,
+} from './utils/passwordRecovery';
 import { OrientationGuard } from './components/OrientationGuard';
 import {
   AlertTriangleIcon,
@@ -23,7 +35,7 @@ export interface UserSession {
   isGuest?: boolean;
 }
 
-export type AppView = 'AUTH' | 'MENU' | 'DECK_BUILDER' | 'DUEL_BOT';
+export type AppView = 'AUTH' | 'PASSWORD_RECOVERY' | 'MENU' | 'DECK_BUILDER' | 'DUEL_BOT';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -78,11 +90,154 @@ export const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppView>('AUTH');
   const [hwStatus, setHwStatus] = useState<HardwareAccelerationStatus | null>(null);
 
+  // Password Recovery state machine (strict 10-minute token validation)
+  const [authInitialMode, setAuthInitialMode] = useState<AuthModalMode>('login');
+  const [authInitialNotice, setAuthInitialNotice] = useState<string | null>(null);
+  const [recoveryStage, setRecoveryStage] = useState<RecoveryModalStage>('VALIDATING');
+  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
+  const [recoveryExpiresAtMs, setRecoveryExpiresAtMs] = useState<number | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+
+  const isRecoveryFlowRef = useRef<boolean>(false);
+  const recoveryValidatedRef = useRef<boolean>(false);
+
+  const handleRecoverySession = useCallback(async (session: any) => {
+    if (!supabase) return;
+    recoveryValidatedRef.current = true;
+    const validation = await validateRecoverySession(supabase, session);
+
+    if (!validation.valid) {
+      setRecoveryStage('EXPIRED');
+      setRecoveryExpiresAtMs(null);
+      setRecoveryEmail(validation.email);
+      setRecoveryError(
+        validation.errorMessage ||
+          'O token de recuperação expirou (limite de 10 minutos). Solicite um novo link por e-mail.'
+      );
+      clearSensitiveAuthUrlParams('/');
+      return;
+    }
+
+    setRecoveryEmail(validation.email);
+    setRecoveryExpiresAtMs(validation.expiresAtMs);
+    setRecoveryError(null);
+    setRecoveryStage('READY');
+    clearSensitiveAuthUrlParams(PASSWORD_RECOVERY_PATH);
+  }, []);
+
   useEffect(() => {
     verifyHardwareAcceleration().then(setHwStatus);
 
+    const parsedRecovery =
+      typeof window !== 'undefined'
+        ? parseRecoveryUrl(window.location)
+        : {
+            isRecoveryFlow: false,
+            tokenHash: null,
+            code: null,
+            hasImplicitTokens: false,
+            errorCode: null,
+            errorDescription: null,
+            isExpiredError: false,
+          };
+
+    let validationFallbackTimer: number | null = null;
+
+    if (parsedRecovery.isRecoveryFlow) {
+      isRecoveryFlowRef.current = true;
+      recoveryValidatedRef.current = false;
+      setCurrentView('PASSWORD_RECOVERY');
+      setRecoveryStage('VALIDATING');
+
+      if (!isSupabaseConfigured || !supabase) {
+        setRecoveryStage('EXPIRED');
+        setRecoveryError(
+          'O serviço de recuperação de senha não está configurado neste ambiente.'
+        );
+        clearSensitiveAuthUrlParams('/');
+        return;
+      }
+
+      if (parsedRecovery.errorCode || parsedRecovery.errorDescription) {
+        setRecoveryStage('EXPIRED');
+        setRecoveryError(
+          translateRecoveryError(
+            parsedRecovery.errorDescription || parsedRecovery.errorCode || 'otp_expired'
+          )
+        );
+        clearSensitiveAuthUrlParams('/');
+      } else if (parsedRecovery.tokenHash) {
+        verifyRecoveryTokenHash(supabase, parsedRecovery.tokenHash).then((validation) => {
+          recoveryValidatedRef.current = true;
+          if (!validation.valid) {
+            setRecoveryStage('EXPIRED');
+            setRecoveryExpiresAtMs(null);
+            setRecoveryError(
+              validation.errorMessage ||
+                'O link de recuperação expirou (limite de 10 minutos). Solicite um novo e-mail.'
+            );
+            clearSensitiveAuthUrlParams('/');
+            return;
+          }
+          setRecoveryEmail(validation.email);
+          setRecoveryExpiresAtMs(validation.expiresAtMs);
+          setRecoveryError(null);
+          setRecoveryStage('READY');
+          clearSensitiveAuthUrlParams(PASSWORD_RECOVERY_PATH);
+        });
+      } else {
+        // Fallback timeout when visiting /reset-password directly without valid tokens
+        validationFallbackTimer = window.setTimeout(() => {
+          if (isRecoveryFlowRef.current && !recoveryValidatedRef.current) {
+            setRecoveryStage('EXPIRED');
+            setRecoveryError(
+              'Link de recuperação ausente, inválido ou expirado (limite de 10 minutos). Solicite um novo e-mail.'
+            );
+            clearSensitiveAuthUrlParams('/');
+          }
+        }, 4000);
+      }
+    }
+
     if (isSupabaseConfigured && supabase) {
-      supabase.auth.getSession().then(({ data: { session } }) => {
+      const supabaseClient = supabase;
+      const hasUrlRecoveryCredential = Boolean(
+        parsedRecovery.hasImplicitTokens || parsedRecovery.code
+      );
+
+      supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
+        if (isRecoveryFlowRef.current) {
+          if (
+            session?.user &&
+            hasUrlRecoveryCredential &&
+            !recoveryValidatedRef.current &&
+            !parsedRecovery.tokenHash &&
+            !parsedRecovery.errorCode &&
+            !parsedRecovery.errorDescription
+          ) {
+            await handleRecoverySession(session);
+          } else if (
+            !session &&
+            parsedRecovery.code &&
+            !recoveryValidatedRef.current
+          ) {
+            const { data, error } = await supabaseClient.auth.exchangeCodeForSession(
+              parsedRecovery.code
+            );
+            if (error || !data?.session) {
+              recoveryValidatedRef.current = true;
+              setRecoveryStage('EXPIRED');
+              setRecoveryError(
+                translateRecoveryError(error?.message || 'otp_expired')
+              );
+              clearSensitiveAuthUrlParams('/');
+            } else {
+              await handleRecoverySession(data.session);
+            }
+          }
+          return;
+        }
+
         if (session?.user) {
           const userNick =
             session.user.user_metadata?.nickname ||
@@ -100,13 +255,34 @@ export const App: React.FC = () => {
 
       const {
         data: { subscription },
-      } = supabase.auth.onAuthStateChange((_event, session) => {
+      } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          isRecoveryFlowRef.current = true;
+          setCurrentView('PASSWORD_RECOVERY');
+          void handleRecoverySession(session);
+          return;
+        }
+
+        if (isRecoveryFlowRef.current) {
+          if (
+            session?.user &&
+            hasUrlRecoveryCredential &&
+            !recoveryValidatedRef.current &&
+            !parsedRecovery.tokenHash &&
+            !parsedRecovery.errorCode &&
+            !parsedRecovery.errorDescription
+          ) {
+            void handleRecoverySession(session);
+          }
+          return;
+        }
+
         if (session?.user) {
           const userNick =
             session.user.user_metadata?.nickname ||
             session.user.email?.split('@')[0] ||
             'Duelista';
-          setCurrentUser((prev) => ({
+          setCurrentUser(() => ({
             id: session.user.id,
             email: session.user.email || '',
             nickname: userNick,
@@ -118,12 +294,72 @@ export const App: React.FC = () => {
       });
 
       return () => {
+        if (validationFallbackTimer !== null) {
+          window.clearTimeout(validationFallbackTimer);
+        }
         subscription.unsubscribe();
       };
     }
+
+    return () => {
+      if (validationFallbackTimer !== null) {
+        window.clearTimeout(validationFallbackTimer);
+      }
+    };
+  }, [handleRecoverySession]);
+
+  const handleTokenExpired = useCallback(() => {
+    if (isSupabaseConfigured && supabase) {
+      supabase.auth.signOut().catch(() => {});
+    }
+    setRecoveryStage('EXPIRED');
+    setRecoveryExpiresAtMs(null);
+    setRecoveryError(
+      'O limite de 10 minutos para alterar a senha expirou. Por segurança, solicite um novo link por e-mail.'
+    );
+    clearSensitiveAuthUrlParams('/');
+  }, []);
+
+  const handleRequestNewRecoveryLink = useCallback(() => {
+    if (isSupabaseConfigured && supabase) {
+      supabase.auth.signOut().catch(() => {});
+    }
+    isRecoveryFlowRef.current = false;
+    recoveryValidatedRef.current = false;
+    clearSensitiveAuthUrlParams('/');
+    setRecoveryExpiresAtMs(null);
+    setRecoveryError(null);
+    setCurrentUser(null);
+    setAuthInitialMode('forgot_password');
+    setAuthInitialNotice(null);
+    setCurrentView('AUTH');
+  }, []);
+
+  const handleBackToLoginFromRecovery = useCallback((notice?: string) => {
+    if (isSupabaseConfigured && supabase) {
+      supabase.auth.signOut().catch(() => {});
+    }
+    isRecoveryFlowRef.current = false;
+    recoveryValidatedRef.current = false;
+    clearSensitiveAuthUrlParams('/');
+    setRecoveryExpiresAtMs(null);
+    setRecoveryError(null);
+    setCurrentUser(null);
+    setAuthInitialMode('login');
+    setAuthInitialNotice(notice || null);
+    setCurrentView('AUTH');
+  }, []);
+
+  const handleRecoverySuccess = useCallback((_notice: string) => {
+    setRecoveryStage('SUCCESS');
+    setRecoveryExpiresAtMs(null);
+    setRecoveryError(null);
+    clearSensitiveAuthUrlParams('/');
   }, []);
 
   const handleLoginSuccess = (user: UserSession) => {
+    setAuthInitialNotice(null);
+    setAuthInitialMode('login');
     setCurrentUser(user);
     setCurrentView('MENU');
   };
@@ -220,9 +456,27 @@ export const App: React.FC = () => {
     <ErrorBoundary>
       <OrientationGuard />
       <main className="w-full h-[100dvh] bg-[#0c0a09] overflow-hidden relative">
-        {/* 1. Tela de Login / Cadastro */}
+        {/* 1. Tela de Login / Cadastro / Esqueci minha senha */}
         {currentView === 'AUTH' && (
-          <AuthModal onLoginSuccess={handleLoginSuccess} />
+          <AuthModal
+            onLoginSuccess={handleLoginSuccess}
+            initialMode={authInitialMode}
+            initialNotice={authInitialNotice}
+          />
+        )}
+
+        {/* 1.5. Tela Segura de Redefinição de Senha (Validação de Token de 10 minutos) */}
+        {currentView === 'PASSWORD_RECOVERY' && (
+          <PasswordRecoveryModal
+            stage={recoveryStage}
+            email={recoveryEmail}
+            expiresAtMs={recoveryExpiresAtMs}
+            errorMessage={recoveryError}
+            onTokenExpired={handleTokenExpired}
+            onRequestNewLink={handleRequestNewRecoveryLink}
+            onBackToLogin={handleBackToLoginFromRecovery}
+            onResetSuccess={handleRecoverySuccess}
+          />
         )}
 
         {/* 2. Menu Principal de Jogo (Online, Deck Builder e Solo vs Bot) */}
