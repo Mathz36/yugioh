@@ -324,5 +324,248 @@ describe('Bot pacing and Spell/Trap notification system', () => {
     expect(source).toContain('DESTROY_LOWEST_ATK_MONSTER');
     expect(source).toContain('BOOST_ATK_TRAP');
     expect(source).toContain('BOOST_DEF_TRAP');
+    expect(source).toContain('selectableTargetUids');
+    expect(source).toContain('\\u{2300}-\\u{23FF}');
+  });
+
+  describe('Spell & Trap rule regression fixes (AAA)', () => {
+    it('isolates Reinforcements and Castle Walls boosts from other copies, applies them in combat, and expires them on endTurn', () => {
+      // Arrange: shared CardData object passed into deck (reproduces previous mutation leak)
+      const sharedFish: CardData = {
+        id: '23771716',
+        name: '7 Colored Fish',
+        type: 'Normal Monster',
+        level: 4,
+        attack: 1800,
+        defense: 800,
+        description: 'Test fish',
+      };
+      const deck = [sharedFish, sharedFish, sharedFish, sharedFish, sharedFish, sharedFish];
+      const session = new DuelMatchSession('Yugi', deck, 'Kaiba', createKaibaDeck());
+      const fishA = session.player1.hand[0];
+      const fishB = session.player1.hand[1];
+      session.player1.monsterZones[0] = fishA;
+      fishA.position = 'DEFENSE';
+      fishA.isFaceDown = false;
+      fishA.turnSummoned = 1;
+
+      const reinf = makeCardInstance(CLASSIC_CARDS.REINFORCEMENTS, 'reinf-1');
+      reinf.isFaceDown = true;
+      reinf.turnSet = 1;
+      const cw = makeCardInstance(CLASSIC_CARDS.CASTLE_WALLS, 'cw-1');
+      cw.isFaceDown = true;
+      cw.turnSet = 1;
+      session.player1.spellTrapZones[0] = reinf;
+      session.player1.spellTrapZones[1] = cw;
+      session.matchState.currentTurn = 2;
+      session.matchState.activePlayerId = session.player2.id;
+      session.matchState.phase = 'BATTLE';
+
+      // Opponent monster with 1200 ATK attacking DEF 800 (+500 = 1300) fishA
+      const oppAttacker = makeCardInstance(CLASSIC_CARDS.CELTIC_GUARDIAN, 'opp-1');
+      oppAttacker.data.attack = 1200;
+      oppAttacker.turnSummoned = 1;
+      session.player2.monsterZones[0] = oppAttacker;
+
+      // Act
+      expect(session.activateTrap(cw.uid, fishA.uid)).toBe(true);
+      expect(session.activateTrap(reinf.uid, fishA.uid)).toBe(true);
+
+      // Assert: base CardData and copy fishB stay untouched; effective stats boosted
+      expect(sharedFish.attack).toBe(1800);
+      expect(sharedFish.defense).toBe(800);
+      expect(fishB.data.attack).toBe(1800);
+      expect(fishB.data.defense).toBe(800);
+      expect(session.getEffectiveAttack(fishA, session.player1, session.player2)).toBe(2300);
+      expect(session.getEffectiveDefense(fishA)).toBe(1300);
+
+      // Combat uses effective DEF (1300 > 1200 -> fishA survives, Kaiba takes 100 recoil!)
+      expect(session.declareAttack(0, 0)).toBe(true);
+      expect(session.player1.monsterZones[0]?.uid).toBe(fishA.uid);
+      expect(session.player2.lifePoints).toBe(7900);
+
+      // Act 2: End turn -> boosts expire strictly
+      session.endTurn();
+      expect(session.getEffectiveAttack(fishA, session.player1, session.player2)).toBe(1800);
+      expect(session.getEffectiveDefense(fishA)).toBe(800);
+    });
+
+    it('blocks wasting Dark Hole, Raigeki, Fissure, Pot of Greed (<2 cards), De-Spell, and Boost Traps without valid targets', () => {
+      // Arrange
+      const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+      const p1 = session.player1;
+      const p2 = session.player2;
+      p1.monsterZones.fill(null);
+      p2.monsterZones.fill(null);
+      p2.spellTrapZones.fill(null);
+
+      const darkHole = makeCardInstance(CLASSIC_CARDS.DARK_HOLE, 'dh-empty');
+      const raigeki = makeCardInstance(CLASSIC_CARDS.RAIGEKI, 'rg-empty');
+      const fissure = makeCardInstance(CLASSIC_CARDS.FISSURE, 'fs-empty');
+      const pot = makeCardInstance(CLASSIC_CARDS.POT_OF_GREED, 'pot-low');
+      const deSpell = makeCardInstance(CLASSIC_CARDS.DE_SPELL, 'ds-empty');
+      const reinf = makeCardInstance(CLASSIC_CARDS.REINFORCEMENTS, 'rf-empty');
+      reinf.isFaceDown = true;
+      reinf.turnSet = 0;
+
+      p1.hand.push(darkHole, raigeki, fissure, pot, deSpell);
+      p1.spellTrapZones[0] = reinf;
+      p1.deck = [makeCardInstance(CLASSIC_CARDS.CELTIC_GUARDIAN, 'only-1-left')];
+
+      // Act & Assert: All rejected without consuming cards
+      expect(session.activateSpell(darkHole.uid)).toBe(false);
+      expect(session.activateSpell(raigeki.uid)).toBe(false);
+      expect(session.activateSpell(fissure.uid)).toBe(false);
+      expect(session.activateSpell(pot.uid)).toBe(false);
+      expect(session.activateSpell(deSpell.uid)).toBe(false);
+      expect(session.activateTrap(reinf.uid)).toBe(false);
+
+      // Face-down opponent monster still blocks Fissure
+      const fdOpp = makeCardInstance(CLASSIC_CARDS.CELTIC_GUARDIAN, 'opp-fd');
+      fdOpp.isFaceDown = true;
+      p2.monsterZones[0] = fdOpp;
+      expect(session.activateSpell(fissure.uid)).toBe(false);
+
+      // De-Spell rejects invalid monster UID even when opponent HAS a Spell/Trap set
+      const oppSetTrap = makeCardInstance(CLASSIC_CARDS.TRAP_HOLE, 'opp-st-real');
+      oppSetTrap.isFaceDown = true;
+      p2.spellTrapZones[1] = oppSetTrap;
+      expect(session.activateSpell(deSpell.uid, undefined, [fdOpp.uid])).toBe(false);
+      expect(p2.spellTrapZones[1]?.uid).toBe('opp-st-real');
+      expect(p1.hand.some((c) => c.uid === deSpell.uid)).toBe(true);
+
+      // All rejected cards preserved
+      expect(p1.hand.some((c) => c.uid === darkHole.uid)).toBe(true);
+      expect(p1.hand.some((c) => c.uid === raigeki.uid)).toBe(true);
+      expect(p1.hand.some((c) => c.uid === fissure.uid)).toBe(true);
+      expect(p1.hand.some((c) => c.uid === pot.uid)).toBe(true);
+      expect(p1.spellTrapZones[0]?.uid).toBe(reinf.uid);
+    });
+
+    it('allows activating set Normal Spells on the same turn (official rule) and respects Fissure tie-break selection', () => {
+      // Arrange
+      const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+      const m0 = makeCardInstance(CLASSIC_CARDS.CELTIC_GUARDIAN, 'tie-0'); // 1400 ATK
+      const m1 = makeCardInstance(CLASSIC_CARDS.CELTIC_GUARDIAN, 'tie-1'); // 1400 ATK
+      const m2 = makeCardInstance(CLASSIC_CARDS.BLUE_EYES, 'high-2'); // 3000 ATK
+      session.player2.monsterZones[0] = m0;
+      session.player2.monsterZones[1] = m1;
+      session.player2.monsterZones[2] = m2;
+
+      const fissure = makeCardInstance(CLASSIC_CARDS.FISSURE, 'fs-same-turn');
+      session.player1.hand.push(fissure);
+      expect(session.setSpellTrap(fissure.uid, 0)).toBe(true);
+
+      // Act: query lowest ATK tie and activate set Fissure on the SAME turn choosing tie-1
+      const tied = session.getLowestAtkOpponentMonsters(session.player1.id);
+      expect(tied.map((t) => t.card.uid)).toEqual(['tie-0', 'tie-1']);
+      expect(session.activateSpell(fissure.uid, 0, ['tie-1'])).toBe(true);
+
+      // Assert: specifically tie-1 destroyed, tie-0 & high-2 survive
+      expect(session.player2.monsterZones[0]?.uid).toBe('tie-0');
+      expect(session.player2.monsterZones[1]).toBeNull();
+      expect(session.player2.monsterZones[2]?.uid).toBe('high-2');
+      expect(session.player2.graveyard.find((c) => c.uid === 'tie-1')?.isFaceDown).toBe(false);
+    });
+
+    it('strictly validates exact trapZoneIndex in activateTrapHole/activateMirrorForce and rejects face-down monsters or legacy Gate Guardian ID', () => {
+      // Arrange
+      const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+      const fakeWaboku = makeCardInstance(
+        {
+          id: '25833572',
+          name: 'Gate Guardian',
+          type: 'Trap Card',
+          level: 0,
+          attack: 0,
+          defense: 0,
+          description: 'Legacy bad id check',
+        },
+        'fake-waboku'
+      );
+      fakeWaboku.isFaceDown = true;
+      fakeWaboku.turnSet = 1;
+
+      const realMirror = makeCardInstance(CLASSIC_CARDS.MIRROR_FORCE, 'real-mf');
+      realMirror.isFaceDown = true;
+      realMirror.turnSet = 1;
+
+      const realTrapHole = makeCardInstance(CLASSIC_CARDS.TRAP_HOLE, 'real-th');
+      realTrapHole.isFaceDown = true;
+      realTrapHole.turnSet = 1;
+
+      session.player1.spellTrapZones[0] = realMirror;
+      session.player1.spellTrapZones[1] = realTrapHole;
+      session.player1.spellTrapZones[2] = fakeWaboku;
+
+      const oppFaceDown = makeCardInstance(CLASSIC_CARDS.BLUE_EYES, 'opp-fd-be');
+      oppFaceDown.isFaceDown = true;
+      session.player2.monsterZones[0] = oppFaceDown;
+
+      session.matchState.currentTurn = 2;
+
+      // Act & Assert
+      expect(session.activateWaboku(session.player1.id, 2)).toBe(false);
+      expect(session.canActivateTrapHole(oppFaceDown, session.player1.id).canActivate).toBe(false);
+
+      // Flip monster face-up: slot 0 holds Mirror Force so activateTrapHole(slot 0) MUST fail!
+      oppFaceDown.isFaceDown = false;
+      expect(session.activateTrapHole(session.player1.id, 0, 0)).toBe(false);
+      expect(session.player1.spellTrapZones[0]?.uid).toBe('real-mf');
+
+      // Slot 1 holds Trap Hole so activateMirrorForce(slot 1) MUST fail!
+      expect(session.activateMirrorForce(session.player1.id, 1)).toBe(false);
+      expect(session.player1.spellTrapZones[1]?.uid).toBe('real-th');
+
+      // Correct slot works cleanly
+      expect(session.activateTrapHole(session.player1.id, 1, 0)).toBe(true);
+      expect(session.player2.monsterZones[0]).toBeNull();
+    });
+
+    it('updates De-Spell catalog text to match simplified rule (destroys any Spell or Trap)', () => {
+      // Arrange
+      const catalog = loadCatalogCards();
+      const deSpell = catalog.find((c) => c.id === '19159413')!;
+
+      // Assert
+      expect(deSpell.descriptionPt).toContain('Mágica ou Armadilha');
+      expect(deSpell.descriptionPt).not.toContain('se for uma Magia');
+    });
+
+    it('evaluates Bot reactive Waboku and Boost Traps on incoming Player attack', () => {
+      // Arrange
+      const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+      const p1Mon = makeCardInstance(CLASSIC_CARDS.SUMMONED_SKULL, 'p1-atk'); // 2500 ATK
+      p1Mon.turnSummoned = 1;
+      const p2Mon = makeCardInstance(CLASSIC_CARDS.CELTIC_GUARDIAN, 'p2-def'); // 1400 ATK -> set to 2100
+      p2Mon.data.attack = 2100;
+      p2Mon.position = 'ATTACK';
+      p2Mon.isFaceDown = false;
+      p2Mon.turnSummoned = 1;
+
+      session.player1.monsterZones[0] = p1Mon;
+      session.player2.monsterZones[0] = p2Mon;
+
+      const botReinf = makeCardInstance(CLASSIC_CARDS.REINFORCEMENTS, 'bot-rf');
+      botReinf.isFaceDown = true;
+      botReinf.turnSet = 1;
+      const botWaboku = makeCardInstance(CLASSIC_CARDS.WABOKU, 'bot-wb');
+      botWaboku.isFaceDown = true;
+      botWaboku.turnSet = 1;
+      session.player2.spellTrapZones[0] = botReinf;
+      session.player2.spellTrapZones[1] = botWaboku;
+
+      session.matchState.currentTurn = 3;
+
+      // Act
+      const boostDecision = DuelBot.findBotBoostTrapReaction(session, 0, 0);
+      const wabokuDecision = DuelBot.shouldBotActivateWaboku(session, 0, 0);
+
+      // Assert
+      expect(boostDecision.shouldActivate).toBe(true);
+      expect(boostDecision.action).toBe('BOOST_ATK_TRAP');
+      expect(wabokuDecision.shouldActivate).toBe(true);
+      expect(wabokuDecision.trapZoneIndex).toBe(1);
+    });
   });
 });

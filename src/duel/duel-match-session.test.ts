@@ -3062,30 +3062,32 @@ describe('DuelMatchSession & DuelBot Integration', () => {
       session.matchState.activePlayerId = p1.id;
       session.matchState.phase = 'MAIN1';
 
+      // Coloca 1 monstro no campo para que Dark Hole tenha alvo válido
+      session.player2.monsterZones[0] = {
+        uid: 'p2_monster_for_dark_hole',
+        data: { ...CLASSIC_CARDS.CELTIC_GUARDIAN },
+        position: 'ATTACK' as const,
+        isFaceDown: false,
+        hasAttacked: false,
+        hasChangedPositionThisTurn: false,
+        turnSummoned: 1,
+        monstersDestroyedCount: 0,
+        hasAttackedDirectly: false,
+      };
+
       // Baixa Dark Hole na zona 0
       const setResult = session.setSpellTrap(darkHole.uid, 0);
       expect(setResult).toBe(true);
       expect(p1.spellTrapZones[0]?.uid).toBe(darkHole.uid);
       expect(p1.spellTrapZones[0]?.turnSet).toBe(1);
 
-      // Act 1: Tenta ativar Dark Hole no mesmo turno em que foi baixada (Turno 1)
+      // Act (Regra oficial): Magia Normal baixada PODE ser ativada no mesmo turno em que foi baixada
       const activateSameTurn = session.activateSpell(darkHole.uid);
 
-      // Assert 1: Deve retornar false e continuar no campo virada para baixo
-      expect(activateSameTurn).toBe(false);
-      expect(p1.spellTrapZones[0]).not.toBeNull();
-      expect(p1.spellTrapZones[0]?.uid).toBe(darkHole.uid);
-
-      // Act 2: Avança para o turno 3 (próximo turno do jogador p1, turnSet < currentTurn)
-      session.matchState.currentTurn = 3;
-      session.matchState.activePlayerId = p1.id;
-      session.matchState.phase = 'MAIN1';
-
-      const activateNextTurn = session.activateSpell(darkHole.uid);
-
-      // Assert 2: No turno seguinte a ativação deve ter sucesso e enviar a carta para o cemitério
-      expect(activateNextTurn).toBe(true);
+      // Assert: Ativação bem-sucedida, monstro destruído e Dark Hole enviado ao cemitério
+      expect(activateSameTurn).toBe(true);
       expect(p1.spellTrapZones[0]).toBeNull();
+      expect(session.player2.monsterZones[0]).toBeNull();
       expect(p1.graveyard.some((c) => c.uid === darkHole.uid)).toBe(true);
     });
 
@@ -4813,19 +4815,26 @@ describe('DuelMatchSession & DuelBot Integration', () => {
       session.matchState.currentTurn = 3;
       session.matchState.activePlayerId = p1.id;
 
-      // Act 1: Ativar Reinforcements (+500 ATK)
+      // Act 1: Ativar Reinforcements (+500 ATK temporário, sem mutar card.data base)
       const reinfSuccess = session.activateTrap(reinforcements.uid, monster.uid);
       expect(reinfSuccess).toBe(true);
-      expect(monster.data.attack).toBe(1900);
+      expect(monster.data.attack).toBe(1400);
+      expect(session.getEffectiveAttack(monster, p1, session.player2)).toBe(1900);
       expect(p1.spellTrapZones[0]).toBeNull();
       expect(p1.graveyard.some((c) => c.uid === reinforcements.uid)).toBe(true);
 
-      // Act 2: Ativar Castle Walls (+500 DEF)
+      // Act 2: Ativar Castle Walls (+500 DEF temporário, sem mutar card.data base)
       const cwSuccess = session.activateTrap(castleWalls.uid, monster.uid);
       expect(cwSuccess).toBe(true);
-      expect(monster.data.defense).toBe(1700);
+      expect(monster.data.defense).toBe(1200);
+      expect(session.getEffectiveDefense(monster)).toBe(1700);
       expect(p1.spellTrapZones[1]).toBeNull();
       expect(p1.graveyard.some((c) => c.uid === castleWalls.uid)).toBe(true);
+
+      // Act 3: Ao encerrar o turno, ambos os bônus expiram
+      session.endTurn();
+      expect(session.getEffectiveAttack(monster, p1, session.player2)).toBe(1400);
+      expect(session.getEffectiveDefense(monster)).toBe(1200);
     });
   });
 

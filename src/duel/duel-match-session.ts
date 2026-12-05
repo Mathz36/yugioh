@@ -54,7 +54,10 @@ export class DuelMatchSession {
     const deck: CardInstance[] = this.shuffle(
       deckData.map((data) => ({
         uid: `${id}_card_${++this.instanceCounter}`,
-        data,
+        data: {
+          ...data,
+          effectDefinition: data.effectDefinition ? { ...data.effectDefinition } : undefined,
+        },
         position: 'ATTACK',
         hasAttacked: false,
         hasChangedPositionThisTurn: false,
@@ -64,6 +67,8 @@ export class DuelMatchSession {
         hasUsedEffectThisTurn: false,
         isFaceDown: false,
         turnSet: 0,
+        tempAtkBoost: 0,
+        tempDefBoost: 0,
       }))
     );
 
@@ -230,6 +235,9 @@ export class DuelMatchSession {
         return false;
       }
       player.monsterZones[zoneIdx] = null;
+      tributeMonster.isFaceDown = false;
+      tributeMonster.tempAtkBoost = 0;
+      tributeMonster.tempDefBoost = 0;
       player.graveyard.push(tributeMonster);
       const name = tributeMonster.data.namePt || tributeMonster.data.name;
       this.log(`🔥 ${player.nickname} sacrificou ${name} para o Cemitério.`);
@@ -296,15 +304,8 @@ export class DuelMatchSession {
       return false;
     }
 
-    // Validação de cartas mágicas baixadas no campo (spellTrapZones):
-    // Cartas baixadas só podem ser ativadas em turnos posteriores (turnSet < currentTurn)
-    if (fromZoneIndex !== null && typeof cardInstance.turnSet === 'number') {
-      if (cardInstance.turnSet >= this.matchState.currentTurn) {
-        this.log('⏳ Cartas Mágicas baixadas não podem ser ativadas no mesmo turno em que foram colocadas no campo.');
-        return false;
-      }
-    }
-
+    // Official Yu-Gi-Oh! rule: Set Normal Spells can be activated on the same turn they were set
+    // (only Traps must wait until a subsequent turn).
     const cardType = cardInstance.data.type.toLowerCase();
     if (!cardType.includes('spell') && !cardType.includes('mágica')) {
       this.log('Apenas Cartas Mágicas podem ser ativadas diretamente.');
@@ -313,6 +314,51 @@ export class DuelMatchSession {
 
     const effectDef = cardInstance.data.effectDefinition;
     const action = effectDef?.action;
+    const isRaigeki =
+      action === 'DESTROY_OPPONENT_MONSTERS' ||
+      action === 'DESTROY_ALL_OPPONENT_MONSTERS' ||
+      action === 'RAIGEKI' ||
+      cardInstance.data.id === '12580477';
+
+    // Validate activation legality before consuming the card to prevent wasted casts
+    if (action === 'DRAW_CARDS') {
+      const requiredDraws = Math.max(1, Number(effectDef?.value ?? 2));
+      if (player.deck.length < requiredDraws) {
+        this.log(`Você precisa de pelo menos ${requiredDraws} cartas no Deck para ativar ${cardInstance.data.namePt || cardInstance.data.name}.`);
+        return false;
+      }
+    } else if (action === 'DESTROY_ALL_MONSTERS') {
+      const anyMonsterOnField =
+        player.monsterZones.some((m) => m !== null) ||
+        opponent.monsterZones.some((m) => m !== null);
+      if (!anyMonsterOnField) {
+        this.log('Não há monstros no campo para destruir.');
+        return false;
+      }
+    } else if (isRaigeki) {
+      if (!opponent.monsterZones.some((m) => m !== null)) {
+        this.log('O oponente não controla monstros para destruir.');
+        return false;
+      }
+    } else if (action === 'DESTROY_LOWEST_ATK_MONSTER') {
+      if (!opponent.monsterZones.some((m) => m !== null && !m.isFaceDown)) {
+        this.log('O oponente não controla monstros com a face para cima para destruir.');
+        return false;
+      }
+    } else if (action === 'DESTROY_SPELL_TRAP') {
+      const oppSpellTraps = opponent.spellTrapZones.filter((st): st is CardInstance => st !== null);
+      if (oppSpellTraps.length === 0) {
+        this.log('O oponente não possui Cartas Mágicas ou Armadilhas no campo.');
+        return false;
+      }
+      if (selectedTargetUids && selectedTargetUids.length > 0) {
+        const hasValidTarget = oppSpellTraps.some((st) => selectedTargetUids.includes(st.uid));
+        if (!hasValidTarget) {
+          this.log('Selecione um alvo válido na Zona de Magia/Armadilha do oponente.');
+          return false;
+        }
+      }
+    }
 
     // Remove card from hand or zone
     if (handIndex !== -1) {
@@ -342,6 +388,7 @@ export class DuelMatchSession {
           cardInstance,
           player,
           opponent,
+          targetUids: selectedTargetUids,
           logFn: (msg) => this.log(msg),
         },
         (c, own, opp) => this.getEffectiveAttack(c, own, opp)
@@ -396,12 +443,7 @@ export class DuelMatchSession {
         targetUids: selectedTargetUids,
         logFn: (msg) => this.log(msg),
       });
-    } else if (
-      action === 'DESTROY_OPPONENT_MONSTERS' ||
-      action === 'DESTROY_ALL_OPPONENT_MONSTERS' ||
-      action === 'RAIGEKI' ||
-      cardInstance.data.id === '12580477'
-    ) {
+    } else if (isRaigeki) {
       ACTION_HANDLERS.DESTROY_OPPONENT_MONSTERS({
         cardInstance,
         player,
@@ -458,7 +500,58 @@ export class DuelMatchSession {
   }
 
   /**
-   * Checks whether the defender has a set summon-reaction Trap ready to trigger against a summoned monster:
+   * Returns all face-up opponent monsters tied for the lowest effective ATK (used by Fissure tie-break selection).
+   */
+  public getLowestAtkOpponentMonsters(
+    casterPlayerId: string
+  ): { card: CardInstance; zoneIndex: number; effectiveAtk: number }[] {
+    const caster = this.player1.id === casterPlayerId ? this.player1 : this.player2;
+    const opponent = this.player1.id === casterPlayerId ? this.player2 : this.player1;
+
+    const faceUp = opponent.monsterZones
+      .map((card, zoneIndex) =>
+        card && !card.isFaceDown
+          ? { card, zoneIndex, effectiveAtk: this.getEffectiveAttack(card, opponent, caster) }
+          : null
+      )
+      .filter(
+        (item): item is { card: CardInstance; zoneIndex: number; effectiveAtk: number } =>
+          item !== null
+      );
+
+    if (faceUp.length === 0) return [];
+    const minAtk = Math.min(...faceUp.map((item) => item.effectiveAtk));
+    return faceUp.filter((item) => item.effectiveAtk === minAtk);
+  }
+
+  private isReadyTrapHoleCard(card: CardInstance | null, effectiveAtk: number): boolean {
+    if (!card || !card.isFaceDown) return false;
+    if (typeof card.turnSet !== 'number' || card.turnSet >= this.matchState.currentTurn) return false;
+    const action = card.data.effectDefinition?.action;
+    const isSummonTrapCard =
+      action === 'TRAP_TRIGGER_ON_SUMMON' || action === 'DESTROY_SUMMONED_MONSTER';
+    if (!isSummonTrapCard) return false;
+    const minAtk = card.data.effectDefinition?.minAtk ?? 1000;
+    return effectiveAtk >= minAtk;
+  }
+
+  private isReadyMirrorForceCard(card: CardInstance | null): boolean {
+    if (!card || !card.isFaceDown) return false;
+    if (typeof card.turnSet !== 'number' || card.turnSet >= this.matchState.currentTurn) return false;
+    const action = card.data.effectDefinition?.action;
+    return (
+      action === 'TRIGGER_ON_ATTACK_MIRROR_FORCE' ||
+      action === 'TRIGGER_MIRROR_FORCE' ||
+      action === 'MIRROR_FORCE' ||
+      action === 'DESTROY_ALL_ATTACK_POSITION_MONSTERS' ||
+      action === 'DESTROY_ATTACK_POSITION_MONSTERS' ||
+      card.data.id === '44095762'
+    );
+  }
+
+  /**
+   * Checks whether the defender has a set summon-reaction Trap ready to trigger against a face-up summoned/flip-summoned monster:
+   * - Target monster must be face-up.
    * - Must have a face-down trap with action TRAP_TRIGGER_ON_SUMMON or DESTROY_SUMMONED_MONSTER set with turnSet < currentTurn.
    * - Target monster must have effective ATK >= minAtk (defaults to 1000).
    */
@@ -466,25 +559,17 @@ export class DuelMatchSession {
     targetMonster: CardInstance,
     defenderPlayerId: string
   ): { canActivate: boolean; trapZoneIndex: number } {
+    if (!targetMonster || targetMonster.isFaceDown) {
+      return { canActivate: false, trapZoneIndex: -1 };
+    }
+
     const defender = this.player1.id === defenderPlayerId ? this.player1 : this.player2;
     const attacker = this.player1.id === defenderPlayerId ? this.player2 : this.player1;
-
     const effectiveAtk = this.getEffectiveAttack(targetMonster, attacker, defender);
 
-    const trapZoneIndex = defender.spellTrapZones.findIndex((card) => {
-      if (!card || !card.isFaceDown) return false;
-      if (typeof card.turnSet !== 'number' || card.turnSet >= this.matchState.currentTurn) return false;
-
-      const action = card.data.effectDefinition?.action;
-      const isSummonTrapCard =
-        action === 'TRAP_TRIGGER_ON_SUMMON' ||
-        action === 'DESTROY_SUMMONED_MONSTER';
-
-      if (!isSummonTrapCard) return false;
-
-      const minAtk = card.data.effectDefinition?.minAtk ?? 1000;
-      return effectiveAtk >= minAtk;
-    });
+    const trapZoneIndex = defender.spellTrapZones.findIndex((card) =>
+      this.isReadyTrapHoleCard(card, effectiveAtk)
+    );
 
     if (trapZoneIndex === -1) {
       return { canActivate: false, trapZoneIndex: -1 };
@@ -494,9 +579,8 @@ export class DuelMatchSession {
   }
 
   /**
-   * Activates a summon-reaction Trap (e.g. Trap Hole) in response to a summoned monster:
-   * Sends the Trap to the defender's GY, destroys the summoned monster sending it to the GY,
-   * and records everything in the duel log.
+   * Activates a summon-reaction Trap (e.g. Trap Hole) in response to a summoned or flip-summoned monster.
+   * Strictly validates that the card at `trapZoneIndex` itself is a ready Trap Hole.
    */
   public activateTrapHole(
     defenderPlayerId: string,
@@ -525,14 +609,14 @@ export class DuelMatchSession {
     }
 
     const summonedMonster = attacker.monsterZones[summonedMonsterZoneIndex];
-    if (!summonedMonster) {
-      this.log('Nenhum monstro na zona indicada para ser destruído por Trap Hole.');
+    if (!summonedMonster || summonedMonster.isFaceDown) {
+      this.log('Nenhum monstro com a face para cima na zona indicada para ser destruído por Trap Hole.');
       return false;
     }
 
-    const { canActivate } = this.canActivateTrapHole(summonedMonster, defenderPlayerId);
-    if (!canActivate) {
-      this.log('Condições para ativação de Trap Hole não atendidas.');
+    const effectiveAtk = this.getEffectiveAttack(summonedMonster, attacker, defender);
+    if (!this.isReadyTrapHoleCard(trapCard, effectiveAtk)) {
+      this.log('Condições para ativação de Trap Hole não atendidas na zona selecionada.');
       return false;
     }
 
@@ -574,20 +658,9 @@ export class DuelMatchSession {
       return { canActivate: false, trapZoneIndex: -1 };
     }
 
-    const trapZoneIndex = defender.spellTrapZones.findIndex((card) => {
-      if (!card || !card.isFaceDown) return false;
-      if (typeof card.turnSet !== 'number' || card.turnSet >= this.matchState.currentTurn) return false;
-
-      const action = card.data.effectDefinition?.action;
-      return (
-        action === 'TRIGGER_ON_ATTACK_MIRROR_FORCE' ||
-        action === 'TRIGGER_MIRROR_FORCE' ||
-        action === 'MIRROR_FORCE' ||
-        action === 'DESTROY_ALL_ATTACK_POSITION_MONSTERS' ||
-        action === 'DESTROY_ATTACK_POSITION_MONSTERS' ||
-        card.data.id === '44095762'
-      );
-    });
+    const trapZoneIndex = defender.spellTrapZones.findIndex((card) =>
+      this.isReadyMirrorForceCard(card)
+    );
 
     if (trapZoneIndex === -1) {
       return { canActivate: false, trapZoneIndex: -1 };
@@ -597,9 +670,8 @@ export class DuelMatchSession {
   }
 
   /**
-   * Activates Mirror Force from the defender's spell/trap zone:
-   * Sends the Trap to the defender's GY, destroys all opponent monsters in ATTACK position,
-   * and records everything in the duel log.
+   * Activates Mirror Force from the defender's spell/trap zone.
+   * Strictly validates that the card at `trapZoneIndex` itself is a ready Mirror Force.
    */
   public activateMirrorForce(
     defenderPlayerId: string,
@@ -621,9 +693,11 @@ export class DuelMatchSession {
       return false;
     }
 
-    const { canActivate } = this.canActivateMirrorForce(defenderPlayerId);
-    if (!canActivate) {
-      this.log('Condições para ativação de Força do Espelho não atendidas.');
+    const hasAttackingMonsters = attacker.monsterZones.some(
+      (m) => m !== null && m.position === 'ATTACK'
+    );
+    if (!hasAttackingMonsters || !this.isReadyMirrorForceCard(trapCard)) {
+      this.log('Condições para ativação de Força do Espelho não atendidas na zona selecionada.');
       return false;
     }
 
@@ -728,7 +802,6 @@ export class DuelMatchSession {
       action === 'PREVENT_BATTLE_DAMAGE' ||
       action === 'WABOKU' ||
       trapCard.data.id === '12607053' ||
-      trapCard.data.id === '25833572' ||
       trapCard.data.name.toLowerCase() === 'waboku';
 
     if (!isWaboku) {
@@ -754,6 +827,27 @@ export class DuelMatchSession {
     });
 
     return true;
+  }
+
+  /**
+   * Checks whether the specified player has a set Reinforcements (BOOST_ATK_TRAP) or
+   * Castle Walls (BOOST_DEF_TRAP) ready to activate (turnSet < currentTurn).
+   */
+  public canActivateBoostTrap(
+    playerId: string,
+    boostAction: 'BOOST_ATK_TRAP' | 'BOOST_DEF_TRAP'
+  ): { canActivate: boolean; trapZoneIndex: number; card?: CardInstance } {
+    if (this.matchState.isGameOver) return { canActivate: false, trapZoneIndex: -1 };
+    const player = this.player1.id === playerId ? this.player1 : this.player2;
+    const trapZoneIndex = player.spellTrapZones.findIndex((card) => {
+      if (!card || !card.isFaceDown) return false;
+      if (typeof card.turnSet !== 'number' || card.turnSet >= this.matchState.currentTurn) {
+        return false;
+      }
+      return card.data.effectDefinition?.action === boostAction;
+    });
+    if (trapZoneIndex === -1) return { canActivate: false, trapZoneIndex: -1 };
+    return { canActivate: true, trapZoneIndex, card: player.spellTrapZones[trapZoneIndex]! };
   }
 
   /**
@@ -886,7 +980,6 @@ export class DuelMatchSession {
       action === 'PREVENT_BATTLE_DAMAGE' ||
       action === 'WABOKU' ||
       trapCard.data.id === '12607053' ||
-      trapCard.data.id === '25833572' ||
       trapCard.data.name.toLowerCase() === 'waboku'
     ) {
       this.isWabokuActiveForPlayerId = trapOwner.id;
@@ -905,21 +998,27 @@ export class DuelMatchSession {
         logFn: (msg) => this.log(msg),
       });
     } else if (action === 'BOOST_ATK_TRAP') {
-      ACTION_HANDLERS.BOOST_ATK_TRAP({
+      const res = ACTION_HANDLERS.BOOST_ATK_TRAP({
         cardInstance: trapCard,
         player: trapOwner,
         opponent,
         targetUids: targetMonsterUid ? [targetMonsterUid] : undefined,
         logFn: (msg) => this.log(msg),
       });
+      if (!res.targetMonsterUid || res.boost <= 0) {
+        return false;
+      }
     } else if (action === 'BOOST_DEF_TRAP') {
-      ACTION_HANDLERS.BOOST_DEF_TRAP({
+      const res = ACTION_HANDLERS.BOOST_DEF_TRAP({
         cardInstance: trapCard,
         player: trapOwner,
         opponent,
         targetUids: targetMonsterUid ? [targetMonsterUid] : undefined,
         logFn: (msg) => this.log(msg),
       });
+      if (!res.targetMonsterUid || res.boost <= 0) {
+        return false;
+      }
     } else {
       const cardName = trapCard.data.namePt || trapCard.data.name;
       this.log(`🪤 ${trapOwner.nickname} ativou a Carta Armadilha ${cardName}!`);
@@ -1085,7 +1184,7 @@ export class DuelMatchSession {
     owner: PlayerDuelState,
     opponent: PlayerDuelState
   ): number {
-    let effectiveAtk = cardInstance.data.attack;
+    let effectiveAtk = (cardInstance.data.attack ?? 0) + (cardInstance.tempAtkBoost ?? 0);
 
     if (
       cardInstance.data.effectDefinition?.action === 'BOOST_ATK' ||
@@ -1100,6 +1199,13 @@ export class DuelMatchSession {
     }
 
     return effectiveAtk;
+  }
+
+  /**
+   * Calculates the dynamic effective DEF of a monster on the field, including temporary end-of-turn boosts (e.g. Castle Walls).
+   */
+  public getEffectiveDefense(cardInstance: CardInstance): number {
+    return (cardInstance.data.defense ?? 0) + (cardInstance.tempDefBoost ?? 0);
   }
 
   /**
@@ -1426,7 +1532,7 @@ export class DuelMatchSession {
       name: attackerName,
       level: attackingCard.data.level,
       attack: attackerEffectiveAtk,
-      defense: defendingCard.data.defense,
+      defense: this.getEffectiveDefense(attackingCard),
       position: attackingCard.position,
     };
 
@@ -1435,7 +1541,7 @@ export class DuelMatchSession {
       name: defenderName,
       level: defendingCard.data.level,
       attack: defenderEffectiveAtk,
-      defense: defendingCard.data.defense,
+      defense: this.getEffectiveDefense(defendingCard),
       position: defendingCard.position,
     };
 
@@ -1449,6 +1555,9 @@ export class DuelMatchSession {
 
     if (shouldDestroyAttacker) {
       attackerPlayer.monsterZones[attackerZoneIndex] = null;
+      attackingCard.isFaceDown = false;
+      attackingCard.tempAtkBoost = 0;
+      attackingCard.tempDefBoost = 0;
       attackerPlayer.graveyard.push(attackingCard);
       this.log(`💥 ${attackerName} foi destruído e enviado ao Cemitério!`);
     } else if (result.attackerDestroyed && isAttackerWaboku) {
@@ -1457,6 +1566,9 @@ export class DuelMatchSession {
 
     if (shouldDestroyDefender) {
       defenderPlayer.monsterZones[targetZoneIndex] = null;
+      defendingCard.isFaceDown = false;
+      defendingCard.tempAtkBoost = 0;
+      defendingCard.tempDefBoost = 0;
       defenderPlayer.graveyard.push(defendingCard);
       attackingCard.monstersDestroyedCount = (attackingCard.monstersDestroyedCount || 0) + 1;
       this.log(`💥 ${defenderName} foi destruído e enviado ao Cemitério! (${attackerName} já destruiu ${attackingCard.monstersDestroyedCount} monstros)`);
@@ -1511,7 +1623,7 @@ export class DuelMatchSession {
     this.pendingDamageShieldForPlayerId = null;
     this.isWabokuActiveForPlayerId = null;
 
-    // Reset flags de turno
+    // Reset flags de turno e expiração de bônus temporários (Reinforcements / Castle Walls) em ambos os campos
     const player = this.getActivePlayer();
     player.hasNormalSummonedThisTurn = false;
     player.monsterZones.forEach((m) => {
@@ -1521,6 +1633,14 @@ export class DuelMatchSession {
         m.hasUsedEffectThisTurn = false;
       }
     });
+    for (const p of [this.player1, this.player2]) {
+      p.monsterZones.forEach((m) => {
+        if (m) {
+          m.tempAtkBoost = 0;
+          m.tempDefBoost = 0;
+        }
+      });
+    }
 
     // Alterna o jogador ativo
     const previousPlayer = this.getActivePlayer();

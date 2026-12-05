@@ -332,11 +332,39 @@ export const getActiveDeckForDuel = (nickname?: string): { deckName: string; car
   const allDecks = getAllUserDecks(nickname);
   const activeDeck = allDecks.find((d) => d.isActive) || allDecks[0];
 
+  // Re-hydrate stored cards with canonical catalog effect metadata (normalizing leading zeros, e.g. Trap Hole 04206964)
+  const catalogByKey = new Map<string, CardData>();
+  for (const card of getAllCatalogCards()) {
+    const rawId = String(card.id).trim();
+    const stripped = rawId.replace(/^0+/, '');
+    catalogByKey.set(rawId, card);
+    if (stripped) catalogByKey.set(stripped, card);
+  }
+
   const expanded: CardData[] = [];
   for (const entry of activeDeck.cards) {
     const qty = Math.min(DeckService.MAX_COPIES_PER_CARD, Math.max(0, entry.quantity));
+    const rawId = String(entry.card.id).trim();
+    const canonical =
+      catalogByKey.get(rawId) || catalogByKey.get(rawId.replace(/^0+/, ''));
+    const hydrated: CardData = canonical
+      ? {
+          ...entry.card,
+          namePt: canonical.namePt ?? entry.card.namePt,
+          description: canonical.description || entry.card.description,
+          descriptionPt: canonical.descriptionPt ?? entry.card.descriptionPt,
+          effectType: canonical.effectType ?? entry.card.effectType,
+          effectDefinition: canonical.effectDefinition
+            ? { ...canonical.effectDefinition }
+            : entry.card.effectDefinition,
+        }
+      : { ...entry.card };
+
     for (let i = 0; i < qty; i++) {
-      expanded.push(entry.card);
+      expanded.push({
+        ...hydrated,
+        effectDefinition: hydrated.effectDefinition ? { ...hydrated.effectDefinition } : undefined,
+      });
     }
   }
 

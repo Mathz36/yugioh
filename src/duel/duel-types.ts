@@ -63,6 +63,8 @@ export interface CardInstance {
   hasUsedEffectThisTurn?: boolean;
   isFaceDown?: boolean;
   turnSet?: number;
+  tempAtkBoost?: number;
+  tempDefBoost?: number;
 }
 
 export interface PlayerDuelState {

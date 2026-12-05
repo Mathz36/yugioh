@@ -47,6 +47,7 @@ export interface DuelArena3DProps {
   validSummonZones?: number[];
   validSpellTrapZones?: number[];
   tacticalTargetUids?: string[];
+  selectableTargetUids?: string[];
   lungingZone?: {
     isPlayer: boolean;
     zoneIndex: number;
@@ -607,6 +608,7 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
   validSummonZones = [],
   validSpellTrapZones = [],
   tacticalTargetUids = [],
+  selectableTargetUids = [],
   lungingZone,
   slamZone,
   targetHitZone,
@@ -2006,10 +2008,14 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
     ...opponentMonsters,
     ...opponentSpellTraps,
   ]
-    .map((c) => (c ? `${c.uid}:${c.position}:${c.isFaceDown}` : 'none'))
+    .map((c) =>
+      c
+        ? `${c.uid}:${c.position}:${c.isFaceDown}:${c.tempAtkBoost ?? 0}:${c.tempDefBoost ?? 0}`
+        : 'none'
+    )
     .join('|');
   const destroyedSignature = destroyedCardUids.join('|');
-  const targetsSignature = tacticalTargetUids.join('|');
+  const targetsSignature = `${tacticalTargetUids.join('|')}::${selectableTargetUids.join('|')}`;
 
   // 3. Synchronize 3D Player Hand & Opponent Hand in Straight Horizontal Lines
   useEffect(() => {
@@ -2436,8 +2442,15 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
       const isFaceDown = Boolean(card.isFaceDown);
       const isDefense = card.position === 'DEFENSE';
       const isTacticalTarget = tacticalTargetUids.includes(uid);
+      const isSelectableTarget = selectableTargetUids.includes(uid);
       const isAttacker = isPlayer && zoneType === 'MONSTER' && selectedAttackerZone === index;
-      const sideHex = isAttacker ? 0xb91c1c : isTacticalTarget ? 0xd97706 : 0x1c1917;
+      const sideHex = isAttacker
+        ? 0xb91c1c
+        : isTacticalTarget
+        ? 0x10b981
+        : isSelectableTarget
+        ? 0xd97706
+        : 0x1c1917;
       const targetRotY = isDefense ? Math.PI / 2 : !isPlayer ? Math.PI : 0;
       const frontTex = getCardFaceTexture(card);
 
@@ -2545,6 +2558,10 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
       isDefense: boolean;
       isFaceDown: boolean;
       isAttacker: boolean;
+      isBuffed?: boolean;
+      isSelectable?: boolean;
+      isSelectedTarget?: boolean;
+      isSpellTrapTarget?: boolean;
     }[] = [];
 
     const addMonsterPill = (card: CardInstance | null, idx: number, isPlayer: boolean) => {
@@ -2555,42 +2572,106 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
       const isFaceDown = Boolean(card.isFaceDown);
       const isDefense = card.position === 'DEFENSE';
       const isAttacker = isPlayer && selectedAttackerZone === idx;
+      const isSelectedTarget = tacticalTargetUids.includes(card.uid);
+      const isSelectable = selectableTargetUids.includes(card.uid);
 
       if (isFaceDown && !isPlayer) {
         pills.push({
           key: card.uid,
           left: pos.left,
           top: pos.top,
-          label: languagePt ? 'OCULTO' : 'HIDDEN',
+          label: isSelectedTarget
+            ? languagePt
+              ? 'SELECIONADO'
+              : 'SELECTED'
+            : isSelectable
+            ? languagePt
+              ? 'ALVO'
+              : 'TARGET'
+            : languagePt
+            ? 'OCULTO'
+            : 'HIDDEN',
           isPlayer,
           isDefense,
           isFaceDown,
           isAttacker,
+          isSelectable,
+          isSelectedTarget,
         });
       } else {
         const displayName = languagePt && card.data.namePt ? card.data.namePt : card.data.name;
+        const atkBoost = card.tempAtkBoost ?? 0;
+        const defBoost = card.tempDefBoost ?? 0;
+        const shownAtk = (card.data.attack ?? 0) + atkBoost;
+        const shownDef = (card.data.defense ?? 0) + defBoost;
         pills.push({
           key: card.uid,
           left: pos.left,
           top: pos.top,
-          label: `${card.data.attack ?? 0} / ${card.data.defense ?? 0}`,
-          subLabel: displayName.length > 14 ? displayName.slice(0, 12) + '…' : displayName,
+          label: `${shownAtk} / ${shownDef}`,
+          subLabel: isSelectedTarget
+            ? languagePt
+              ? 'SELECIONADO'
+              : 'SELECTED'
+            : isSelectable
+            ? languagePt
+              ? 'CLIQUE (ALVO)'
+              : 'CLICK (TARGET)'
+            : displayName.length > 14
+            ? displayName.slice(0, 12) + '…'
+            : displayName,
           isPlayer,
           isDefense,
           isFaceDown,
           isAttacker,
+          isBuffed: atkBoost > 0 || defBoost > 0,
+          isSelectable,
+          isSelectedTarget,
         });
       }
     };
 
+    const addOpponentSpellTrapTargetPill = (card: CardInstance | null, idx: number) => {
+      if (!card || destroyedCardUids.includes(card.uid)) return;
+      const isSelectedTarget = tacticalTargetUids.includes(card.uid);
+      const isSelectable = selectableTargetUids.includes(card.uid);
+      if (!isSelectedTarget && !isSelectable) return;
+      const x = (idx - 2) * ZONE_SPACING_X;
+      const z = Z_OPPONENT_ST + 0.82;
+      const pos = projectToScreenPercent(x, 0.12, z);
+      pills.push({
+        key: card.uid,
+        left: pos.left,
+        top: pos.top,
+        label: isSelectedTarget
+          ? languagePt
+            ? 'DESTRUIR M/A'
+            : 'DESTROY S/T'
+          : languagePt
+          ? 'ALVO M/A'
+          : 'TARGET S/T',
+        isPlayer: false,
+        isDefense: false,
+        isFaceDown: Boolean(card.isFaceDown),
+        isAttacker: false,
+        isSelectable,
+        isSelectedTarget,
+        isSpellTrapTarget: true,
+      });
+    };
+
     playerMonsters.forEach((c, idx) => addMonsterPill(c, idx, true));
     opponentMonsters.forEach((c, idx) => addMonsterPill(c, idx, false));
+    opponentSpellTraps.forEach((c, idx) => addOpponentSpellTrapTargetPill(c, idx));
 
     return pills;
   }, [
     playerMonsters,
     opponentMonsters,
+    opponentSpellTraps,
+    fieldZonesSignature,
     destroyedSignature,
+    targetsSignature,
     selectedAttackerZone,
     languagePt,
     projectToScreenPercent,
@@ -2692,12 +2773,13 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
         ))}
 
         {tacticalPills.map((pill) => {
-          const isVisible = isTacticalPillVisible(
-            pill.key,
-            hoveredCardUid,
-            pill.isAttacker,
-            tacticalTargetUids
-          );
+          const isVisible =
+            isTacticalPillVisible(
+              pill.key,
+              hoveredCardUid,
+              pill.isAttacker,
+              tacticalTargetUids
+            ) || Boolean(pill.isSelectable);
 
           return (
             <div
@@ -2706,8 +2788,14 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
               className={`-translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center rounded border px-1.5 py-0.5 text-[clamp(7.5px,1.35vh,10px)] font-mono backdrop-blur-md shadow-lg transition-all duration-200 pointer-events-none select-none whitespace-nowrap ${
                 isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
               } ${
-                pill.isAttacker
+                pill.isSelectedTarget
+                  ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/70'
+                  : pill.isSelectable
+                  ? 'bg-amber-950/95 border-amber-400 text-amber-200 animate-pulse'
+                  : pill.isAttacker
                   ? 'bg-red-950/90 border-red-700/80 text-red-200'
+                  : pill.isBuffed
+                  ? 'bg-emerald-950/90 border-emerald-600/80 text-emerald-300'
                   : pill.isDefense
                   ? 'bg-[#141210]/90 border-stone-600/80 text-stone-200'
                   : 'bg-[#141210]/90 border-amber-800/70 text-amber-200'

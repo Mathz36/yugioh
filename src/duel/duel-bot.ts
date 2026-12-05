@@ -363,6 +363,111 @@ export class DuelBot {
     return { activated: false, destroyedUids: [] };
   }
 
+  /**
+   * Evaluates whether the AI Bot (player2) should activate a ready Waboku in response to an incoming attack.
+   */
+  public static shouldBotActivateWaboku(
+    session: DuelMatchSession,
+    attackerZoneIndex: number,
+    targetZoneIndex: number | null
+  ): { shouldActivate: boolean; trapZoneIndex: number; trapCard?: CardInstance } {
+    const bot = session.player2;
+    const player = session.player1;
+    if (session.isWabokuActiveForPlayerId === bot.id) {
+      return { shouldActivate: false, trapZoneIndex: -1 };
+    }
+    const check = session.canActivateWaboku(bot.id);
+    if (!check.canActivate || check.trapZoneIndex === -1) {
+      return { shouldActivate: false, trapZoneIndex: -1 };
+    }
+    const attacker = player.monsterZones[attackerZoneIndex];
+    if (!attacker) return { shouldActivate: false, trapZoneIndex: -1 };
+    const atkEff = session.getEffectiveAttack(attacker, player, bot);
+
+    if (targetZoneIndex === null) {
+      const worthBlocking = atkEff >= 1000 || atkEff >= bot.lifePoints;
+      return worthBlocking
+        ? {
+            shouldActivate: true,
+            trapZoneIndex: check.trapZoneIndex,
+            trapCard: bot.spellTrapZones[check.trapZoneIndex] ?? undefined,
+          }
+        : { shouldActivate: false, trapZoneIndex: -1 };
+    }
+
+    const defender = bot.monsterZones[targetZoneIndex];
+    if (!defender) return { shouldActivate: false, trapZoneIndex: -1 };
+    const wouldDestroy =
+      defender.position === 'ATTACK'
+        ? atkEff >= session.getEffectiveAttack(defender, bot, player)
+        : atkEff > session.getEffectiveDefense(defender);
+    return wouldDestroy
+      ? {
+          shouldActivate: true,
+          trapZoneIndex: check.trapZoneIndex,
+          trapCard: bot.spellTrapZones[check.trapZoneIndex] ?? undefined,
+        }
+      : { shouldActivate: false, trapZoneIndex: -1 };
+  }
+
+  /**
+   * Evaluates whether the AI Bot (player2) should activate Reinforcements or Castle Walls on its attacked face-up monster.
+   */
+  public static findBotBoostTrapReaction(
+    session: DuelMatchSession,
+    attackerZoneIndex: number,
+    targetZoneIndex: number | null
+  ): {
+    shouldActivate: boolean;
+    action?: 'BOOST_ATK_TRAP' | 'BOOST_DEF_TRAP';
+    trapCard?: CardInstance;
+    targetMonster?: CardInstance;
+    boost?: number;
+  } {
+    if (targetZoneIndex === null) return { shouldActivate: false };
+    const bot = session.player2;
+    const player = session.player1;
+    const attacker = player.monsterZones[attackerZoneIndex];
+    const defender = bot.monsterZones[targetZoneIndex];
+    if (!attacker || !defender || defender.isFaceDown) return { shouldActivate: false };
+
+    const atkEff = session.getEffectiveAttack(attacker, player, bot);
+
+    if (defender.position === 'ATTACK') {
+      const check = session.canActivateBoostTrap(bot.id, 'BOOST_ATK_TRAP');
+      if (check.canActivate && check.card) {
+        const boost = Number(check.card.data.effectDefinition?.value ?? 500);
+        const defAtk = session.getEffectiveAttack(defender, bot, player);
+        if (atkEff >= defAtk && defAtk + boost >= atkEff) {
+          return {
+            shouldActivate: true,
+            action: 'BOOST_ATK_TRAP',
+            trapCard: check.card,
+            targetMonster: defender,
+            boost,
+          };
+        }
+      }
+    } else if (defender.position === 'DEFENSE') {
+      const check = session.canActivateBoostTrap(bot.id, 'BOOST_DEF_TRAP');
+      if (check.canActivate && check.card) {
+        const boost = Number(check.card.data.effectDefinition?.value ?? 500);
+        const defVal = session.getEffectiveDefense(defender);
+        if (atkEff > defVal && defVal + boost >= atkEff) {
+          return {
+            shouldActivate: true,
+            action: 'BOOST_DEF_TRAP',
+            trapCard: check.card,
+            targetMonster: defender,
+            boost,
+          };
+        }
+      }
+    }
+
+    return { shouldActivate: false };
+  }
+
   public static evaluateAndSummon(session: DuelMatchSession): { summonedCard: CardInstance; zoneIndex: number } | null {
     const bot = session.getActivePlayer();
 
@@ -463,7 +568,7 @@ export class DuelBot {
         const vulnerableTarget = opponentMonsters.find(
           (target) =>
             (target.card.position === 'ATTACK' && attackerAtk > session.getEffectiveAttack(target.card, opponent, bot)) ||
-            (target.card.position === 'DEFENSE' && attackerAtk > target.card.data.defense)
+            (target.card.position === 'DEFENSE' && attackerAtk > session.getEffectiveDefense(target.card))
         );
 
         if (vulnerableTarget) {

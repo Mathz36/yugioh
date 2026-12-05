@@ -612,8 +612,8 @@ export const CLASSIC_CARDS: Record<string, CardData> = {
     level: 0,
     attack: 0,
     defense: 0,
-    description: 'Target 1 face-up Spell, or 1 Set Spell/Trap, on the field; destroy that target if it is a Spell.',
-    descriptionPt: 'Escolha 1 Magia com a face para cima ou 1 Magia/Armadilha Baixada no campo; destrua aquele alvo se for uma Magia.',
+    description: 'Target 1 Spell or Trap Card your opponent controls; destroy that target.',
+    descriptionPt: 'Escolha 1 Carta Mágica ou Armadilha que seu oponente controla; destrua o alvo.',
     imageUrl: 'https://images.ygoprodeck.com/images/cards/19159413.jpg',
     effectType: 'NORMAL',
     effectDefinition: {

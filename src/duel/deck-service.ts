@@ -572,9 +572,17 @@ export class DeckService {
   }
 
   private resolveCardData(cardId: string, fallbackRow?: Record<string, any>): CardData {
-    const classic = CLASSIC_CARD_BY_ID.get(String(cardId));
+    const rawKey = String(cardId).trim();
+    const strippedKey = rawKey.replace(/^0+/, '');
+    const classic =
+      CLASSIC_CARD_BY_ID.get(rawKey) ||
+      (strippedKey ? CLASSIC_CARD_BY_ID.get(strippedKey) : undefined) ||
+      (strippedKey ? CLASSIC_CARD_BY_ID.get(strippedKey.padStart(8, '0')) : undefined);
     if (classic) {
-      return { ...classic };
+      return {
+        ...classic,
+        effectDefinition: classic.effectDefinition ? { ...classic.effectDefinition } : undefined,
+      };
     }
 
     if (fallbackRow) {
@@ -681,7 +689,20 @@ export class DeckService {
     const rawEntries = Array.isArray(record.cards) ? record.cards : [];
     const entries: DeckCardEntry[] = rawEntries.map((entry) => {
       const cId = String(entry.cardId || entry.card?.id || '');
-      const cardData = entry.card || this.resolveCardData(cId);
+      const canonical = this.resolveCardData(cId);
+      const cardData: CardData = entry.card
+        ? {
+            ...canonical,
+            ...entry.card,
+            description: canonical.effectDefinition ? canonical.description : entry.card.description,
+            descriptionPt: canonical.descriptionPt ?? entry.card.descriptionPt,
+            namePt: canonical.namePt ?? entry.card.namePt,
+            effectType: canonical.effectType ?? entry.card.effectType,
+            effectDefinition: canonical.effectDefinition
+              ? { ...canonical.effectDefinition }
+              : entry.card.effectDefinition,
+          }
+        : canonical;
       return {
         cardId: cId,
         quantity: entry.quantity,

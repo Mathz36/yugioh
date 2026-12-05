@@ -208,6 +208,7 @@ export const ACTION_HANDLERS = {
 
     for (const target of targetsToDestroy) {
       opponent.monsterZones[target.index] = null;
+      resetFieldTransientState(target.card);
       opponent.graveyard.push(target.card);
       const targetName = target.card.data.namePt || target.card.data.name;
       destroyedCardUids.push(target.card.uid);
@@ -272,6 +273,7 @@ export const ACTION_HANDLERS = {
 
     for (const target of targetsToReturn) {
       opponent.monsterZones[target.index] = null;
+      resetFieldTransientState(target.card);
       opponent.hand.push(target.card);
       const targetName = target.card.data.namePt || target.card.data.name;
       returnedCardUids.push(target.card.uid);
@@ -326,6 +328,7 @@ export const ACTION_HANDLERS = {
         if (monster) {
           destroyedUids.push(monster.uid);
           opponent.monsterZones[i] = null;
+          resetFieldTransientState(monster);
           opponent.graveyard.push(monster);
           const monName = monster.data.namePt || monster.data.name;
           logFn?.(`💥 Monstro do oponente ${monName} foi destruído pelo efeito do tempo!`);
@@ -338,8 +341,9 @@ export const ACTION_HANDLERS = {
         const monster = player.monsterZones[i];
         if (monster) {
           destroyedUids.push(monster.uid);
-          totalDestroyedAtk += monster.data.attack;
+          totalDestroyedAtk += monster.data.attack + (monster.tempAtkBoost ?? 0);
           player.monsterZones[i] = null;
+          resetFieldTransientState(monster);
           player.graveyard.push(monster);
           const monName = monster.data.namePt || monster.data.name;
           logFn?.(`💥 Seu monstro ${monName} foi destruído pela explosão temporal!`);
@@ -422,7 +426,7 @@ export const ACTION_HANDLERS = {
       const monster = opponent.monsterZones[i];
       if (monster) {
         opponent.monsterZones[i] = null;
-        monster.isFaceDown = false;
+        resetFieldTransientState(monster);
         opponent.graveyard.push(monster);
         destroyedCardUids.push(monster.uid);
         const name = monster.data.namePt || monster.data.name;
@@ -445,12 +449,13 @@ export const ACTION_HANDLERS = {
 
   /**
    * DESTROY_LOWEST_ATK_MONSTER: Destroys the opponent's face-up monster with the lowest ATK (e.g. Fissure).
+   * When multiple face-up opponent monsters tie for the lowest ATK, respects targetUids if it matches a tied candidate.
    */
   DESTROY_LOWEST_ATK_MONSTER(
     context: ActionExecutionContext,
     effectiveAtkFn?: (card: CardInstance, owner: PlayerDuelState, opp: PlayerDuelState) => number
   ): { destroyedCardUid?: string; destroyedName?: string } {
-    const { cardInstance, player, opponent, logFn } = context;
+    const { cardInstance, player, opponent, targetUids, logFn } = context;
     const cardName = cardInstance.data.namePt || cardInstance.data.name;
 
     // Face-up opponent monsters
@@ -463,12 +468,22 @@ export const ACTION_HANDLERS = {
       return {};
     }
 
-    const getAtk = effectiveAtkFn || ((c: CardInstance) => c.data.attack);
-    const lowest = [...faceUpMonsters].sort(
-      (a, b) => getAtk(a.card, opponent, player) - getAtk(b.card, opponent, player)
-    )[0];
+    const getAtk = effectiveAtkFn || ((c: CardInstance) => c.data.attack + (c.tempAtkBoost ?? 0));
+    const minAtk = Math.min(
+      ...faceUpMonsters.map((item) => getAtk(item.card, opponent, player))
+    );
+    const tiedLowest = faceUpMonsters.filter(
+      (item) => getAtk(item.card, opponent, player) === minAtk
+    );
+
+    const chosenFromTie =
+      targetUids && targetUids.length > 0
+        ? tiedLowest.find((item) => targetUids.includes(item.card.uid))
+        : undefined;
+    const lowest = chosenFromTie ?? tiedLowest[0];
 
     opponent.monsterZones[lowest.index] = null;
+    resetFieldTransientState(lowest.card);
     opponent.graveyard.push(lowest.card);
     const targetName = lowest.card.data.namePt || lowest.card.data.name;
 
@@ -499,6 +514,7 @@ export const ACTION_HANDLERS = {
 
     const targetMonster = opponent.monsterZones[zoneIdx]!;
     opponent.monsterZones[zoneIdx] = null;
+    resetFieldTransientState(targetMonster);
     opponent.graveyard.push(targetMonster);
     const targetName = targetMonster.data.namePt || targetMonster.data.name;
 
@@ -564,10 +580,13 @@ export const ACTION_HANDLERS = {
     if (targetUids && targetUids.length > 0) {
       const targetSet = new Set(targetUids.slice(0, maxTargets));
       targetsToDestroy = opponentSpellTraps.filter((item) => targetSet.has(item.card.uid));
+    } else {
+      targetsToDestroy = opponentSpellTraps.slice(0, maxTargets);
     }
 
     if (targetsToDestroy.length === 0) {
-      targetsToDestroy = opponentSpellTraps.slice(0, maxTargets);
+      logFn?.(`🌪️ ${cardName} não encontrou nenhum alvo válido na Zona de Magia/Armadilha do oponente.`);
+      return { destroyedCardUids: [], destroyedNames: [] };
     }
 
     const destroyedCardUids: string[] = [];
@@ -600,7 +619,7 @@ export const ACTION_HANDLERS = {
       const monster = opponent.monsterZones[i];
       if (monster && monster.position === 'ATTACK') {
         opponent.monsterZones[i] = null;
-        monster.isFaceDown = false;
+        resetFieldTransientState(monster);
         opponent.graveyard.push(monster);
         destroyedCardUids.push(monster.uid);
         const name = monster.data.namePt || monster.data.name;
@@ -669,51 +688,63 @@ export const ACTION_HANDLERS = {
   },
 
   /**
-   * BOOST_ATK_TRAP: Reinforcements (+500 ATK to target monster).
+   * BOOST_ATK_TRAP: Reinforcements (+500 temporary ATK until end of turn, never mutating card.data).
    */
   BOOST_ATK_TRAP(context: ActionExecutionContext): BoostTrapResult {
-    const { cardInstance, player, targetUids, logFn } = context;
+    const { cardInstance, player, opponent, targetUids, logFn } = context;
     const cardName = cardInstance.data.namePt || cardInstance.data.name;
     const boost = Number(cardInstance.data.effectDefinition?.value ?? 500);
 
-    const target = targetUids && targetUids.length > 0
-      ? player.monsterZones.find((m) => m?.uid === targetUids[0])
-      : player.monsterZones.find((m) => m !== null);
+    const target =
+      targetUids && targetUids.length > 0
+        ? player.monsterZones.find((m) => m?.uid === targetUids[0] && !m.isFaceDown) ||
+          opponent.monsterZones.find((m) => m?.uid === targetUids[0] && !m.isFaceDown)
+        : player.monsterZones.find((m) => m !== null && !m.isFaceDown);
 
     if (target) {
-      target.data.attack = (target.data.attack || 0) + boost;
+      target.tempAtkBoost = (target.tempAtkBoost ?? 0) + boost;
+      const effectiveAtk = (target.data.attack || 0) + target.tempAtkBoost;
       const targetName = target.data.namePt || target.data.name;
-      logFn?.(`🪤 ${cardName} aumentou o ATK de ${targetName} em +${boost}! Novo ATK: ${target.data.attack}.`);
+      logFn?.(`🪤 ${cardName} aumentou o ATK de ${targetName} em +${boost} até o fim do turno! Novo ATK: ${effectiveAtk}.`);
       return { targetMonsterUid: target.uid, boost };
     }
 
-    logFn?.(`🪤 ${cardName} foi ativado, mas não há monstros válidos para receber o bônus.`);
+    logFn?.(`🪤 ${cardName} foi ativado, mas não há monstros com a face para cima para receber o bônus.`);
     return { boost: 0 };
   },
 
   /**
-   * BOOST_DEF_TRAP: Castle Walls (+500 DEF to target monster).
+   * BOOST_DEF_TRAP: Castle Walls (+500 temporary DEF until end of turn, never mutating card.data).
    */
   BOOST_DEF_TRAP(context: ActionExecutionContext): BoostTrapResult {
-    const { cardInstance, player, targetUids, logFn } = context;
+    const { cardInstance, player, opponent, targetUids, logFn } = context;
     const cardName = cardInstance.data.namePt || cardInstance.data.name;
     const boost = Number(cardInstance.data.effectDefinition?.value ?? 500);
 
-    const target = targetUids && targetUids.length > 0
-      ? player.monsterZones.find((m) => m?.uid === targetUids[0])
-      : player.monsterZones.find((m) => m !== null);
+    const target =
+      targetUids && targetUids.length > 0
+        ? player.monsterZones.find((m) => m?.uid === targetUids[0] && !m.isFaceDown) ||
+          opponent.monsterZones.find((m) => m?.uid === targetUids[0] && !m.isFaceDown)
+        : player.monsterZones.find((m) => m !== null && !m.isFaceDown);
 
     if (target) {
-      target.data.defense = (target.data.defense || 0) + boost;
+      target.tempDefBoost = (target.tempDefBoost ?? 0) + boost;
+      const effectiveDef = (target.data.defense || 0) + target.tempDefBoost;
       const targetName = target.data.namePt || target.data.name;
-      logFn?.(`🪤 ${cardName} aumentou a DEF de ${targetName} em +${boost}! Nova DEF: ${target.data.defense}.`);
+      logFn?.(`🪤 ${cardName} aumentou a DEF de ${targetName} em +${boost} até o fim do turno! Nova DEF: ${effectiveDef}.`);
       return { targetMonsterUid: target.uid, boost };
     }
 
-    logFn?.(`🪤 ${cardName} foi ativado, mas não há monstros válidos para receber o bônus.`);
+    logFn?.(`🪤 ${cardName} foi ativado, mas não há monstros com a face para cima para receber o bônus.`);
     return { boost: 0 };
   },
 };
+
+function resetFieldTransientState(card: CardInstance): void {
+  card.isFaceDown = false;
+  card.tempAtkBoost = 0;
+  card.tempDefBoost = 0;
+}
 
 function destroyedUidsPush(
   destroyedCardUids: string[],
@@ -723,6 +754,7 @@ function destroyedUidsPush(
 ): void {
   destroyedCardUids.push(monster.uid);
   owner.monsterZones[zoneIdx] = null;
+  resetFieldTransientState(monster);
   owner.graveyard.push(monster);
 }
 

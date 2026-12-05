@@ -301,11 +301,11 @@ export function buildSpellTrapNotification(
       const boost = value ?? Number(card.effectDefinition?.value ?? 500);
       description = targetMonsterName
         ? languagePt
-          ? `${targetMonsterName} recebeu +${boost} de ATK!`
-          : `${targetMonsterName} gained +${boost} ATK!`
+          ? `${targetMonsterName} recebeu +${boost} de ATK até o fim do turno!`
+          : `${targetMonsterName} gained +${boost} ATK until end of turn!`
         : languagePt
-        ? `Bônus de +${boost} de ATK aplicado!`
-        : `+${boost} ATK boost applied!`;
+        ? `Bônus de +${boost} de ATK aplicado até o fim do turno!`
+        : `+${boost} ATK boost applied until end of turn!`;
       break;
     }
 
@@ -313,11 +313,11 @@ export function buildSpellTrapNotification(
       const boost = value ?? Number(card.effectDefinition?.value ?? 500);
       description = targetMonsterName
         ? languagePt
-          ? `${targetMonsterName} recebeu +${boost} de DEF!`
-          : `${targetMonsterName} gained +${boost} DEF!`
+          ? `${targetMonsterName} recebeu +${boost} de DEF até o fim do turno!`
+          : `${targetMonsterName} gained +${boost} DEF until end of turn!`
         : languagePt
-        ? `Bônus de +${boost} de DEF aplicado!`
-        : `+${boost} DEF boost applied!`;
+        ? `Bônus de +${boost} de DEF aplicado até o fim do turno!`
+        : `+${boost} DEF boost applied until end of turn!`;
       break;
     }
 
