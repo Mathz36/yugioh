@@ -559,23 +559,6 @@ Este projeto é distribuído sob a licença **MIT** (veja [LICENSE](LICENSE)) e 
 
 ## 🤝 Contribuidores
 
-Agradecimentos a todos que contribuíram para a evolução deste projeto:
-
-<table>
-  <tr>
-    <td align="center">
-      <a href="https://github.com/Mathz36">
-        <img src="https://github.com/Mathz36.png?size=100" width="90px;" alt="Foto de perfil de Mathz36" style="border-radius:50%;" /><br />
-        <sub><b>Matheus (@Mathz36)</b></sub>
-      </a><br />
-      <sub>Criador &amp; Mantenedor</sub>
-    </td>
-    <td align="center">
-      <a href="https://github.com/leodascripto">
-        <img src="https://github.com/leodascripto.png?size=100" width="90px;" alt="Foto de perfil de leodascripto" style="border-radius:50%;" /><br />
-        <sub><b>@leodascripto</b></sub>
-      </a><br />
-      <sub>Contribuidor (Free Duel, Fusões, Star Chips &amp; Loja)</sub>
-    </td>
-  </tr>
-</table>
+<a href="https://github.com/Mathz36/yugioh/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Mathz36/yugioh" alt="Contribuidores do repositório Mathz36/yugioh" />
+</a>
