@@ -34,6 +34,8 @@ export interface GameMenuProps {
   onPlayVsBot?: () => void;
   onPlayFreeDuel?: (duelist: FMDuelistDefinition) => void;
   onOpenShop?: () => void;
+  /** Opens the separate Forbidden Memories DLC mode (optional). */
+  onOpenFMDlc?: () => void;
   onOpenDeckBuilder: () => void;
   onLogout: () => void;
 }
@@ -49,6 +51,7 @@ export const GameMenu: React.FC<GameMenuProps> = ({
   onPlayVsBot,
   onPlayFreeDuel,
   onOpenShop,
+  onOpenFMDlc,
   onOpenDeckBuilder,
   onLogout,
 }) => {
@@ -221,6 +224,41 @@ export const GameMenu: React.FC<GameMenuProps> = ({
                     {isPt
                       ? 'Compre novas cartas com seus Star Chips para liberar no Baú.'
                       : 'Buy new cards with Star Chips to unlock them in your Chest.'}
+                  </p>
+                </div>
+              </div>
+              <span className="text-amber-400 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
+                <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
+              </span>
+            </button>
+          )}
+
+          {/* Option 3b: Forbidden Memories DLC (separate mode with its own saves) */}
+          {onOpenFMDlc && (
+            <button
+              onClick={() => {
+                soundtrackManager.unlockAudioContext();
+                onOpenFMDlc();
+              }}
+              className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/90 border border-amber-800/70 hover:border-amber-500 shadow-md hover:shadow-[0_4px_20px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
+            >
+              <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+                <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
+                  <StarIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
+                      Forbidden Memories
+                    </h2>
+                    <span className="px-1.5 py-0.5 rounded text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider bg-amber-950/90 text-amber-300 border border-amber-700/60 shrink-0">
+                      DLC
+                    </span>
+                  </div>
+                  <p className="text-[clamp(9px,1.45vh,12px)] text-stone-300/80 mt-0.5 leading-snug line-clamp-1">
+                    {isPt
+                      ? 'Modo à parte, fiel ao FM: 16 duelistas, deck de 40 e cartas ganhas.'
+                      : 'Separate FM-faithful mode: 16 duelists, 40-card decks and card drops.'}
                   </p>
                 </div>
               </div>

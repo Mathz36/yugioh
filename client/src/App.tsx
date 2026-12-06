@@ -10,6 +10,7 @@ import {
   getCatalogWithChestCards,
 } from './modules/deck-builder';
 import { CardShop } from './modules/shop';
+import { FMDlcApp } from './modules/fm-dlc';
 import { Playmat } from './modules/duel-arena';
 import {
   ErrorBoundary,
@@ -114,6 +115,7 @@ export const App: React.FC = () => {
               setCurrentView('DUEL_BOT');
             }}
             onOpenShop={() => setCurrentView('SHOP')}
+            onOpenFMDlc={() => setCurrentView('FM_DLC')}
             onOpenDeckBuilder={() => setCurrentView('DECK_BUILDER')}
             onLogout={handleLogout}
           />
@@ -155,6 +157,16 @@ export const App: React.FC = () => {
               setFreeDuelConfig(null);
               setCurrentView('MENU');
             }}
+            onHardwareError={(reason) =>
+              setHwStatus({ supported: false, backend: 'NONE', reason })
+            }
+          />
+        )}
+
+        {currentView === 'FM_DLC' && currentUser && (
+          <FMDlcApp
+            playerNickname={currentUser.nickname}
+            onExitToMenu={() => setCurrentView('MENU')}
             onHardwareError={(reason) =>
               setHwStatus({ supported: false, backend: 'NONE', reason })
             }
