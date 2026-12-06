@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createDuelStats } from './rank.js';
 import type { CardInstance } from '../duel-types.js';
 import { FM_DUELISTS } from './duelist-decks.js';
 import { createInstance, expandUserDeck, generateDuelistDeck, toFMCardData } from './deck-generator.js';
@@ -51,14 +52,20 @@ const makeBattleState = (attacker: CardInstance, defender?: CardInstance): FMMat
   winReason: null,
   log: [],
   seed: 1,
+  stats: createDuelStats(),
 });
 
 describe('Forbidden Memories Free Duel base', () => {
-  it('contains source weighted pools for Teana, Jono and Seto', () => {
+  it('contains source weighted pools for all eight Free Duel opponents', () => {
     expect(FM_DUELISTS.map((duelist) => [duelist.id, duelist.deck.length])).toEqual([
+      ['simon', 32],
       ['teana', 21],
       ['jono', 23],
       ['seto', 81],
+      ['rex', 83],
+      ['weevil', 157],
+      ['mai', 120],
+      ['pegasus', 100],
     ]);
     expect(FM_DUELISTS.every((duelist) => duelist.deck.every((entry) => entry.weight > 0))).toBe(true);
   });
@@ -218,7 +225,7 @@ describe('Forbidden Memories Free Duel base', () => {
   });
 
   it('uses the imported FM level for pool cards and zero only for unknown cards', () => {
-    const entry = FM_DUELISTS[0].deck[0];
+    const entry = FM_DUELISTS.find((duelist) => duelist.id === 'teana')!.deck[0];
     expect(toFMCardData(entry).level).toBe(1); // Zone Eater
     expect(toFMCardData({ name: 'Not An FM Card', kind: 'MONSTER', attack: 0, defense: 0, weight: 1 }).level).toBe(0);
     expect((createInstance(toFMCardData(entry), 'test').data as any).fmKind).toBe('MONSTER');

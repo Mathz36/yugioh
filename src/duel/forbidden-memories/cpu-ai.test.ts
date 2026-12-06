@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createDuelStats } from './rank.js';
 import type { CardInstance } from '../duel-types.js';
 import { createInstance } from './deck-generator.js';
 import { findFMCardByName, fmRecordToCardData } from './fm-database.js';
@@ -42,7 +43,7 @@ const side = (id: 'PLAYER' | 'OPPONENT', field: (FMCardInstance | null)[] = []):
 const cpuTurn = (cpu: (FMCardInstance | null)[], player: (FMCardInstance | null)[], opponentId = 'teana'): FMMatchState => ({
   matchId: 'cpu', opponentId, turn: 2, activeSide: 'OPPONENT', phase: 'MAIN',
   player: side('PLAYER', player), opponent: side('OPPONENT', cpu),
-  terrain: null, isGameOver: false, winner: null, winReason: null, log: [], seed: 7,
+  terrain: null, isGameOver: false, winner: null, winReason: null, log: [], seed: 7, stats: createDuelStats(),
 });
 
 describe('CPU field phase: attacks (retail priority order)', () => {
@@ -97,6 +98,15 @@ describe('CPU field phase: attacks (retail priority order)', () => {
     expect(planCpuAttack(state, () => 0.1)).toEqual({ attackerZone: 1, targetZone: 0 });
     expect(planCpuAttack(state, () => 0.5)).toBeNull();
     expect(planCpuAttack({ ...state, opponentId: 'jono' }, () => 0.5)).toEqual({ attackerZone: 1, targetZone: 0 });
+  });
+
+  it('never blind-attacks with a monster below the minimum power, even on a successful roll', () => {
+    // Arrange: Weevil's only monster has 0 ATK and the player's card is face-down.
+    const state = cpuTurn([monster('c0', 'Zero', 0, 0)], [hidden(monster('p', 'Hidden', 0, 100))], 'weevil');
+    // Act / Assert
+    expect(planCpuAttack(state, () => 0)).toBeNull();
+    expect(planCpuAttack(cpuTurn([monster('c0', 'Strong', 1000, 0)], [hidden(monster('p', 'Hidden', 0, 100))], 'weevil'), () => 0))
+      .toEqual({ attackerZone: 0, targetZone: 0 });
   });
 });
 

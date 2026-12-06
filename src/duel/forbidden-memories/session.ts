@@ -4,6 +4,7 @@ import { getFMDuelist, type FMCardKind } from './duelist-decks.js';
 import { findFMCardByName, fmRecordToCardData, isFMRecordMonster, type FMCardRecord } from './fm-database.js';
 import { resolveFusion, type FusionResolution } from './fusion.js';
 import { getGuardianStarBonus, type GuardianStar } from './guardian-stars.js';
+import { computeDuelRank, createDuelStats, type FMDuelStats, type FMRankResult } from './rank.js';
 // Circular import (cpu-ai reads session helpers); only used at call time.
 import { getCpuGuardianStar, planCpuFieldAction, planCpuHandPlay, shouldCpuSetFaceDown, type CpuHandPlan } from './cpu-ai.js';
 
@@ -42,6 +43,8 @@ export interface FMMatchState {
   winReason: FMWinReason | null;
   log: string[];
   seed: number;
+  /** Player-side counters used by the duel rank (rank.ts). */
+  stats: FMDuelStats;
 }
 
 export interface FMActionResult {
@@ -64,6 +67,7 @@ const cloneState = (state: FMMatchState): FMMatchState => ({
   player: clonePlayer(state.player),
   opponent: clonePlayer(state.opponent),
   log: [...state.log],
+  stats: { ...state.stats },
 });
 
 const shuffle = <T,>(items: T[], seed: number): T[] => {
@@ -193,6 +197,7 @@ export const createForbiddenMemoriesMatch = (args: {
     winReason: null,
     log: [],
     seed,
+    stats: createDuelStats(),
   };
 
   // Forbidden Memories starts with five cards in each hand.
@@ -323,6 +328,7 @@ export const playCardFromHand = (
     if (resolveImmediateMagic(state, args.side, card)) {
       actor.graveyard.push(card);
       actor.hasPlayedThisTurn = true;
+      if (args.side === 'PLAYER') state.stats.pureMagics += 1;
       checkWinner(state);
       return { state, success: true, message: `${card.data.name} foi ativada.` };
     }
@@ -339,6 +345,7 @@ export const playCardFromHand = (
   };
   zones[args.zoneIndex] = placed;
   actor.hasPlayedThisTurn = true;
+  if (args.side === 'PLAYER' && placed.isFaceDown) state.stats.faceDownPlays += 1;
   pushLog(state, `${actor.nickname} colocou ${card.data.name}${placed.isFaceDown ? ' virada para baixo' : ''}${star.star ? ` (${star.star})` : ''}.`);
   return { state, success: true, message: `${card.data.name} foi colocada no campo.` };
 };
@@ -448,6 +455,7 @@ export const playFusion = (current: FMMatchState, args: FMFusionArgs): FMActionR
   };
   actor.monsterZones[args.zoneIndex] = placed;
   actor.hasPlayedThisTurn = true;
+  if (args.side === 'PLAYER') state.stats.fusions += resolution.steps.filter((step) => step.kind === 'FUSED').length;
 
   for (const step of resolution.steps) {
     const second = materials[step.secondIndex].card.data.name;
@@ -487,6 +495,7 @@ export const activateMagicFromZone = (
 
   actor.spellTrapZones[zoneIndex] = null;
   actor.graveyard.push({ ...card, isFaceDown: false });
+  if (side === 'PLAYER') state.stats.pureMagics += 1;
   pushLog(state, `${actor.nickname} ativou ${card.data.name}.`);
   checkWinner(state);
   return { state, success: true, message: `${card.data.name} foi ativada.` };
@@ -625,6 +634,7 @@ export const declareAttack = (
 
   if (target.position === 'ATTACK') {
     if (attackerPower > defenderPower) {
+      state.stats.effectiveAttacks += 1;
       state.opponent.monsterZones[defenderZone] = null;
       state.opponent.graveyard.push(revealedTarget);
       state.opponent.lifePoints = Math.max(0, state.opponent.lifePoints - (attackerPower - defenderPower));
@@ -843,6 +853,8 @@ const resolveOpponentAttack = (state: FMMatchState, plan: { attackerZone: number
     state.player.monsterZones[target.index] = null;
     state.player.graveyard.push({ ...defender, isFaceDown: false });
   } else {
+    // The player's Defense monster survived the attack.
+    state.stats.defensiveWins += 1;
     opponent.lifePoints = Math.max(0, opponent.lifePoints - (defenderPower - attackPower));
   }
   pushLog(state, `${attacker.data.name} atacou ${defender.data.name}.`);
@@ -943,3 +955,19 @@ export const getOpponentDifficultyLabel = (id: string): string =>
   getFMDuelist(id)?.difficulty ?? 'NORMAL';
 
 export const getFMKindForCard = (card: CardInstance): FMCardKind => getCardKind(card);
+
+/**
+ * Duel rank and Star Chips for a finished duel the player won; null otherwise.
+ * The original game's turn counter starts one turn late, so a win on the
+ * player's second turn counts as one turn.
+ */
+export const getMatchRank = (state: FMMatchState): FMRankResult | null => {
+  if (!state.isGameOver || state.winner !== 'PLAYER' || !state.winReason) return null;
+  return computeDuelRank({
+    ...(state.stats ?? createDuelStats()),
+    turns: Math.max(0, state.turn - 1),
+    remainingCards: state.player.deck.length,
+    remainingLifePoints: state.player.lifePoints,
+    victory: state.winReason,
+  });
+};

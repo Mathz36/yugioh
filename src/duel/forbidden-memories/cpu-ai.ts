@@ -55,12 +55,22 @@ export interface CpuProfile {
 }
 
 export const CPU_PROFILES: Readonly<Record<string, CpuProfile>> = {
+  // ID 1
+  simon: { window: 5, lpThreshold: 2000, depthA: 1, depthB: 1, holdPercent: 25, blindPercent: 50, seesHidden: false, strongBoard: [40, 30, 30], weakMember: [30, 30, 40] },
   // ID 2
   teana: { window: 5, lpThreshold: 3000, depthA: 1, depthB: 2, holdPercent: 25, blindPercent: 25, seesHidden: false, strongBoard: [30, 60, 10], weakMember: [20, 60, 20] },
   // ID 3
   jono: { window: 5, lpThreshold: 1000, depthA: 2, depthB: 1, holdPercent: 25, blindPercent: 75, seesHidden: false, strongBoard: [70, 15, 15], weakMember: [70, 15, 15] },
   // ID 7
   seto: { window: 10, lpThreshold: 2000, depthA: 3, depthB: 3, holdPercent: 50, blindPercent: 50, seesHidden: false, strongBoard: [70, 15, 15], weakMember: [30, 40, 30] },
+  // ID 9
+  rex: { window: 8, lpThreshold: 1000, depthA: 3, depthB: 2, holdPercent: 25, blindPercent: 75, seesHidden: false, strongBoard: [70, 15, 15], weakMember: [70, 15, 15] },
+  // ID 10
+  weevil: { window: 8, lpThreshold: 1000, depthA: 2, depthB: 3, holdPercent: 25, blindPercent: 50, seesHidden: false, strongBoard: [30, 60, 10], weakMember: [30, 30, 40] },
+  // ID 11
+  mai: { window: 10, lpThreshold: 2000, depthA: 3, depthB: 3, holdPercent: 75, blindPercent: 25, seesHidden: false, strongBoard: [15, 15, 70], weakMember: [20, 60, 20] },
+  // ID 15: one of the six duelists that read face-down cards.
+  pegasus: { window: 16, lpThreshold: 2000, depthA: 3, depthB: 3, holdPercent: 75, blindPercent: 0, seesHidden: true, strongBoard: [30, 30, 40], weakMember: [20, 20, 60] },
 };
 
 export const getCpuProfile = (opponentId: string): CpuProfile => CPU_PROFILES[opponentId] ?? CPU_PROFILES.teana;
@@ -380,6 +390,9 @@ const battleDifference = (state: FMMatchState, attacker: FMCardInstance, target:
   return attack - defend;
 };
 
+/** Minimum ATK for a blind attack on a face-down monster (not in the original game). */
+export const CPU_BLIND_ATTACK_MIN_POWER = 1000;
+
 /** Attack selection (field program 0AD0). Returns null when no attack should be made. */
 export const planCpuAttack = (state: FMMatchState, random: () => number = createCpuRandom(state, 0xa77c)): { attackerZone: number; targetZone: number | null } | null => {
   const profile = getCpuProfile(state.opponentId);
@@ -417,8 +430,10 @@ export const planCpuAttack = (state: FMMatchState, random: () => number = create
   }
 
   // 4. Blind attack on a hidden monster with the strongest attacker.
+  // Deliberate deviation: the retail AI also blind-attacks with a 0 ATK monster;
+  // here the attacker needs at least CPU_BLIND_ATTACK_MIN_POWER.
   const hidden = allPlayer.filter((item) => item.card.isFaceDown && !profile.seesHidden);
-  if (hidden.length > 0 && rollPercent(random) < profile.blindPercent) {
+  if (hidden.length > 0 && attack(strongest) >= CPU_BLIND_ATTACK_MIN_POWER && rollPercent(random) < profile.blindPercent) {
     return { attackerZone: strongest.index, targetZone: hidden[0].index };
   }
 
