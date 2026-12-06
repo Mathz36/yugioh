@@ -2,6 +2,8 @@ import { CardData } from '@duel/duel-types';
 import { DeckCardEntry, DeckModel, DeckService, deckService } from '@duel/deck-service';
 import { createYugiDeck, createKaibaDeck, CLASSIC_CARDS } from '@duel/starter-decks';
 import duelistKingdomCatalog from '../data/duelist-kingdom-catalog.json';
+import { findFMCardFor, fmRecordToCardData, getFMCardById } from '@duel/forbidden-memories/fm-database';
+import { getStarterDeckRecords, loadFMProgress } from './fmProgress';
 
 const getDeckStorageKey = (nickname?: string): string => {
   const cleanNick = nickname && nickname.trim() ? nickname.trim().toLowerCase() : 'guest';
@@ -79,6 +81,23 @@ export const getAllCatalogCards = (): CardData[] => {
   return sanitizeCatalogCards(rawCards);
 };
 
+/**
+ * Builder catalog plus the Forbidden Memories cards in the player's chest (bought
+ * with Star Chips in the Free Duel shop) that the catalog does not have yet.
+ */
+export const getCatalogWithChestCards = (nickname?: string): CardData[] => {
+  const catalog = getAllCatalogCards();
+  const covered = new Set(catalog.flatMap((card) => {
+    const record = findFMCardFor(card);
+    return record ? [record.id] : [];
+  }));
+  const extras = Object.keys(loadFMProgress(nickname).chest).flatMap((id) => {
+    const record = getFMCardById(Number(id));
+    return record && !covered.has(record.id) ? [fmRecordToCardData(record)] : [];
+  });
+  return [...catalog, ...sanitizeCatalogCards(extras)];
+};
+
 export type CardFilterType = 'ALL' | 'MONSTER' | 'SPELL' | 'TRAP';
 
 export const isMonsterType = (type?: string): boolean => !!type && type.toLowerCase().includes('monster');
@@ -135,9 +154,21 @@ const saveStoredData = (nickname: string | undefined, data: StoredDeckData): voi
 /**
  * Returns all decks (prebuilt + up to 3 custom decks) with isActive properly marked.
  */
+export const FM_STARTER_DECK_ID = 'prebuilt-fm-starter';
+
+/** The player's random Forbidden Memories starter deck (dealt once per nickname, see fmProgress). */
+export const getFMStarterDeck = (nickname?: string): DeckModel => ({
+  id: FM_STARTER_DECK_ID,
+  name: 'Deck Inicial (Forbidden Memories)',
+  description: 'Deck inicial aleatório no estilo Forbidden Memories: 37 monstros por faixa de força, Dark Hole ou Raigeki, um terreno e um equipamento.',
+  isActive: false,
+  isPrebuilt: true,
+  cards: groupCardList(getStarterDeckRecords(loadFMProgress(nickname)).map((record) => fmRecordToCardData(record))),
+});
+
 export const getAllUserDecks = (nickname?: string): DeckModel[] => {
   const stored = loadStoredData(nickname);
-  const prebuilt = getPrebuiltDecksList();
+  const prebuilt = [...getPrebuiltDecksList(), getFMStarterDeck(nickname)];
   const all = [...prebuilt, ...stored.customDecks.slice(0, DeckService.MAX_USER_DECKS)];
 
   const activeExists = all.some((d) => d.id === stored.activeDeckId);

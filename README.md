@@ -547,3 +547,13 @@ npm test
 Este projeto foi construído para fins educacionais, de pesquisa em arquitetura de software e tributo aos fãs de Yu-Gi-Oh!.
 - **Artes e Marcas de Cartas:** © Studio Dice / SHUEISHA, TV TOKYO, KONAMI.
 - **Trilhas Sonoras Clássicas:** Yu-Gi-Oh! Forbidden Memories (Konami, 1999).
+
+## Forbidden Memories Free Duel
+
+Modo separado, acessível pelo menu em **Free Duel · Forbidden Memories**. Fica em `src/duel/forbidden-memories/`, reaproveita a arena 3D existente e não chama o motor de regras tradicional; o Duelo Solo contra o Seto Kaiba continua igual.
+
+- Duelos contra Teana, Jono e Seto com os pools ponderados publicados de cada um.
+- Fusões pela tabela do jogo original (722 cartas e 25.146 pares, de sg4e/YGOFM-gamedata, MIT) e Guardian Stars com +500 em combate.
+- CPU que segue o fluxo de decisões da IA original (fusões, espiar o deck, defesa quando está fraca, ataques na ordem do jogo).
+
+Arquitetura, fontes, licenças e pendências: `docs/FORBIDDEN_MEMORIES_BASELINE.md` e `docs/LICENSING_AND_ASSETS.md`.

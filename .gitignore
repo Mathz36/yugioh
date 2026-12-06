@@ -11,3 +11,6 @@ bin/
 *.key
 *.cert
 
+
+# Local Free Duel portraits (personal images, not distributed)
+client/public/fm-portraits/

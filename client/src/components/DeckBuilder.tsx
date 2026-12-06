@@ -8,7 +8,7 @@ import {
   updateCustomDeck,
   deleteCustomDeck,
   syncUserDecksWithCloud,
-  getAllCatalogCards,
+  getCatalogWithChestCards,
   CardFilterType,
   isMonsterType,
   isSpellType,
@@ -54,8 +54,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
   const settings = getUserSettings(userNickname);
   const isPt = settings.language === 'pt';
 
-  // Complete Onda 1 Catalog (493 cards with classic fallback)
-  const catalogCards = useMemo(() => getAllCatalogCards(), []);
+  // Complete Onda 1 Catalog (493 cards with classic fallback) plus Free Duel chest cards
+  const catalogCards = useMemo(() => getCatalogWithChestCards(userNickname), [userNickname]);
   const [decks, setDecks] = useState<DeckModel[]>(() => getAllUserDecks(userNickname));
 
   useEffect(() => {
@@ -405,7 +405,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
   };
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans relative">
+    <div className="ygo-deck-screen flex h-[100dvh] w-full overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans relative">
       {/* Camada 3D WebGPU no Fundo do Construtor de Decks */}
       <WebGPUBackdrop variant="deck" className="z-0 opacity-30" />
 
@@ -422,7 +422,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
       {/* =====================================================================
           LADO ESQUERDO: LISTA DE DECKS + INSPETOR LATERAL (PROPORCIONAL POR %)
          ===================================================================== */}
-      <aside className="relative w-[30%] min-w-[205px] max-w-[384px] bg-[#141210]/95 border-r border-amber-900/60 flex flex-col justify-between p-[clamp(8px,1.8vh,16px)] safe-pad-left shadow-[5px_0_30px_rgba(0,0,0,0.85)] z-20 shrink-0 overflow-y-auto backdrop-blur-md">
+      <aside className="ygo-deck-sidebar relative w-[30%] min-w-[205px] max-w-[384px] bg-[#141210]/95 border-r border-amber-900/60 flex flex-col justify-between p-[clamp(8px,1.8vh,16px)] safe-pad-left shadow-[5px_0_30px_rgba(0,0,0,0.85)] z-20 shrink-0 overflow-y-auto backdrop-blur-md">
         <div className="space-y-[clamp(6px,1.5vh,14px)]">
           {/* Header e Botão Voltar ao Menu */}
           <div className="flex items-center justify-between gap-1.5 pb-[clamp(6px,1.4vh,12px)] border-b border-amber-900/50">
@@ -972,7 +972,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3">
-                {filteredCatalog.map((card) => {
+                {filteredCatalog.map((card, index) => {
                   const qtyInDeck = getCardQuantityInDeck(card.id);
                   const isMaxed = qtyInDeck >= DeckService.MAX_COPIES_PER_CARD;
                   const displayName = isPt ? card.namePt || card.name : card.name;
@@ -984,7 +984,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
                       style={{ contentVisibility: 'auto', containIntrinsicSize: '140px 220px' }}
                       onMouseEnter={() => setInspectedCard(card)}
                       onClick={() => handleAddCardToDeck(card)}
-                      className={`group rounded-xl overflow-hidden bg-[#1c1917] border-2 flex flex-col justify-between transition-all cursor-pointer hover:-translate-y-0.5 shadow-md ${
+                      className={`ygo-catalog-card ${index >= 18 ? 'ygo-catalog-card--static' : ''} group rounded-xl overflow-hidden bg-[#1c1917] border-2 flex flex-col justify-between transition-all cursor-pointer hover:-translate-y-0.5 shadow-md ${
                         isInspected
                           ? 'border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.5)] ring-1 ring-amber-300'
                           : qtyInDeck > 0

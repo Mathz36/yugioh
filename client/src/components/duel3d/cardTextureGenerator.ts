@@ -181,8 +181,8 @@ export function createCardFaceTexture(
     ctx.fillStyle = '#f9a8d4';
     ctx.font = 'bold 10px monospace';
     ctx.fillText(languagePt ? '[CARTA ARMADILHA]' : '[TRAP CARD]', 236, 56);
-  } else {
-    const level = Math.max(1, Math.min(12, cardData.level ?? 4));
+  } else if (typeof cardData.level === 'number' && cardData.level > 0) {
+    const level = Math.max(1, Math.min(12, cardData.level));
     ctx.fillStyle = '#fbbf24';
     const starStep = 13;
     const starOuter = 5.2;
@@ -203,6 +203,11 @@ export function createCardFaceTexture(
       ctx.closePath();
       ctx.fill();
     }
+  } else {
+    // FM level data has not been imported yet; do not draw a fabricated level star.
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('FM', 236, 56);
   }
   ctx.textAlign = 'left';
 
