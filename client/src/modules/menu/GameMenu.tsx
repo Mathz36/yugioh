@@ -89,12 +89,8 @@ export const GameMenu: React.FC<GameMenuProps> = ({
 
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans">
-      {/* 1. Native WebGPU 3D background (VideoTexture + particles + geometry) */}
-      <WebGPUBackdrop
-        variant="menu"
-        videoSrc="/video/banner.mp4"
-        className="z-0"
-      />
+      {/* 1. Native WebGPU 3D background matching the Login screen (centered beside the left menu) */}
+      <WebGPUBackdrop variant="auth" artifactOffsetX={2.35} className="z-0" />
 
       {/* 2. Dark Stone gradient restricted to the left sidebar */}
       <div
@@ -396,6 +392,10 @@ export const GameMenu: React.FC<GameMenuProps> = ({
                 }
               : undefined
           }
+          onOpenDecks={() => {
+            setIsFreeDuelOpen(false);
+            handleOpenDeckBuilder();
+          }}
         />
       )}
     </div>

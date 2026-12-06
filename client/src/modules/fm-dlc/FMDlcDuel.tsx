@@ -29,8 +29,19 @@ import {
 import { resolveFusion, type FusionSuccess } from '../../../../src/modules/fm-dlc/fusion';
 import type { GuardianStar } from '../../../../src/modules/fm-dlc/guardian-stars';
 import { soundFX } from '../../utils/soundFX';
+import {
+  BoltIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  InfoIcon,
+  LayersIcon,
+  LogIcon,
+  SurrenderIcon,
+  SwordsIcon,
+} from '../../shared/icons';
+import { PlayerLpPlates } from '../duel-arena/components/PlayerLpPlates';
 import { FMCardFace, FMHudStyles, STAR_LABELS_PT } from './FMCardFace';
-import { FMDuelistPortrait, FM_SIGNATURE_CARDS } from './FMDuelistPortrait';
+import { FMDuelistPortrait, FM_SIGNATURE_CARDS, getDlcSignatureArtUrl } from './FMDuelistPortrait';
 import { FMShop } from './FMShop';
 import { getDuelistRecord, loadFMProgress, recordFMDuel, type FMDuelReward, type FMDuelistRecord, type FMProgress } from './fmProgress';
 import type { FMRankCriterion, FMRankResult } from '../../../../src/modules/fm-dlc/rank';
@@ -38,7 +49,6 @@ import {
   FMBattleOverlay,
   FMCardDetail,
   FMFusionAnimation,
-  FMLifePoints,
   FMPlacementDialog,
   recordToInstance,
   type BattleOverlayData,
@@ -170,7 +180,7 @@ const DuelistPicker: React.FC<{
 
         <div className="mx-auto grid w-full max-w-6xl flex-1 gap-5 lg:grid-cols-[minmax(260px,340px)_1fr]">
           {/* Highlighted opponent */}
-          <section key={duelist.id} className="ygo-rival-card fm-fade flex flex-col overflow-hidden rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
+          <section key={duelist.id} className="ygo-rival-card fm-fade self-start flex flex-col overflow-hidden rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
             <div className="relative aspect-[6/7] w-full overflow-hidden border-b-2 border-amber-700/60">
               <FMDuelistPortrait duelistId={duelist.id} title={duelist.name} className="h-full w-full" />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-4 pb-3 pt-10">
@@ -346,6 +356,10 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
   const [progress, setProgress] = useState<FMProgress>(() => loadFMProgress(playerNickname));
   const [shopOpen, setShopOpen] = useState(false);
   const [duelResult, setDuelResult] = useState<{ matchId: string; rank: FMRankResult | null; reward: FMDuelReward } | null>(null);
+  const [isFieldInfoOpen, setIsFieldInfoOpen] = useState(false);
+  const [isLogOpen, setIsLogOpen] = useState(false);
+  const playerLpRef = useRef<HTMLDivElement | null>(null);
+  const opponentLpRef = useRef<HTMLDivElement | null>(null);
 
   // 3D arena animation inputs (the arena already implements these effects).
   const [slamZone, setSlamZone] = useState<{ isPlayer: boolean; zoneIndex: number } | null>(null);
@@ -372,9 +386,9 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
   }, [match, duelResult, playerNickname, playerDeckIsOwn]);
 
   const viewport = useViewport();
-  const hudW = viewport.w / DUEL_HUD_ZOOM;
-  const hudH = viewport.h / DUEL_HUD_ZOOM;
-  const handCardWidth = Math.round(Math.max(82, Math.min(136, (hudW - 360) / 5.6, (hudH * 0.27) / 1.55)));
+  const handCardWidth = Math.round(Math.max(72, Math.min(112, (viewport.w - 420) / 6.2, (viewport.h * 0.22) / 1.45)));
+  const handHeight = Math.round(handCardWidth * 1.45 + 18);
+  const isPlayerTurn = match ? match.activeSide === 'PLAYER' && !busy && !match.isGameOver : false;
 
   const selectedCardIndex = useMemo(
     () => match && selectedHandUid ? getPlayableHandIndex(match.player.hand, selectedHandUid) : -1,
@@ -840,12 +854,21 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
     };
   })();
 
-  const handHeight = Math.round(handCardWidth * 1.02 + 74);
-
   return (
-    <div className="ygo-duel-screen relative h-[100dvh] w-full overflow-hidden bg-[#080706] text-stone-100">
+    <div className="ygo-duel-screen relative h-[100dvh] w-full overflow-hidden bg-[#0c0a09] text-stone-100 select-none font-sans">
       <FMHudStyles />
-      <div className="absolute inset-x-0" style={{ top: Math.round(TOP_BAR_HEIGHT * DUEL_HUD_ZOOM), bottom: Math.max(0, Math.round(handHeight * DUEL_HUD_ZOOM) - 96) }}>
+
+      {/* Top Status Pill matching Playmat */}
+      {message && (
+        <div className="fixed top-[2%] left-1/2 -translate-x-1/2 z-40 pointer-events-none max-w-[44%]">
+          <div className="px-4 py-1.5 rounded-full bg-[#141210]/95 border border-amber-800/80 shadow-[0_8px_30px_rgba(0,0,0,0.9)] backdrop-blur-md text-[11px] font-mono font-bold text-amber-200 truncate">
+            {message}
+          </div>
+        </div>
+      )}
+
+      {/* 3D Duel Arena */}
+      <div className="absolute inset-x-0 top-0" style={{ bottom: Math.max(0, handHeight - 76) }}>
         <DuelArena3D
           playerMonsters={match.player.monsterZones}
           playerSpellTraps={match.player.spellTrapZones}
@@ -879,67 +902,119 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
         />
       </div>
 
-      {/* HUD layer: zoomed for readability; the 3D arena below keeps its native resolution. */}
-      <div className="pointer-events-none absolute inset-0 z-20" style={uiZoom(DUEL_HUD_ZOOM)}>
-      <div className="ygo-duel-hud pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 border-b border-amber-900/50 bg-[#120e0a]/95 px-3 py-2 shadow-xl backdrop-blur sm:px-5">
-        <div className="min-w-0">
-          <p className="text-[8px] font-black uppercase tracking-[0.3em] text-amber-500">Forbidden Memories · DLC</p>
-          <div className="flex items-center gap-2 text-xs sm:text-sm">
-            <span className="truncate font-serif font-black text-amber-100">{match.player.nickname}</span>
-            <span className="text-stone-600">vs</span>
-            <span className="truncate font-serif font-black text-rose-200">{match.opponent.nickname}</span>
-            <span className="ml-2 hidden rounded border border-amber-900/60 bg-black/40 px-1.5 py-0.5 text-[9px] text-stone-300 sm:inline">
-              Turno {match.turn} · {match.activeSide === 'PLAYER' ? 'Sua vez' : 'Vez do rival'} · Terreno: {match.terrain || 'Normal'}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 sm:gap-5">
-          <FMLifePoints value={match.player.lifePoints} label="Seu LP" tone="player" />
-          <FMLifePoints value={match.opponent.lifePoints} label="LP rival" tone="rival" />
-          <button className={`${actionButton} px-2 py-1 text-[9px]`} onClick={onExitToMenu}>Sair</button>
-        </div>
-      </div>
+      {/* Corner LP Plates matching normal Playmat */}
+      <PlayerLpPlates
+        playerId={match.player.id}
+        playerNickname={match.player.nickname}
+        playerLifePoints={match.player.lifePoints}
+        playerSummonerIconId={null}
+        playerAvatarUrl={null}
+        opponentNickname={match.opponent.nickname}
+        opponentLifePoints={match.opponent.lifePoints}
+        opponentSummonerIconId={null}
+        opponentAvatarUrl={getDlcSignatureArtUrl(match.opponentId)}
+        wabokuActiveForPlayerId={null}
+        targetHitZone={targetHitZone}
+        floatingHeal={null}
+        floatingDamage={floatingDamage}
+        playerLpRef={playerLpRef}
+        opponentLpRef={opponentLpRef}
+        languagePt
+      />
 
-      {/* Card detail panel */}
-      <div className="pointer-events-auto absolute left-2 top-[64px] z-20 hidden w-[204px] md:block sm:left-4">
+      {/* Original PR #2 Card Detail Inspector */}
+      <div className="pointer-events-auto fixed left-[1.2%] top-[2%] z-20 hidden w-[204px] md:block">
         <FMCardDetail data={detail} />
       </div>
 
-      {/* Field stats: current ATK/DEF of every visible monster, zone by zone. */}
-      <div className="pointer-events-auto absolute bottom-[38%] right-3 z-20 hidden w-56 rounded-lg border border-amber-900/50 bg-black/70 p-2 text-[10px] backdrop-blur lg:block">
-        {([['Rival', match.opponent.monsterZones, 'text-rose-200'], ['Você', match.player.monsterZones, 'text-amber-100']] as const).map(([label, zones, tone]) => (
-          <div key={label} className="mb-1 last:mb-0">
-            <p className="font-black uppercase tracking-widest text-amber-500">{label}</p>
-            {zones.every((card) => !card) && <p className="text-stone-500">Sem monstros</p>}
-            {zones.map((card, index) => card ? (
-              <p key={card.uid} className={`flex justify-between gap-2 ${tone}`}>
-                <span className="truncate">{index + 1}. {statLabels[card.uid]?.subLabel ?? 'Virado para baixo'}</span>
-                <span className="shrink-0 font-mono font-bold">{statLabels[card.uid]?.label ?? '? / ?'}</span>
-              </p>
-            ) : null)}
+      {/* Right Tactical Phase & Action Panel matching TacticalPhasePanel */}
+      <aside className="fixed right-[1.2%] top-[20%] z-30 w-[15%] min-w-[152px] max-w-[215px] bg-[#141210]/95 border border-amber-900/75 rounded-xl p-[clamp(8px,1.5vh,12px)] shadow-[0_8px_32px_rgba(0,0,0,0.92)] backdrop-blur-md flex flex-col gap-1.5">
+        <div className="border-b border-amber-900/50 pb-1.5 text-center">
+          <div className="text-[9px] font-mono uppercase tracking-widest text-amber-400/80">
+            FM DLC · Turno {match.turn}
           </div>
-        ))}
-      </div>
+          <div className="text-xs font-serif font-black text-amber-200 mt-0.5">
+            {match.activeSide === 'PLAYER' ? 'Sua Vez' : `Vez de ${match.opponent.nickname}`}
+          </div>
+          <div className="text-[9px] font-mono text-stone-400 mt-0.5">
+            Terreno: {match.terrain || 'Normal'}
+          </div>
+        </div>
 
-      {/* Duel log */}
-      <div className="pointer-events-auto absolute right-3 top-[66px] z-20 hidden max-h-[30%] w-56 overflow-y-auto rounded-lg border border-amber-900/50 bg-black/65 p-2 text-[10px] backdrop-blur lg:block">
-        <p className="mb-1 border-b border-white/10 pb-1 font-black uppercase tracking-widest text-amber-500">Registro do duelo</p>
-        {match.log.slice(0, 10).map((entry, index) => <p key={`${index}-${entry}`} className="mb-1 leading-snug text-stone-300">{entry}</p>)}
-      </div>
+        <button
+          type="button"
+          disabled={!canPlay || match.isGameOver || busy}
+          onClick={toggleFusionMode}
+          className={`w-full py-1.5 px-2.5 rounded-lg font-mono text-[10.5px] font-black uppercase tracking-wider border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+            fusionMode
+              ? 'bg-purple-800 border-purple-400 text-purple-100'
+              : 'bg-[#1c1917] hover:bg-[#292524] border-purple-700/70 text-purple-200'
+          }`}
+        >
+          {fusionMode ? `Fusão (${fusionQueue.length}) · Cancelar` : 'Fundir'}
+        </button>
 
-      {/* Message */}
-      <div className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-3" style={{ bottom: handHeight + 10 }}>
-        <p key={message} className="ygo-duel-message max-w-[min(680px,92vw)] truncate rounded-full border border-amber-800/60 bg-black/75 px-4 py-1 text-[11px] font-semibold text-amber-100 shadow-lg backdrop-blur sm:text-xs">{message}</p>
-      </div>
+        <button
+          type="button"
+          disabled={selectedAttackerZone === null || busy || !isPlayerTurn}
+          onClick={handlePositionChange}
+          className="w-full py-1.5 px-2.5 rounded-lg bg-[#1c1917] hover:bg-[#292524] border border-amber-800/70 text-amber-200 font-mono text-[10.5px] font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          Mudar Posição
+        </button>
 
-      {/* Hand + actions */}
-      <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex items-end justify-center gap-3 border-t border-amber-900/50 bg-gradient-to-t from-[#090705] via-[#120d09]/95 to-[#120d09]/40 px-2 pb-2 pt-2" style={{ height: handHeight }}>
-        <div className="ygo-hand-row flex items-end gap-2">
+        <button
+          type="button"
+          disabled={selectedMagicZone === null || busy || !isPlayerTurn}
+          onClick={() => activateSelectedMagic()}
+          className="w-full py-1.5 px-2.5 rounded-lg bg-[#1c1917] hover:bg-[#292524] border border-emerald-800/70 text-emerald-300 font-mono text-[10.5px] font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1"
+        >
+          <BoltIcon className="w-3 h-3" />
+          <span>Ativar Magia</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={selectedAttackerZone === null || busy || !isPlayerTurn || match.opponent.monsterZones.some(Boolean)}
+          onClick={() => selectedAttackerZone !== null && void attackWith(selectedAttackerZone)}
+          className="w-full py-1.5 px-2.5 rounded-lg bg-red-950/70 hover:bg-red-900/70 border border-red-700/70 text-red-200 font-mono text-[10.5px] font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1"
+        >
+          <SwordsIcon className="w-3 h-3" />
+          <span>Ataque Direto</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={match.isGameOver || busy || match.activeSide !== 'PLAYER'}
+          onClick={() => void handleEndTurn()}
+          className="w-full py-2 px-2.5 rounded-lg bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-mono text-[11px] font-black uppercase tracking-wider shadow transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 mt-0.5"
+        >
+          <span>Encerrar Turno</span>
+          <ChevronRightIcon className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="text-[9px] font-mono text-stone-400 text-center pt-1 border-t border-stone-800">
+          Deck {match.player.deck.length} · Cem. {match.player.graveyard.length}
+        </div>
+      </aside>
+
+      {/* Bottom FMCardFace Hand centered (leaving space for left LP plate and right footer) */}
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-center pb-2"
+        style={{ height: handHeight }}
+      >
+        <div className="ygo-hand-row pointer-events-auto flex items-end gap-2 px-3 py-1.5 rounded-2xl bg-[#141210]/85 border border-amber-900/60 shadow-[0_8px_32px_rgba(0,0,0,0.9)] backdrop-blur-md">
           {match.player.hand.map((card, index) => {
             const order = fusionQueue.indexOf(card.uid);
             const selected = fusionMode ? order >= 0 : selectedHandUid === card.uid;
             return (
-              <div key={card.uid} className={`ygo-hand-card fm-rise transition-transform duration-200 ${selected ? '-translate-y-3' : 'hover:-translate-y-1.5'}`} style={{ animationDelay: `${index * 55}ms` }}>
+              <div
+                key={card.uid}
+                className={`ygo-hand-card fm-rise transition-transform duration-200 ${
+                  selected ? '-translate-y-3' : 'hover:-translate-y-1.5'
+                }`}
+                style={{ animationDelay: `${index * 55}ms` }}
+              >
                 <FMCardFace
                   card={card}
                   width={handCardWidth}
@@ -949,25 +1024,110 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
                   onClick={() => handleHandCardClick(card)}
                   onMouseEnter={() => setHoverCard(card)}
                   onMouseLeave={() => setHoverCard(null)}
-                  badge={order >= 0 ? (
-                    <span className="fm-pop absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-amber-200 bg-amber-600 font-mono text-sm font-black text-black shadow-lg">{order + 1}</span>
-                  ) : undefined}
+                  badge={
+                    order >= 0 ? (
+                      <span className="fm-pop absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-amber-200 bg-amber-600 font-mono text-xs font-black text-black shadow-lg">
+                        {order + 1}
+                      </span>
+                    ) : undefined
+                  }
                 />
               </div>
             );
           })}
         </div>
-        <div className="ygo-duel-actions flex w-[150px] shrink-0 flex-col gap-1.5 self-center sm:w-[170px]">
-          <button className={`${actionButton} ${fusionMode ? 'border-amber-300 bg-[#5a3d17]' : ''}`} disabled={!canPlay || match.isGameOver} onClick={toggleFusionMode}>
-            {fusionMode ? `Fusão (${fusionQueue.length}) · cancelar` : 'Fusão'}
-          </button>
-          <button className={actionButton} disabled={selectedAttackerZone === null || busy} onClick={handlePositionChange}>Mudar posição</button>
-          <button className={actionButton} disabled={selectedMagicZone === null || busy} onClick={() => activateSelectedMagic()}>Ativar magia</button>
-          <button className={actionButton} disabled={selectedAttackerZone === null || busy || match.opponent.monsterZones.some(Boolean)} onClick={() => selectedAttackerZone !== null && void attackWith(selectedAttackerZone)}>Ataque direto</button>
-          <button className={`${actionButton} border-emerald-800/70 text-emerald-100`} disabled={match.isGameOver || busy || match.activeSide !== 'PLAYER'} onClick={() => void handleEndTurn()}>Encerrar turno</button>
-          <p className="truncate text-center text-[8px] uppercase tracking-wider text-stone-500">Deck {match.player.deck.length} · Cemitério {match.player.graveyard.length}</p>
-        </div>
       </div>
+
+      {/* Bottom-Right Tactical Controls & Drawers matching PlaymatFooterAndDrawers */}
+      <div className="fixed bottom-[2%] right-[1.2%] z-30 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setIsFieldInfoOpen((v) => !v);
+            setIsLogOpen(false);
+          }}
+          className={`px-2.5 py-2 rounded-xl border font-mono text-[10px] font-bold uppercase flex items-center gap-1 backdrop-blur-md cursor-pointer ${
+            isFieldInfoOpen
+              ? 'bg-amber-600 text-stone-950 border-amber-400'
+              : 'bg-[#141210]/95 text-amber-200 border-amber-800/75 hover:border-amber-500'
+          }`}
+        >
+          <InfoIcon className="w-3.5 h-3.5" />
+          <span>Campo</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setIsLogOpen((v) => !v);
+            setIsFieldInfoOpen(false);
+          }}
+          className={`px-2.5 py-2 rounded-xl border font-mono text-[10px] font-bold uppercase flex items-center gap-1 backdrop-blur-md cursor-pointer ${
+            isLogOpen
+              ? 'bg-amber-600 text-stone-950 border-amber-400'
+              : 'bg-[#141210]/95 text-amber-200 border-amber-800/75 hover:border-amber-500'
+          }`}
+        >
+          <LogIcon className="w-3.5 h-3.5" />
+          <span>Log</span>
+        </button>
+        <button
+          type="button"
+          onClick={onExitToMenu}
+          className="px-2.5 py-2 rounded-xl bg-[#141210]/95 hover:bg-red-950/60 border border-red-900/70 text-red-300 font-mono text-[10px] font-bold uppercase flex items-center gap-1 backdrop-blur-md cursor-pointer"
+        >
+          <SurrenderIcon className="w-3.5 h-3.5" />
+          <span>Sair</span>
+        </button>
+      </div>
+
+      {isFieldInfoOpen && (
+        <div className="fixed bottom-[9%] right-[1.2%] z-40 w-72 max-h-[45dvh] overflow-y-auto rounded-xl bg-[#141210]/95 border border-amber-800/80 p-3 shadow-2xl backdrop-blur-md text-[10.5px] font-mono">
+          <div className="flex items-center justify-between border-b border-amber-900/50 pb-1.5 mb-2">
+            <span className="font-bold text-amber-300 uppercase inline-flex items-center gap-1">
+              <LayersIcon className="w-3.5 h-3.5" />
+              Resumo do Campo
+            </span>
+            <button type="button" onClick={() => setIsFieldInfoOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
+              <CloseIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {([
+            [match.opponent.nickname, match.opponent.monsterZones, 'text-rose-200'],
+            [match.player.nickname, match.player.monsterZones, 'text-amber-100'],
+          ] as const).map(([label, zones, tone]) => (
+            <div key={label} className="mb-2 last:mb-0">
+              <p className="font-bold uppercase text-amber-500">{label}</p>
+              {zones.every((card) => !card) && <p className="text-stone-500">Sem monstros</p>}
+              {zones.map((card, index) =>
+                card ? (
+                  <p key={card.uid} className={`flex justify-between gap-2 ${tone}`}>
+                    <span className="truncate">
+                      {index + 1}. {statLabels[card.uid]?.subLabel ?? 'Virado para baixo'}
+                    </span>
+                    <span className="shrink-0 font-bold">{statLabels[card.uid]?.label ?? '? / ?'}</span>
+                  </p>
+                ) : null
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {isLogOpen && (
+        <div className="fixed bottom-[9%] right-[1.2%] z-40 w-72 max-h-[45dvh] overflow-y-auto rounded-xl bg-[#141210]/95 border border-amber-800/80 p-3 shadow-2xl backdrop-blur-md text-[10.5px] font-mono">
+          <div className="flex items-center justify-between border-b border-amber-900/50 pb-1.5 mb-2">
+            <span className="font-bold text-amber-300 uppercase">Registro do Duelo</span>
+            <button type="button" onClick={() => setIsLogOpen(false)} className="text-stone-400 hover:text-white cursor-pointer">
+              <CloseIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {match.log.slice(0, 15).map((entry, index) => (
+            <p key={`${index}-${entry}`} className="mb-1 leading-snug text-stone-300">
+              {entry}
+            </p>
+          ))}
+        </div>
+      )}
 
       {battle && <FMBattleOverlay data={battle} />}
       {fusionAnim && <FMFusionAnimation materials={fusionAnim.materials} resolution={fusionAnim.resolution} onDone={fusionAnim.onDone} title={fusionAnim.title} />}
@@ -999,7 +1159,6 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
           onMenu={onExitToMenu}
         />
       )}
-      </div>
     </div>
   );
 };

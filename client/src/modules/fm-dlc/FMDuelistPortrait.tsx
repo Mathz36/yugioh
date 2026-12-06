@@ -29,7 +29,7 @@ export const FM_SIGNATURE_CARDS: Record<string, string> = {
 
 const CROPPED_ART_HOST = 'https://images.ygoprodeck.com/images/cards_cropped';
 
-const signatureArtUrl = (duelistId: string): string | null => {
+export const getDlcSignatureArtUrl = (duelistId: string): string | null => {
   const password = findFMCardByName(FM_SIGNATURE_CARDS[duelistId] ?? '')?.password;
   return password ? `${CROPPED_ART_HOST}/${String(Number(password))}.jpg` : null;
 };
@@ -37,7 +37,7 @@ const signatureArtUrl = (duelistId: string): string | null => {
 export const FMDuelistPortrait: React.FC<{ duelistId: string; className?: string; title?: string }> = ({ duelistId, className = '', title }) => {
   // 0: local portrait, 1: signature card art, 2: nothing left (initials).
   const [source, setSource] = useState(0);
-  const art = signatureArtUrl(duelistId);
+  const art = getDlcSignatureArtUrl(duelistId);
   const url = source === 0 ? `/fm-portraits/${duelistId}.png` : source === 1 ? art : null;
   const initials = (title ?? duelistId).split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase();
 
