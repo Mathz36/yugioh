@@ -17,7 +17,7 @@ Simulador tático completo de duelos retrô inspirado no arco clássico do **Rei
 ## 📑 Tabela de Conteúdos
 1. [Visão Geral do Sistema](#-visão-geral-do-sistema)
 2. [Arquitetura Geral do Jogo](#-arquitetura-geral-do-jogo)
-   - [Diagrama de Arquitetura em Camadas](#diagrama-de-arquitetura-em-camadas)
+   - [Diagrama de Arquitetura (Vertical Slice Architecture)](#diagrama-de-arquitetura-vertical-slice-architecture)
    - [O Palácio da Memória (Memory Palace Hexagonal)](#o-palácio-da-memória-memory-palace-hexagonal)
    - [Fluxo da Máquina de Estados de Duelo](#fluxo-da-máquina-de-estados-de-duelo)
    - [Janela de Prioridade e Observer de Armadilhas](#janela-de-prioridade-e-observer-de-armadilhas)
@@ -62,42 +62,37 @@ O projeto recria com fidelidade a estética e as regras clássicas de Yu-Gi-Oh!,
 
 O sistema combina **Vertical Slice Architecture (VSA)** com os princípios da **Arquitetura Limpa / Hexagonal (Ports & Adapters)**, organizando o backend (`src/modules/`) e o frontend (`client/src/modules/`) em fatias de domínio e funcionalidade altamente coesas, enquanto módulos compartilhados residem em `src/shared/` e `client/src/shared/`.
 
-### Diagrama de Arquitetura em Camadas
+### Diagrama de Arquitetura (Vertical Slice Architecture)
 
 ```mermaid
 graph TD
-    subgraph UI ["Camada de Apresentação (React 18 + Three.js 3D + Tailwind)"]
-        A1["GameMenu<br/>Menu Principal com VideoTexture 3D"]
-        A2["DeckBuilder<br/>Construtor de Decks + 3D Showcase"]
-        A3["Playmat<br/>HUD Master Duel & Orquestrador"]
-        A4["DuelArena3D<br/>Câmera Isométrica, Zonas & Meshes 3D"]
-        A5["Card3DShowcase<br/>Inspetor 3D com Gyro-Tilt"]
-        A6["WebGPUBackdrop<br/>Background 3D Acelerado"]
+    subgraph FrontendVSA ["Frontend VSA (client/src/modules & client/src/shared)"]
+        F1["menu/<br/>GameMenu, ErrorBoundary, HardwareAccelGuardModal"]
+        F2["deck-builder/<br/>DeckBuilder, Painéis & deck-storage.service"]
+        F3["duel-arena/<br/>Playmat, Handlers (bot/combat/spell/trap) & HUD"]
+        F4["arena3d/<br/>scene, field-sync, field-vfx, kinematics, loop, pointer"]
+        F5["auth/ & profile/<br/>AuthModal, PasswordRecovery, ProfileModal & Avatar"]
+        F6["shared/<br/>webgpu/, card-3d/, audio/, icons/, layout/, settings/, styles/"]
     end
 
-    subgraph AudioEngine ["Motor de Áudio (Howler.js)"]
-        S1["SoundtrackManager<br/>Playlist Sequencial Forbidden Memories"]
-        S2["SoundFX<br/>Impactos, Magias & Destruição"]
+    subgraph BackendVSA ["Backend / Domínio VSA (src/modules & src/shared)"]
+        B1["duel/<br/>DuelMatchSession, RulesEngine & Services (combat, summon, spell, trap)"]
+        B2["bot/<br/>DuelBotService & Strategies (combat, reaction, spell-trap, summon)"]
+        B3["effects/<br/>ActionRegistry & Handlers (lp-and-draw, protection, removal, stat-boost)"]
+        B4["decks/ & catalog/<br/>DecksService, Repositories, Validator, Mapper & Starter Decks"]
+        B5["health/<br/>HealthService & Keep-Alive Validator"]
+        B6["shared/<br/>card.types, crypto-random & memory-storage"]
     end
 
-    subgraph CoreEngine ["Motor Central de Duelo (Domain / Pure TypeScript)"]
-        B1["DuelMatchSession<br/>Máquina de Estados e Turnos"]
-        B2["DuelRuleEngine<br/>Matemática de Combate & Tributos"]
-        B3["DuelBot<br/>IA Decisória PvE"]
-        B4["Action Handlers<br/>Efeitos Declarativos de Cartas"]
-        B5["DeckService<br/>Regras de Construção de Decks"]
-    end
-
-    subgraph DataAccess ["Camada de Dados e Persistência"]
-        C1["Supabase Client<br/>PostgREST & RLS"]
-        C2["LocalStorage Fallback<br/>Armazenamento Local"]
+    subgraph DataAccess ["Camada de Dados, PWA & Infraestrutura"]
+        C1["Supabase Client<br/>PostgREST, Auth, Storage & RLS (Chaves Públicas)"]
+        C2["LocalStorage Fallback & PWA<br/>manifest.webmanifest + sw.js"]
         C3["Static JSON Catalog<br/>Onda 1 (220+ cartas)"]
     end
 
-    UI --> CoreEngine
-    UI --> AudioEngine
-    CoreEngine --> DataAccess
-    UI --> DataAccess
+    FrontendVSA --> BackendVSA
+    BackendVSA --> DataAccess
+    FrontendVSA --> DataAccess
 ```
 
 ---
@@ -117,7 +112,7 @@ graph LR
 
 - **Câmara 0 (`cybersecurity`):** Row Level Security (RLS) no Supabase, sanitização de catálogos, auditoria OWASP Top 10 e expurgo de segredos do histórico do Git.
 - **Câmara 1 (`planner`):** Arquitetura geral, decomposição de épicos, alinhamento técnico e prompts orquestradores.
-- **Câmara 2 (`engineer-backend`):** Domínio de combate puro (`DuelMatchSession`, `DuelRuleEngine`, `action-handlers.ts`, `DeckService`).
+- **Câmara 2 (`engineer-backend`):** Fatias de domínio puro (`src/modules/duel/`, `bot/`, `effects/`, `decks/`, `catalog/`, `health/`) e utilitários compartilhados (`src/shared/`).
 - **Câmara 3 (`engineer-frontend`):** Interface gamer sóbria (*Dark Stone & Aged Gold*), HUD ergonômico e componentes React.
 - **Câmara 4 (`tester`):** Cultura AAA (*Arrange, Act, Assert*) com política estrita de zero regressão em 281 testes automatizados distribuídos em 29 suítes co-locadas.
 - **Câmara 5 (`gamer`):** Arena 3D Three.js/WebGPU, cálculos de lunge, animações de câmera, loop de áudio Howler.js e IA de duelo.
@@ -226,8 +221,8 @@ Toda a interface da aplicação foi rigorosamente unificada sob a estética **Da
   - Fundo & Painéis: Preto Obsidiana `#0c0a09`, Pedra Escura `#141210`, `#1c1917`.
   - Bordas e Acentos: Ouro Envelhecido `#78350f`, `#b45309`, Âmbar Místico `#f59e0b`, `#fbbf24`.
   - Textos: Pergaminho / Pedra Clara `#e7e5e4`, `#d6d3d1`.
-- **Biblioteca de Ícones SVG Nativos (`HudIcons.tsx`):**
-  - Substituição integral de emojis, símbolos Unicode e botões de texto em colchetes por ícones vetoriais SVG inline de alta fidelidade estilizados em ouro envelhecido e pedra escura (`MillenniumEyeIcon`, `SwordsIcon`, `DeckCardsIcon`, `SettingsIcon`, `SurrenderIcon`, `KeyIcon`, `MailIcon`, `EyeIcon`, entre outros).
+- **Biblioteca de Ícones SVG Nativos (`client/src/shared/icons/`):**
+  - Substituição integral de emojis, símbolos Unicode e botões de texto em colchetes por ícones vetoriais SVG inline de alta fidelidade divididos por domínio (`action.icons.tsx`, `combat.icons.tsx`, `media-and-auth.icons.tsx`, `navigation.icons.tsx`) e estilizados em ouro envelhecido e pedra escura (`MillenniumEyeIcon`, `SwordsIcon`, `DeckCardsIcon`, `SettingsIcon`, `SurrenderIcon`, `KeyIcon`, `MailIcon`, `EyeIcon`, entre outros).
 - **Interface Limpa & Notificações Unificadas:**
   - Remoção de todos os badges de depuração gráfica visíveis ao usuário final e adoção do helper `effectNotifications.ts` para exibir banners temáticos consistentes em todas as 16 Magias e Armadilhas, preservando o sigilo de cartas ocultas do Bot.
 
@@ -237,7 +232,7 @@ Toda a interface da aplicação foi rigorosamente unificada sob a estética **Da
 
 ### Design Patterns (Padrões de Projeto)
 
-#### 1. Strategy Pattern & Command Pattern (`action-handlers.ts`)
+#### 1. Strategy Pattern & Command Pattern (`src/modules/effects/action-registry.ts` & `handlers/*`)
 Efeitos de cartas são despachados dinamicamente através de manipuladores declarativos unificados sob a assinatura `ActionExecutionContext`:
 ```typescript
 export interface ActionExecutionContext {
@@ -260,14 +255,14 @@ Manipuladores implementados:
 - `GAIN_LP` & `INFLICT_DAMAGE`: Magias de cura (*Dian Keto*) e dano direto (*Hinotama, Ookazi*).
 - `DESTROY_SPELL_TRAP`: Destruição de cartas na zona de Magia/Armadilha (*De-Spell*).
 
-#### 2. Observer Pattern / Priority Prompts (`Playmat.tsx`)
-A mesa escuta eventos do motor de duelo e suspende a execução assíncrona para permitir reações voluntárias do jogador (Buraco Armadilha na invocação, Força Espelho no ataque, Waboku livre no turno adversário).
+#### 2. Observer Pattern / Priority Prompts (`client/src/modules/duel-arena/`)
+A mesa (`Playmat.tsx` + `handlers/*`) escuta eventos do motor de duelo e suspende a execução assíncrona para permitir reações voluntárias do jogador (Buraco Armadilha na invocação, Força Espelho no ataque, Waboku livre no turno adversário).
 
-#### 3. State Pattern (`duel-match-session.ts`)
+#### 3. State Pattern (`src/modules/duel/duel-match.session.ts`)
 Transição estrita de fases (`DRAW` $\rightarrow$ `STANDBY` $\rightarrow$ `MAIN 1` $\rightarrow$ `BATTLE` $\rightarrow$ `MAIN 2` $\rightarrow$ `END`) garantindo que ataques só ocorram na fase de batalha e tributos na fase principal.
 
-#### 4. Repository & Service Pattern (`deck-service.ts` e `deckStorage.ts`)
-Desacoplamento completo entre a regra de montagem de decks e a persistência (Supabase com fallback transparente para localStorage).
+#### 4. Repository & Service Pattern (`src/modules/decks/` & `deck-storage.service.ts`)
+Desacoplamento completo entre a regra de montagem de decks (`decks.service.ts`, `decks.validator.ts`) e os repositórios de persistência (`decks.supabase.repository.ts` e `decks.local.repository.ts`).
 
 ---
 
@@ -275,7 +270,7 @@ Desacoplamento completo entre a regra de montagem de decks e a persistência (Su
 
 | Princípio | Aplicação no Projeto |
 | :--- | :--- |
-| **S - Single Responsibility** | Separação estrita entre o cálculo matemático de batalha (`DuelRuleEngine`), o ciclo de vida da sessão (`DuelMatchSession`), a IA de decisão (`DuelBot`), os manipuladores de efeitos (`action-handlers.ts`), o pipeline 3D (`DuelArena3D`, `webgpuCore`) e a persistência (`DeckService`). |
+| **S - Single Responsibility** | Separação em fatias verticais (VSA): `RulesEngine` e serviços de duelo (`combat`, `summon`, `spell`, `trap`, `position`, `stats`, `monster-effect`), `DuelMatchSession`, `DuelBotService` + `strategies/*`, `ActionRegistry` + `handlers/*`, `arena3d/*` + `shared/webgpu` e `DecksService` + repositórios. |
 | **O - Open/Closed** | Novas cartas são incorporadas via definições JSON declarativas (`effectDefinition`), sem necessidade de modificar os motores de combate existentes. |
 | **L - Liskov Substitution** | Todos os `ActionHandler` respeitam contratos uniformes de entrada e saída. |
 | **I - Interface Segregation** | Contratos enxutos e estritos (`CardData`, `CardInstance`, `PlayerDuelState`, `BattleResult`, `DeckModel`), evitando acoplamento excessivo. |
@@ -306,7 +301,7 @@ Desacoplamento completo entre a regra de montagem de decks e a persistência (Su
 
 ### Engenharia de Áudio com Howler.js
 
-O [`SoundtrackManager.ts`](client/src/utils/SoundtrackManager.ts) gerencia o ecossistema sonoro do simulador:
+O [`SoundtrackManager.ts`](client/src/shared/audio/SoundtrackManager.ts) gerencia o ecossistema sonoro do simulador:
 1. **Menu Principal:** Tema clássico em loop contínuo.
 2. **Fila Sequencial da Partida:** Rotação contínua e fluida entre *Egypt in Ruins* e *Password* ao disparar o evento `onend`, eliminando lacunas de silêncio ou sobreposições.
 3. **Cortes de Estado Idempotentes:** Interrupção imediata da música de duelo na ocorrência de vitória (*You Win*) ou derrota (*You Lose*).
