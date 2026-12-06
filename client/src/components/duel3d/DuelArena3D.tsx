@@ -1,592 +1,94 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
-import { CardInstance } from '@duel/duel-types';
+import type { CardInstance } from '@duel/duel-types';
 import {
   createHybridRenderer,
   disposeSceneResources,
-  RendererBackendType,
+  type RendererBackendType,
 } from './webgpuCore';
 import {
   createCardBackTexture,
   createCardFaceTexture,
 } from './cardTextureGenerator';
-import { computeResponsiveCameraFov } from '../../utils/responsiveLayout';
+import { computeResponsiveCameraFov } from '../../shared/layout/responsiveLayout';
+import type {
+  ActiveFlipAnim,
+  ActiveHitAnim,
+  ActiveLungeAnim,
+  ActiveSlamAnim,
+  AttackLungeFrame,
+  CollisionHitFrame,
+  DestructionZoneHint,
+  DuelArena3DProps,
+  FieldCardVisual,
+  FlashCoreVFX,
+  FlipRevealFrame,
+  HandCardTransform,
+  HandVisualItem,
+  LightningBoltVFX,
+  ParticleVFX,
+  ShardVFX,
+  SharedVfxGeometries,
+  ShockwaveVFX,
+  SlamDropFrame,
+  TacticalPillItem,
+  ZoneCoord,
+} from '../../modules/arena3d/arena3d.types';
 import {
-  SwordsIcon,
-  ShieldIcon,
-  EyeOffIcon,
-  DeckCardsIcon,
-  SkullIcon,
-  CrosshairIcon,
-} from '../icons/HudIcons';
+  CAM_LOOK_AT,
+  CAM_POS,
+  CARD_HEIGHT,
+  CARD_THICKNESS,
+  CARD_WIDTH,
+  FLIP_DURATION_MS,
+  HIT_DURATION_MS,
+  LUNGE_DURATION_MS,
+  SLAM_DURATION_MS,
+  ZONE_SPACING_X,
+  Z_OPPONENT_DIRECT_TARGET,
+  Z_OPPONENT_MONSTER,
+  Z_OPPONENT_ST,
+  Z_PLAYER_DIRECT_TARGET,
+  Z_PLAYER_MONSTER,
+  Z_PLAYER_ST,
+} from '../../modules/arena3d/arena3d.constants';
+import {
+  clamp01,
+  computeAttackLungeState,
+  computeCollisionHitState,
+  computeFlipRevealState,
+  computeHandCardTransform,
+  computeSlamDropState,
+  easeOutCubic,
+  getZoneWorldCoord,
+  isTacticalPillVisible,
+} from '../../modules/arena3d/arena3d.kinematics';
+import {
+  createPlaymatSurfaceTexture,
+  disposeMaterialOnly,
+} from '../../modules/arena3d/arena3d.textures';
+import { createArenaVfxSpawners } from '../../modules/arena3d/arena3d.vfx';
+import { Arena3DOverlays } from '../../modules/arena3d/Arena3DOverlays';
 
-export interface DestructionZoneHint {
-  uid: string;
-  isPlayer: boolean;
-  zoneType: 'MONSTER' | 'SPELL_TRAP';
-  zoneIndex: number;
-}
-
-export interface DuelArena3DProps {
-  playerMonsters: (CardInstance | null)[];
-  playerSpellTraps: (CardInstance | null)[];
-  opponentMonsters: (CardInstance | null)[];
-  opponentSpellTraps: (CardInstance | null)[];
-  playerHand?: CardInstance[];
-  opponentHandCount?: number;
-  selectedHandCardUid?: string | null;
-  onHandCardClick?: (card: CardInstance) => void;
-  playerDeckCount?: number;
-  playerGraveyardCount?: number;
-  opponentDeckCount?: number;
-  opponentGraveyardCount?: number;
-  languagePt?: boolean;
-  activeFieldVfx?: 'RAIGEKI' | 'DARK_HOLE' | 'MIRROR_FORCE' | 'WABOKU' | null;
-  inspectedCardUid?: string | null;
-  selectedAttackerZone?: number | null;
-  validSummonZones?: number[];
-  validSpellTrapZones?: number[];
-  tacticalTargetUids?: string[];
-  selectableTargetUids?: string[];
-  lungingZone?: {
-    isPlayer: boolean;
-    zoneIndex: number;
-    targetIndex?: number | null;
-  } | null;
-  slamZone?: { isPlayer: boolean; zoneIndex: number } | null;
-  targetHitZone?: { isPlayer: boolean; zoneIndex: number | null } | null;
-  destroyedCardUids?: string[];
-  destructionHints?: DestructionZoneHint[];
-  flippedZones?: { isPlayer: boolean; zoneIndex: number; wasFaceDown?: boolean }[];
-  floatingDamage?: { amount: number; isPlayer: boolean; zoneIndex: number | null } | null;
-  onZoneClick?: (isPlayer: boolean, zoneType: 'MONSTER' | 'SPELL_TRAP', index: number) => void;
-  onCardHover?: (card: CardInstance | null) => void;
-  onError?: (error: Error) => void;
-  isCameraShaking?: boolean;
-}
-
-export interface HandCardTransform {
-  x: number;
-  y: number;
-  z: number;
-  rotX: number;
-  rotY: number;
-  rotZ: number;
-  scale: number;
-}
-
-export interface AttackLungeFrame {
-  x: number;
-  y: number;
-  z: number;
-  pitchX: number;
-  yawOffset: number;
-  scale: number;
-  phase: 'WINDUP' | 'CHARGE' | 'IMPACT' | 'RETURN';
-}
-
-export interface FlipRevealFrame {
-  yOffset: number;
-  rotZ: number;
-  scale: number;
-  pastMidpoint: boolean;
-}
-
-export interface SlamDropFrame {
-  yOffset: number;
-  rotX: number;
-  scale: number;
-  hasLanded: boolean;
-}
-
-export interface CollisionHitFrame {
-  offsetX: number;
-  offsetY: number;
-  offsetZ: number;
-  scale: number;
-}
-
-const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
-const easeInOutCubic = (t: number): number =>
-  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
-const easeInQuart = (t: number): number => t * t * t * t;
-
-/**
- * Pure 60 FPS keyframe evaluator for 3D Attack Lunge:
- * Wind-up -> High-speed directional charge -> Collision hit-stop -> Smooth recoil return.
- */
-export function computeAttackLungeState(
-  rawProgress: number,
-  originX: number,
-  originZ: number,
-  targetX: number,
-  targetZ: number,
-  isPlayer: boolean
-): AttackLungeFrame {
-  const t = clamp01(rawProgress);
-  const dx = targetX - originX;
-  const dz = targetZ - originZ;
-  const dist = Math.hypot(dx, dz);
-  const dirX = dist > 0.001 ? dx / dist : 0;
-  const dirZ = dist > 0.001 ? dz / dist : isPlayer ? -1 : 1;
-
-  // Stop just at card-edge collision distance so meshes clash crisply instead of clipping through center
-  const strikeRatio = dist > 1.2 ? Math.min(0.92, (dist - 0.55) / dist) : 0.72;
-  const strikeX = originX + dx * strikeRatio;
-  const strikeZ = originZ + dz * strikeRatio;
-  const windupSign = isPlayer ? 1 : -1;
-  const aimYaw = dist > 0.05 ? Math.atan2(dx, Math.abs(dz)) * (isPlayer ? -0.45 : 0.45) : 0;
-
-  // Phase 1: Wind-up anticipation (0.00 -> 0.16)
-  if (t < 0.16) {
-    const u = easeOutCubic(t / 0.16);
-    return {
-      x: originX - dirX * 0.38 * u,
-      y: 0.055 + 0.42 * u,
-      z: originZ - dirZ * 0.38 * u,
-      pitchX: 0.24 * windupSign * u,
-      yawOffset: aimYaw * u,
-      scale: 1 + 0.09 * u,
-      phase: 'WINDUP',
-    };
-  }
-
-  // Phase 2: Aggressive charge toward target (0.16 -> 0.48)
-  if (t < 0.48) {
-    const u = easeInQuart((t - 0.16) / 0.32);
-    const startX = originX - dirX * 0.38;
-    const startZ = originZ - dirZ * 0.38;
-    const arcLift = Math.sin(u * Math.PI) * 0.65;
-    return {
-      x: THREE.MathUtils.lerp(startX, strikeX, u),
-      y: 0.475 + arcLift + 0.12 * u,
-      z: THREE.MathUtils.lerp(startZ, strikeZ, u),
-      pitchX: THREE.MathUtils.lerp(0.24, -0.34, u) * windupSign,
-      yawOffset: aimYaw,
-      scale: 1.09 + 0.17 * u,
-      phase: 'CHARGE',
-    };
-  }
-
-  // Phase 3: Collision hit-stop vibration (0.48 -> 0.58)
-  if (t < 0.58) {
-    const u = (t - 0.48) / 0.1;
-    const jitter = Math.sin(u * Math.PI * 6) * 0.09 * (1 - u);
-    return {
-      x: strikeX + jitter,
-      y: 0.58 - 0.14 * Math.sin(u * Math.PI),
-      z: strikeZ + jitter * 0.6,
-      pitchX: -0.28 * windupSign * (1 - u * 0.3),
-      yawOffset: aimYaw,
-      scale: 1.26 - 0.06 * u,
-      phase: 'IMPACT',
-    };
-  }
-
-  // Phase 4: Recoil and smooth return to home zone (0.58 -> 1.00)
-  const u = easeOutCubic((t - 0.58) / 0.42);
-  return {
-    x: THREE.MathUtils.lerp(strikeX, originX, u),
-    y: THREE.MathUtils.lerp(0.55, 0.055, u) + Math.sin(u * Math.PI) * 0.22,
-    z: THREE.MathUtils.lerp(strikeZ, originZ, u),
-    pitchX: THREE.MathUtils.lerp(-0.2, 0, u) * windupSign,
-    yawOffset: THREE.MathUtils.lerp(aimYaw, 0, u),
-    scale: THREE.MathUtils.lerp(1.2, 1.0, u),
-    phase: 'RETURN',
-  };
-}
-
-/**
- * Pure 60 FPS keyframe evaluator for 3D Flip Reveal (180-degree rotation with clearance lift).
- * When revealing from face-down, local Z rotates PI -> 0 so Y- (card back) smoothly flips into Y+ (card face).
- */
-export function computeFlipRevealState(
-  rawProgress: number,
-  isRevealFromFaceDown: boolean = true
-): FlipRevealFrame {
-  const t = clamp01(rawProgress);
-  if (!isRevealFromFaceDown) {
-    // Face-up battle position pivot (ATK <-> DEF)
-    return {
-      yOffset: Math.sin(t * Math.PI) * 0.45,
-      rotZ: 0,
-      scale: 1 + Math.sin(t * Math.PI) * 0.08,
-      pastMidpoint: t >= 0.5,
-    };
-  }
-
-  const eased = easeInOutCubic(t);
-  // Subtle settling bounce at the very end without clipping into the board
-  const bounce = t > 0.84 ? Math.sin(((t - 0.84) / 0.16) * Math.PI) * 0.08 : 0;
-  return {
-    yOffset: Math.sin(t * Math.PI) * 1.18 + bounce,
-    rotZ: Math.PI * (1 - eased),
-    scale: 1 + Math.sin(t * Math.PI) * 0.16,
-    pastMidpoint: t >= 0.48,
-  };
-}
-
-/**
- * Pure 60 FPS keyframe evaluator for Summon / Set Card Slam drop.
- */
-export function computeSlamDropState(rawProgress: number): SlamDropFrame {
-  const t = clamp01(rawProgress);
-  if (t < 0.58) {
-    const u = t / 0.58;
-    const drop = 1 - u * u * u;
-    return {
-      yOffset: 2.35 * drop,
-      rotX: -0.28 * drop,
-      scale: 1 + 0.24 * drop,
-      hasLanded: false,
-    };
-  }
-
-  const v = (t - 0.58) / 0.42;
-  const bounce = Math.sin(v * Math.PI) * 0.18 * (1 - v);
-  return {
-    yOffset: bounce,
-    rotX: Math.sin(v * Math.PI) * 0.06 * (1 - v),
-    scale: 1 + Math.sin(v * Math.PI) * 0.04 * (1 - v),
-    hasLanded: true,
-  };
-}
-
-/**
- * Pure 60 FPS keyframe evaluator for Collision Recoil & Hit-Shake on the struck card.
- */
-export function computeCollisionHitState(
-  rawProgress: number,
-  isPlayerTarget: boolean
-): CollisionHitFrame {
-  const t = clamp01(rawProgress);
-  const decay = 1 - t;
-  const shakeX = Math.sin(t * Math.PI * 10) * 0.24 * decay;
-  const shakeZ = Math.cos(t * Math.PI * 8) * 0.12 * decay;
-  const knockbackDir = isPlayerTarget ? 1 : -1;
-  const knockbackZ = Math.sin(t * Math.PI) * 0.36 * knockbackDir * decay;
-
-  return {
-    offsetX: shakeX,
-    offsetY: Math.sin(t * Math.PI) * 0.22 * decay,
-    offsetZ: shakeZ + knockbackZ,
-    scale: 1 - Math.sin(t * Math.PI) * 0.08 * decay,
-  };
-}
-
-/**
- * Computes the 3D spatial transform for a card in the player's or opponent's hand
- * arranged in a clean, straight horizontal line (zero fan / zero arc).
- */
-export function computeHandCardTransform(
-  index: number,
-  totalCards: number,
-  isPlayer: boolean,
-  isSelected: boolean = false,
-  isHovered: boolean = false
-): HandCardTransform {
-  const safeTotal = Math.max(1, totalCards);
-  const centerIndex = (safeTotal - 1) / 2;
-
-  if (isPlayer) {
-    const maxSpan = 8.8;
-    const spacing =
-      safeTotal <= 1 ? 0 : Math.min(1.62, maxSpan / Math.max(1, safeTotal - 1));
-    const x = (index - centerIndex) * spacing;
-    const baseY = 0.55;
-    const baseZ = 7.15;
-    const baseRotX = -0.92;
-
-    if (isSelected || isHovered) {
-      return {
-        x,
-        y: baseY + (isSelected ? 0.42 : 0.32),
-        z: baseZ - (isSelected ? 0.28 : 0.2),
-        rotX: baseRotX,
-        rotY: 0,
-        rotZ: 0,
-        scale: isSelected ? 1.15 : 1.12,
-      };
-    }
-
-    return {
-      x,
-      y: baseY,
-      z: baseZ,
-      rotX: baseRotX,
-      rotY: 0,
-      rotZ: 0,
-      scale: 1.0,
-    };
-  }
-
-  const maxSpan = 7.8;
-  const spacing =
-    safeTotal <= 1 ? 0 : Math.min(1.52, maxSpan / Math.max(1, safeTotal - 1));
-  const x = (index - centerIndex) * spacing;
-
-  return {
-    x,
-    y: 0.55,
-    z: -6.15,
-    rotX: 0.55,
-    rotY: Math.PI,
-    rotZ: 0,
-    scale: 0.88,
-  };
-}
-
-// Standard TCG card dimensions in 3D world units
-const CARD_WIDTH = 1.52;
-const CARD_HEIGHT = 2.18;
-const CARD_THICKNESS = 0.032;
-
-// Generous Master Duel spacing between the 5 zone columns (-4.84, -2.42, 0, +2.42, +4.84)
-const ZONE_SPACING_X = 2.42;
-
-// Expanded Z coordinates for the 4 field rows
-const Z_PLAYER_ST = 3.85;
-const Z_PLAYER_MONSTER = 1.35;
-const Z_OPPONENT_MONSTER = -1.45;
-const Z_OPPONENT_ST = -3.95;
-
-// Direct attack impact Z edges
-const Z_OPPONENT_DIRECT_TARGET = -5.15;
-const Z_PLAYER_DIRECT_TARGET = 5.25;
-
-// Animation durations (ms)
-const LUNGE_DURATION_MS = 540;
-const FLIP_DURATION_MS = 480;
-const SLAM_DURATION_MS = 420;
-const HIT_DURATION_MS = 420;
-
-// Elevated camera positioning so the table sits centered with clear room for both straight 3D hands
-const CAM_POS = new THREE.Vector3(0, 16.2, 9.8);
-const CAM_LOOK_AT = new THREE.Vector3(0, -0.7, 1.25);
-
-export function getZoneWorldCoord(
-  isPlayer: boolean,
-  zoneType: 'MONSTER' | 'SPELL_TRAP',
-  index: number
-): { x: number; z: number } {
-  const x = (index - 2) * ZONE_SPACING_X;
-  const z =
-    zoneType === 'MONSTER'
-      ? isPlayer
-        ? Z_PLAYER_MONSTER
-        : Z_OPPONENT_MONSTER
-      : isPlayer
-      ? Z_PLAYER_ST
-      : Z_OPPONENT_ST;
-  return { x, z };
-}
-
-interface ZoneCoord {
-  isPlayer: boolean;
-  zoneType: 'MONSTER' | 'SPELL_TRAP';
-  index: number;
-  x: number;
-  z: number;
-}
-
-interface ParticleVFX {
-  points: THREE.Points;
-  velocities: THREE.Vector3[];
-  gravity: number;
-  drag: number;
-  createdAt: number;
-  duration: number;
-  initialOpacity: number;
-}
-
-interface ShockwaveVFX {
-  mesh: THREE.Mesh;
-  createdAt: number;
-  duration: number;
-  startScale: number;
-  endScale: number;
-  initialOpacity: number;
-  riseSpeed: number;
-  spinSpeed: number;
-}
-
-interface FlashCoreVFX {
-  mesh: THREE.Mesh;
-  createdAt: number;
-  duration: number;
-  startScale: number;
-  endScale: number;
-  initialOpacity: number;
-}
-
-interface ShardVFX {
-  mesh: THREE.Mesh;
-  velocity: THREE.Vector3;
-  rotVelocity: THREE.Vector3;
-  gravity: number;
-  createdAt: number;
-  duration: number;
-  initialScale: number;
-}
-
-interface LightningBoltVFX {
-  line: THREE.Line;
-  createdAt: number;
-  duration: number;
-}
-
-interface FieldCardVisual {
-  uid: string;
-  mesh: THREE.Mesh;
-  sideMaterial: THREE.MeshBasicMaterial;
-  frontMaterial: THREE.MeshBasicMaterial;
-  backMaterial: THREE.MeshBasicMaterial;
-  baseX: number;
-  baseZ: number;
-  isPlayer: boolean;
-  zoneType: 'MONSTER' | 'SPELL_TRAP';
-  index: number;
-  isFaceDown: boolean;
-  isDefense: boolean;
-  targetRotY: number;
-  currentRotY: number;
-}
-
-interface ActiveLungeAnim {
-  key: string;
-  isPlayer: boolean;
-  zoneIndex: number;
-  targetIndex: number | null;
-  startedAt: number;
-  duration: number;
-  impactSpawned: boolean;
-}
-
-interface ActiveFlipAnim {
-  key: string;
-  isPlayer: boolean;
-  zoneIndex: number;
-  isRevealFromFaceDown: boolean;
-  startedAt: number;
-  duration: number;
-  sparkSpawned: boolean;
-}
-
-interface ActiveSlamAnim {
-  key: string;
-  isPlayer: boolean;
-  zoneIndex: number;
-  startedAt: number;
-  duration: number;
-  dustSpawned: boolean;
-}
-
-interface ActiveHitAnim {
-  key: string;
-  isPlayer: boolean;
-  zoneIndex: number | null;
-  startedAt: number;
-  duration: number;
-}
-
-interface HandVisualItem {
-  uid: string;
-  mesh: THREE.Mesh;
-  frontMat: THREE.MeshBasicMaterial;
-  index: number;
-  total: number;
-}
-
-/**
- * Safely disposes mesh materials without disposing shared/cached THREE.Texture maps.
- */
-function disposeMaterialOnly(mat: THREE.Material | THREE.Material[] | undefined): void {
-  if (!mat) return;
-  const list = Array.isArray(mat) ? mat : [mat];
-  const seen = new Set<THREE.Material>();
-  for (const m of list) {
-    if (m && !seen.has(m)) {
-      seen.add(m);
-      try {
-        m.dispose();
-      } catch {}
-    }
-  }
-}
-
-/**
- * Generates a carved ancient slate/obsidian stone & aged bronze/gold playmat surface texture.
- */
-function createPlaymatSurfaceTexture(): THREE.Texture {
-  if (typeof document === 'undefined') {
-    return new THREE.Texture();
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 768;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    return new THREE.Texture();
-  }
-
-  const grad = ctx.createRadialGradient(512, 384, 40, 512, 384, 640);
-  grad.addColorStop(0, '#1c1917');
-  grad.addColorStop(0.55, '#141210');
-  grad.addColorStop(1, '#0c0a09');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 768);
-
-  ctx.strokeStyle = '#926c35';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(16, 16, 992, 736);
-
-  ctx.strokeStyle = 'rgba(146, 108, 53, 0.42)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(30, 30, 964, 708);
-
-  ctx.save();
-  ctx.translate(512, 384);
-  ctx.strokeStyle = 'rgba(146, 108, 53, 0.28)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 155, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(120, 92, 50, 0.25)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 126, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(146, 108, 53, 0.24)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, -114);
-  ctx.lineTo(108, 78);
-  ctx.lineTo(-108, 78);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Helper predicate for tactical stat pills visibility
- * (appears strictly on hover, during attack declaration, or tactical targeting).
- */
-export function isTacticalPillVisible(
-  cardUid: string,
-  hoveredCardUid: string | null,
-  isAttacker: boolean,
-  tacticalTargetUids: string[] = []
-): boolean {
-  return hoveredCardUid === cardUid || isAttacker || tacticalTargetUids.includes(cardUid);
-}
+// Strangler Fig re-exports preserving 100% of external imports & unit test contracts
+export type {
+  DestructionZoneHint,
+  DuelArena3DProps,
+  HandCardTransform,
+  AttackLungeFrame,
+  FlipRevealFrame,
+  SlamDropFrame,
+  CollisionHitFrame,
+};
+export {
+  computeAttackLungeState,
+  computeFlipRevealState,
+  computeSlamDropState,
+  computeCollisionHitState,
+  computeHandCardTransform,
+  getZoneWorldCoord,
+  isTacticalPillVisible,
+};
 
 export const DuelArena3D: React.FC<DuelArena3DProps> = ({
   playerMonsters,
@@ -729,397 +231,25 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
     return texture;
   };
 
-  // --- VFX Spawners (Object-Pooled Geometries) ---
-  const spawnParticleBurst = (
-    x: number,
-    y: number,
-    z: number,
-    options: {
-      colorHex?: number;
-      count?: number;
-      spread?: number;
-      speedXZ?: number;
-      speedYMin?: number;
-      speedYMax?: number;
-      size?: number;
-      duration?: number;
-      gravity?: number;
-      drag?: number;
-      opacity?: number;
-    } = {}
-  ) => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-
-    const {
-      colorHex = 0xf59e0b,
-      count = 44,
-      spread = 0.65,
-      speedXZ = 4.2,
-      speedYMin = 1.4,
-      speedYMax = 5.2,
-      size = 0.16,
-      duration = 0.72,
-      gravity = -5.4,
-      drag = 0.96,
-      opacity = 1,
-    } = options;
-
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(count * 3);
-    const velocities: THREE.Vector3[] = [];
-
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = Math.random() * spread;
-      positions[i * 3 + 0] = x + Math.cos(angle) * radius;
-      positions[i * 3 + 1] = y + Math.random() * 0.35;
-      positions[i * 3 + 2] = z + Math.sin(angle) * radius;
-
-      const radialSpeed = (0.35 + Math.random() * 0.65) * speedXZ;
-      velocities.push(
-        new THREE.Vector3(
-          Math.cos(angle) * radialSpeed,
-          speedYMin + Math.random() * (speedYMax - speedYMin),
-          Math.sin(angle) * radialSpeed
-        )
-      );
-    }
-
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const material = new THREE.PointsMaterial({
-      color: colorHex,
-      size,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-
-    const points = new THREE.Points(geometry, material);
-    scene.add(points);
-
-    activeParticlesRef.current.push({
-      points,
-      velocities,
-      gravity,
-      drag,
-      createdAt: performance.now(),
-      duration,
-      initialOpacity: opacity,
-    });
-  };
-
-  const spawnShockwaveRing = (
-    x: number,
-    y: number,
-    z: number,
-    options: {
-      colorHex?: number;
-      startScale?: number;
-      endScale?: number;
-      duration?: number;
-      opacity?: number;
-      tiltX?: number;
-      tiltZ?: number;
-      riseSpeed?: number;
-      spinSpeed?: number;
-    } = {}
-  ) => {
-    const scene = sceneRef.current;
-    const shared = sharedVfxGeomRef.current;
-    if (!scene || !shared) return;
-
-    const {
-      colorHex = 0xfbbf24,
-      startScale = 0.25,
-      endScale = 2.8,
-      duration = 0.45,
-      opacity = 0.92,
-      tiltX = -Math.PI / 2,
-      tiltZ = 0,
-      riseSpeed = 0.25,
-      spinSpeed = 0,
-    } = options;
-
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Mesh(shared.ring, mat);
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(tiltX, 0, tiltZ);
-    mesh.scale.setScalar(startScale);
-    scene.add(mesh);
-
-    activeShockwavesRef.current.push({
-      mesh,
-      createdAt: performance.now(),
-      duration,
-      startScale,
-      endScale,
-      initialOpacity: opacity,
-      riseSpeed,
-      spinSpeed,
-    });
-  };
-
-  const spawnFlashCore = (
-    x: number,
-    y: number,
-    z: number,
-    colorHex: number,
-    startScale: number,
-    endScale: number,
-    duration: number,
-    opacity: number = 0.95
-  ) => {
-    const scene = sceneRef.current;
-    const shared = sharedVfxGeomRef.current;
-    if (!scene || !shared) return;
-
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Mesh(shared.sphere, mat);
-    mesh.position.set(x, y, z);
-    mesh.scale.setScalar(startScale);
-    scene.add(mesh);
-
-    activeFlashesRef.current.push({
-      mesh,
-      createdAt: performance.now(),
-      duration,
-      startScale,
-      endScale,
-      initialOpacity: opacity,
-    });
-  };
-
-  const spawnCardShatterShards = (
-    x: number,
-    y: number,
-    z: number,
-    count: number = 16,
-    palette: number[] = [0xfef3c7, 0xf59e0b, 0xef4444, 0x78350f, 0x292524]
-  ) => {
-    const scene = sceneRef.current;
-    const shared = sharedVfxGeomRef.current;
-    if (!scene || !shared) return;
-
-    const now = performance.now();
-    for (let i = 0; i < count; i++) {
-      const color = palette[i % palette.length]!;
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.96,
-      });
-      const mesh = new THREE.Mesh(shared.shard, mat);
-      const offsetX = (Math.random() - 0.5) * CARD_WIDTH * 0.85;
-      const offsetZ = (Math.random() - 0.5) * CARD_HEIGHT * 0.85;
-      mesh.position.set(x + offsetX, y + 0.1 + Math.random() * 0.22, z + offsetZ);
-
-      const angle = Math.atan2(offsetZ, offsetX) + (Math.random() - 0.5) * 0.7;
-      const speed = 2.0 + Math.random() * 4.4;
-      const initialScale = 0.65 + Math.random() * 0.85;
-      mesh.scale.set(initialScale * (0.7 + Math.random() * 0.6), 1, initialScale);
-      scene.add(mesh);
-
-      activeShardsRef.current.push({
-        mesh,
-        velocity: new THREE.Vector3(
-          Math.cos(angle) * speed,
-          2.8 + Math.random() * 4.8,
-          Math.sin(angle) * speed
-        ),
-        rotVelocity: new THREE.Vector3(
-          (Math.random() - 0.5) * 14,
-          (Math.random() - 0.5) * 14,
-          (Math.random() - 0.5) * 14
-        ),
-        gravity: -10.5,
-        createdAt: now,
-        duration: 0.58 + Math.random() * 0.24,
-        initialScale,
-      });
-    }
-  };
-
-  const spawnLightningBolt = (x: number, z: number, colorHex: number = 0xfef08a) => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-
-    const segments = 10;
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= segments; i++) {
-      const frac = i / segments;
-      const py = THREE.MathUtils.lerp(12.5, 0.08, frac);
-      const jitter = i === 0 || i === segments ? 0 : 0.48;
-      pts.push(
-        new THREE.Vector3(
-          x + (Math.random() - 0.5) * jitter * 2,
-          py,
-          z + (Math.random() - 0.5) * jitter * 2
-        )
-      );
-    }
-    const geom = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 1,
-      blending: THREE.AdditiveBlending,
-    });
-    const line = new THREE.Line(geom, mat);
-    scene.add(line);
-
-    activeBoltsRef.current.push({
-      line,
-      createdAt: performance.now(),
-      duration: 0.42,
-    });
-  };
-
-  // Multi-layer 3D Destruction Explosion (Flash + Double Shockwave + Shards + Dual Ember Clouds)
-  const spawnExplosionVFX = (x: number, y: number, z: number, primaryHex: number = 0xf97316) => {
-    spawnFlashCore(x, y + 0.35, z, 0xfffbeb, 0.2, 1.55, 0.24, 0.98);
-    spawnFlashCore(x, y + 0.3, z, primaryHex, 0.25, 2.05, 0.42, 0.72);
-    spawnShockwaveRing(x, y + 0.14, z, {
-      colorHex: 0xef4444,
-      startScale: 0.25,
-      endScale: 3.4,
-      duration: 0.48,
-      opacity: 0.95,
-    });
-    spawnShockwaveRing(x, y + 0.22, z, {
-      colorHex: 0xfde68a,
-      startScale: 0.15,
-      endScale: 2.5,
-      duration: 0.36,
-      opacity: 0.9,
-      tiltX: -Math.PI / 2 + 0.22,
-      spinSpeed: 3.2,
-    });
-    spawnCardShatterShards(x, y, z, 16);
-    spawnParticleBurst(x, y + 0.18, z, {
-      colorHex: 0xfbbf24,
-      count: 34,
-      speedXZ: 5.2,
-      speedYMin: 2.0,
-      speedYMax: 6.4,
-      size: 0.19,
-      duration: 0.68,
-      gravity: -5.8,
-    });
-    spawnParticleBurst(x, y + 0.12, z, {
-      colorHex: 0xef4444,
-      count: 28,
-      speedXZ: 3.8,
-      speedYMin: 1.2,
-      speedYMax: 4.5,
-      size: 0.24,
-      duration: 0.78,
-      gravity: -3.2,
-      opacity: 0.85,
-    });
-  };
-
-  // 3D Collision Impact VFX (Attack clash or direct hit on LP row)
-  const spawnCollisionVFX = (x: number, y: number, z: number, isDirectAttack: boolean = false) => {
-    spawnFlashCore(
-      x,
-      y + 0.38,
-      z,
-      isDirectAttack ? 0xfef08a : 0xffffff,
-      0.16,
-      isDirectAttack ? 1.85 : 1.25,
-      0.22,
-      0.95
-    );
-    spawnShockwaveRing(x, y + 0.26, z, {
-      colorHex: isDirectAttack ? 0xef4444 : 0xf59e0b,
-      startScale: 0.2,
-      endScale: isDirectAttack ? 3.5 : 2.35,
-      duration: 0.36,
-      opacity: 0.95,
-    });
-    spawnShockwaveRing(x, y + 0.32, z, {
-      colorHex: 0xfffbeb,
-      startScale: 0.18,
-      endScale: isDirectAttack ? 2.4 : 1.75,
-      duration: 0.26,
-      opacity: 0.9,
-      tiltX: -Math.PI / 3,
-      tiltZ: 0.35,
-    });
-    spawnParticleBurst(x, y + 0.3, z, {
-      colorHex: isDirectAttack ? 0xef4444 : 0xfde68a,
-      count: isDirectAttack ? 38 : 26,
-      spread: 0.35,
-      speedXZ: isDirectAttack ? 6.2 : 4.8,
-      speedYMin: 1.4,
-      speedYMax: 4.8,
-      size: 0.16,
-      duration: 0.46,
-      gravity: -6.2,
-    });
-  };
-
-  // 3D Flip Reveal VFX (Golden ring + soft spark chime burst)
-  const spawnFlipRevealVFX = (x: number, y: number, z: number) => {
-    spawnShockwaveRing(x, y + 0.12, z, {
-      colorHex: 0xfbbf24,
-      startScale: 0.35,
-      endScale: 2.25,
-      duration: 0.44,
-      opacity: 0.88,
-      riseSpeed: 0.65,
-    });
-    spawnParticleBurst(x, y + 0.25, z, {
-      colorHex: 0xfef3c7,
-      count: 20,
-      spread: 0.6,
-      speedXZ: 2.3,
-      speedYMin: 1.8,
-      speedYMax: 3.9,
-      size: 0.14,
-      duration: 0.52,
-      gravity: -2.0,
-    });
-  };
-
-  // 3D Summon / Set Slam Landing Dust Ring
-  const spawnSlamDustVFX = (x: number, y: number, z: number) => {
-    spawnShockwaveRing(x, y + 0.06, z, {
-      colorHex: 0xd97706,
-      startScale: 0.45,
-      endScale: 2.15,
-      duration: 0.36,
-      opacity: 0.72,
-      riseSpeed: 0.08,
-    });
-    spawnParticleBurst(x, y + 0.08, z, {
-      colorHex: 0xd6d3d1,
-      count: 14,
-      spread: 0.75,
-      speedXZ: 2.4,
-      speedYMin: 0.4,
-      speedYMax: 1.5,
-      size: 0.13,
-      duration: 0.38,
-      gravity: -1.8,
-      opacity: 0.55,
-    });
-  };
+  // --- VFX Spawners (Object-Pooled Geometries, delegated to modules/arena3d/arena3d.vfx) ---
+  const {
+    spawnParticleBurst,
+    spawnShockwaveRing,
+    spawnFlashCore,
+    spawnLightningBolt,
+    spawnExplosionVFX,
+    spawnCollisionVFX,
+    spawnFlipRevealVFX,
+    spawnSlamDustVFX,
+  } = createArenaVfxSpawners({
+    getScene: () => sceneRef.current,
+    getSharedGeom: () => sharedVfxGeomRef.current as SharedVfxGeometries | null,
+    activeParticles: activeParticlesRef,
+    activeShockwaves: activeShockwavesRef,
+    activeFlashes: activeFlashesRef,
+    activeShards: activeShardsRef,
+    activeBolts: activeBoltsRef,
+  });
 
   // Spatial coordinates for all 20 field zones
   const zoneCoords: ZoneCoord[] = useMemo(() => {
@@ -2754,94 +1884,15 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
       {/* Three.js / WebGPU Canvas Container (touch-none for crisp mobile landscape tapping) */}
       <div ref={containerRef} className="w-full h-full touch-none" />
 
-      {/* Pointer-Events-None Tactical Stats, Flanks & Floating Combat Damage Overlay */}
-      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-        {flankBadges.map((b) => (
-          <div
-            key={b.key}
-            style={{ left: b.left, top: b.top }}
-            title={b.title}
-            className={`-translate-x-1/2 -translate-y-1/2 absolute rounded border px-[clamp(4px,0.6vw,7px)] py-[clamp(1px,0.25vh,2px)] text-[clamp(7px,1.25vh,9.5px)] font-mono font-bold tracking-wider backdrop-blur-md shadow inline-flex items-center gap-1 whitespace-nowrap ${b.tone}`}
-          >
-            {b.kind === 'deck' ? (
-              <DeckCardsIcon className="w-[clamp(9px,1.4vh,12px)] h-[clamp(9px,1.4vh,12px)] text-amber-400 shrink-0" />
-            ) : (
-              <SkullIcon className="w-[clamp(9px,1.4vh,12px)] h-[clamp(9px,1.4vh,12px)] text-stone-400 shrink-0" />
-            )}
-            <span>{b.label}</span>
-          </div>
-        ))}
-
-        {tacticalPills.map((pill) => {
-          const isVisible =
-            isTacticalPillVisible(
-              pill.key,
-              hoveredCardUid,
-              pill.isAttacker,
-              tacticalTargetUids
-            ) || Boolean(pill.isSelectable);
-
-          return (
-            <div
-              key={pill.key}
-              style={{ left: pill.left, top: pill.top }}
-              className={`-translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center rounded border px-1.5 py-0.5 text-[clamp(7.5px,1.35vh,10px)] font-mono backdrop-blur-md shadow-lg transition-all duration-200 pointer-events-none select-none whitespace-nowrap ${
-                isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
-              } ${
-                pill.isSelectedTarget
-                  ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/70'
-                  : pill.isSelectable
-                  ? 'bg-amber-950/95 border-amber-400 text-amber-200 animate-pulse'
-                  : pill.isAttacker
-                  ? 'bg-red-950/90 border-red-700/80 text-red-200'
-                  : pill.isBuffed
-                  ? 'bg-emerald-950/90 border-emerald-600/80 text-emerald-300'
-                  : pill.isDefense
-                  ? 'bg-[#141210]/90 border-stone-600/80 text-stone-200'
-                  : 'bg-[#141210]/90 border-amber-800/70 text-amber-200'
-              }`}
-            >
-              {pill.subLabel && (
-                <span className="text-[clamp(7px,1.15vh,8.5px)] font-sans font-bold text-stone-300 leading-tight">
-                  {pill.subLabel}
-                </span>
-              )}
-              <span className="font-extrabold tracking-tight leading-tight inline-flex items-center gap-1">
-                {pill.isFaceDown && !pill.isPlayer ? (
-                  <EyeOffIcon className="w-2.5 h-2.5 text-stone-400 shrink-0" />
-                ) : pill.isDefense ? (
-                  <ShieldIcon className="w-2.5 h-2.5 text-stone-300 shrink-0" />
-                ) : (
-                  <SwordsIcon className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-                )}
-                <span>{pill.label}</span>
-              </span>
-            </div>
-          );
-        })}
-
-        {/* Floating Damage over exact 3D zone on Monster vs Monster collision */}
-        {projectedZoneDamage && (
-          <div
-            style={{ left: projectedZoneDamage.left, top: projectedZoneDamage.top }}
-            className="absolute z-30 pointer-events-none anim-damage-float whitespace-nowrap"
-          >
-            <span className="text-[clamp(1.15rem,4vh,2.2rem)] font-mono font-black text-red-500 drop-shadow-[0_3px_12px_rgba(0,0,0,1)]">
-              -{projectedZoneDamage.amount}
-            </span>
-          </div>
-        )}
-
-        {selectedHandCard && (
-          <div className="absolute bottom-[1.2%] left-1/2 -translate-x-1/2 max-w-[60%] truncate rounded-full border border-amber-700/70 bg-[#141210]/95 px-[clamp(10px,1.6vw,16px)] py-[clamp(2px,0.5vh,4px)] text-[clamp(8px,1.35vh,10.5px)] font-mono font-bold tracking-wider text-amber-200 shadow-lg backdrop-blur-md inline-flex items-center gap-1.5">
-            <CrosshairIcon className="w-3 h-3 text-amber-400 shrink-0" />
-            <span className="truncate">
-              {(languagePt && selectedHandCard.data.namePt) || selectedHandCard.data.name} —{' '}
-              {languagePt ? 'SELECIONE UMA ZONA' : 'SELECT A ZONE'}
-            </span>
-          </div>
-        )}
-      </div>
+      <Arena3DOverlays
+        flankBadges={flankBadges}
+        tacticalPills={tacticalPills as TacticalPillItem[]}
+        hoveredCardUid={hoveredCardUid}
+        tacticalTargetUids={tacticalTargetUids}
+        projectedZoneDamage={projectedZoneDamage}
+        selectedHandCard={selectedHandCard}
+        languagePt={languagePt}
+      />
     </div>
   );
 };

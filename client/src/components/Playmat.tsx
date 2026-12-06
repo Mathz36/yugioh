@@ -19,79 +19,31 @@ import {
 } from '../utils/profileService';
 import { supabase, isSupabaseConfigured } from '../supabase';
 import { SettingsModal } from './SettingsModal';
-import { SummonerAvatar } from './SummonerAvatar';
 import { DuelArena3D, DestructionZoneHint } from './duel3d/DuelArena3D';
-import { Card3DShowcase } from './duel3d/Card3DShowcase';
-import { getCardBackDataUrl, resolveCardImageUrl } from './duel3d/cardTextureGenerator';
+import { CloseIcon, SwordsIcon } from './icons/HudIcons';
+import type {
+  ActionBanner,
+  FormattedLogEntry,
+  PlaymatProps,
+  PriorityPrompt,
+} from '../modules/duel-arena/playmat.types';
 import {
-  SettingsIcon,
-  SurrenderIcon,
-  InfoIcon,
-  LogIcon,
-  CloseIcon,
-  PlusIcon,
-  MinusIcon,
-  SwordsIcon,
-  ShieldIcon,
-  StarIcon,
-  BoltIcon,
-  FlameIcon,
-  SparklesIcon,
-  CrosshairIcon,
-  RotateCwIcon,
-  RotateCcwIcon,
-  ClockIcon,
-  TrophyIcon,
-  SkullIcon,
-  EyeOffIcon,
-  ArrowUpIcon,
-  BotIcon,
-  MillenniumEyeIcon,
-  ChevronRightIcon,
-  LayersIcon,
-} from './icons/HudIcons';
+  classifyLogEntry,
+  getTacticalActionMeta,
+  isMonsterCard,
+  isSpellCard,
+  isSpellOrTrapCard,
+  isTrapCard,
+} from '../modules/duel-arena/playmat.helpers';
+import { renderTacticalActionIcon } from '../modules/duel-arena/components/PlaymatIcons';
+import { PlaymatBannersOverlay } from '../modules/duel-arena/components/PlaymatBannersOverlay';
+import { PlayerLpPlates } from '../modules/duel-arena/components/PlayerLpPlates';
+import { PlaymatCardInspector } from '../modules/duel-arena/components/PlaymatCardInspector';
+import { TacticalPhasePanel } from '../modules/duel-arena/components/TacticalPhasePanel';
+import { PlaymatFooterAndDrawers } from '../modules/duel-arena/components/PlaymatFooterAndDrawers';
+import { PlaymatModals } from '../modules/duel-arena/components/PlaymatModals';
 
-export interface PlaymatProps {
-  playerNickname?: string;
-  playerSummonerIconId?: string | null;
-  playerAvatarUrl?: string | null;
-  playerDeck?: CardData[];
-  playerDeckName?: string;
-  onExitToMenu?: () => void;
-  onHardwareError?: (reason: string) => void;
-}
-
-export interface ActionBanner {
-  cardName: string;
-  cardImage?: string;
-  description: string;
-  badge?: string;
-  ownerLabel?: string;
-  isOpponent?: boolean;
-  showCardBack?: boolean;
-}
-
-export interface PriorityPrompt {
-  type:
-    | 'TRAP_HOLE'
-    | 'MIRROR_FORCE'
-    | 'KURIBOH'
-    | 'WABOKU'
-    | 'BOOST_ATK_TRAP'
-    | 'BOOST_DEF_TRAP';
-  badge: string;
-  badgeIcon?: string;
-  title: string;
-  cardName: string;
-  cardImage?: string;
-  cardType?: string;
-  message: React.ReactNode;
-  confirmText: string;
-  declineText: string;
-  accentColor?: 'amber' | 'cyan' | 'purple' | 'sky';
-  onConfirm: () => void;
-  onDecline: () => void;
-}
+export type { PlaymatProps, ActionBanner, PriorityPrompt };
 
 export const Playmat: React.FC<PlaymatProps> = ({
   playerNickname = 'Yugi Muto',
@@ -300,29 +252,12 @@ export const Playmat: React.FC<PlaymatProps> = ({
     scheduleTimer(() => setIsCameraShaking(false), durationMs);
   };
 
-  // Safe image helper preventing broken 404/CORS thumbnails in banners and modals
-  const safeCardThumb = (rawUrl?: string): string => {
-    return rawUrl ? resolveCardImageUrl(rawUrl) : getCardBackDataUrl();
-  };
-
   // Strip raw emoji/symbol prefixes from backend match log entries and map to SVG tone
-  const formatLogEntry = (rawLine: string): { kind: 'battle' | 'spell' | 'trap' | 'flip' | 'destroy' | 'info'; text: string } => {
+  const formatLogEntry = (rawLine: string): FormattedLogEntry => {
     const cleaned = rawLine
       .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\uFE0F]/gu, '')
       .replace(/^\s+/, '');
-    const lower = cleaned.toLowerCase();
-    if (lower.includes('batalha') || lower.includes('ataque')) return { kind: 'battle', text: cleaned };
-    if (lower.includes('destru') || lower.includes('sacrif')) return { kind: 'destroy', text: cleaned };
-    if (lower.includes('armadilha') || lower.includes('trap') || lower.includes('mirror') || lower.includes('waboku')) {
-      return { kind: 'trap', text: cleaned };
-    }
-    if (lower.includes('revelado') || lower.includes('flip') || lower.includes('virou')) {
-      return { kind: 'flip', text: cleaned };
-    }
-    if (lower.includes('mágic') || lower.includes('spell') || lower.includes('raigeki')) {
-      return { kind: 'spell', text: cleaned };
-    }
-    return { kind: 'info', text: cleaned };
+    return classifyLogEntry(cleaned);
   };
 
   // Dispara o Action Banner cancelando qualquer timer anterior para evitar limpeza prematura entre ações de 2s
@@ -386,197 +321,6 @@ export const Playmat: React.FC<PlaymatProps> = ({
       }
     );
     showNotification(payload.toastText);
-  };
-
-  // Metadados visuais e mensagens dinâmicas para ações táticas genéricas com alvo (estilo técnico sem emojis)
-  const getTacticalActionMeta = (action: string, isPt: boolean) => {
-    switch (action) {
-      case 'DESTROY_MONSTER':
-        return {
-          icon: '[DESTRUIR]',
-          badgeSelected: isPt ? 'DESTRUIR' : 'DESTROY',
-          confirmVerb: isPt ? 'Destruição' : 'Destruction',
-          promptMessage: (maxTargets: number) =>
-            isPt
-              ? maxTargets > 1
-                ? `Escolha até ${maxTargets} monstros do adversário para destruir!`
-                : 'Escolha 1 monstro do adversário para destruir!'
-              : maxTargets > 1
-              ? `Choose up to ${maxTargets} opponent monsters to destroy!`
-              : 'Choose 1 opponent monster to destroy!',
-        };
-      case 'RETURN_TO_HAND':
-        return {
-          icon: '[RETORNAR]',
-          badgeSelected: isPt ? 'RETORNAR' : 'RETURN',
-          confirmVerb: isPt ? 'Retorno' : 'Return',
-          promptMessage: (maxTargets: number) =>
-            isPt
-              ? maxTargets > 1
-                ? `Escolha até ${maxTargets} monstros do adversário para retornar à mão!`
-                : 'Escolha 1 monstro do adversário para retornar à mão!'
-              : maxTargets > 1
-              ? `Choose up to ${maxTargets} opponent monsters to return to hand!`
-              : 'Choose 1 opponent monster to return to hand!',
-        };
-      case 'DESTROY_LOWEST_ATK_MONSTER':
-        return {
-          icon: '[FISSURA]',
-          badgeSelected: isPt ? 'DESTRUIR' : 'DESTROY',
-          confirmVerb: isPt ? 'Destruição (Fissura)' : 'Destruction (Fissure)',
-          promptMessage: () =>
-            isPt
-              ? 'Empate de menor ATK! Escolha qual monstro com a face para cima do adversário destruir.'
-              : 'Lowest ATK tie! Choose which face-up opponent monster to destroy.',
-        };
-      case 'BOOST_ATK_TRAP':
-        return {
-          icon: '[+ATK]',
-          badgeSelected: '+ATK',
-          confirmVerb: isPt ? 'Bônus de ATK' : 'ATK Boost',
-          promptMessage: () =>
-            isPt
-              ? 'Escolha 1 monstro seu com a face para cima para receber +500 de ATK até o fim do turno!'
-              : 'Choose 1 face-up monster you control to gain +500 ATK until the end of this turn!',
-        };
-      case 'BOOST_DEF_TRAP':
-        return {
-          icon: '[+DEF]',
-          badgeSelected: '+DEF',
-          confirmVerb: isPt ? 'Bônus de DEF' : 'DEF Boost',
-          promptMessage: () =>
-            isPt
-              ? 'Escolha 1 monstro seu com a face para cima para receber +500 de DEF até o fim do turno!'
-              : 'Choose 1 face-up monster you control to gain +500 DEF until the end of this turn!',
-        };
-      case 'DESTROY_SPELL_TRAP':
-        return {
-          icon: '[DESTRUIR M/A]',
-          badgeSelected: isPt ? 'DESTRUIR M/A' : 'DESTROY S/T',
-          confirmVerb: isPt ? 'Destruição de Magia/Armadilha' : 'Spell/Trap Destruction',
-          promptMessage: (maxTargets: number) =>
-            isPt
-              ? maxTargets > 1
-                ? `Escolha até ${maxTargets} cartas de Magia/Armadilha do adversário para destruir!`
-                : 'Escolha 1 carta de Magia/Armadilha do adversário para destruir!'
-              : maxTargets > 1
-              ? `Choose up to ${maxTargets} opponent Spell/Trap cards to destroy!`
-              : 'Choose 1 opponent Spell/Trap card to destroy!',
-        };
-      default:
-        return {
-          icon: '[ALVO]',
-          badgeSelected: isPt ? 'SELECIONADO' : 'SELECTED',
-          confirmVerb: isPt ? 'Alvo' : 'Target',
-          promptMessage: (maxTargets: number) =>
-            isPt
-              ? maxTargets > 1
-                ? `Escolha até ${maxTargets} alvos do adversário!`
-                : 'Escolha 1 alvo do adversário!'
-              : maxTargets > 1
-              ? `Choose up to ${maxTargets} opponent targets!`
-              : 'Choose 1 opponent target!',
-        };
-    }
-  };
-
-  // Auxiliares de Tradução Dinâmica PT-BR / EN
-  const formatPhaseName = (phase: string): string => {
-    if (!languagePt) return phase;
-    switch (phase) {
-      case 'DRAW':
-        return 'COMPRA';
-      case 'STANDBY':
-        return 'ESPERA';
-      case 'MAIN1':
-        return 'PRINCIPAL 1';
-      case 'BATTLE':
-        return 'BATALHA';
-      case 'MAIN2':
-        return 'PRINCIPAL 2';
-      case 'END':
-        return 'FIM DE TURNO';
-      default:
-        return phase;
-    }
-  };
-
-  const formatCardType = (type: string): string => {
-    if (!languagePt) return type;
-    const lower = type.toLowerCase();
-    if (lower.includes('flip')) {
-      return 'Monstro de Efeito de Virar';
-    }
-    if (lower.includes('effect')) {
-      return 'Monstro de Efeito';
-    }
-    if (lower.includes('normal')) {
-      return 'Monstro Normal';
-    }
-    if (lower.includes('spell')) {
-      return 'Carta Mágica';
-    }
-    if (lower.includes('trap')) {
-      return 'Carta Armadilha';
-    }
-    if (lower.includes('fusion')) {
-      return 'Monstro de Fusão';
-    }
-    if (lower.includes('ritual')) {
-      return 'Monstro de Ritual';
-    }
-    return type;
-  };
-
-  // Funções Auxiliares de Tipagem Estrita de Cartas
-  const isSpellCard = (card: CardInstance | null | undefined): boolean => {
-    if (!card) return false;
-    const typeLower = (card.data.type || '').toLowerCase();
-    return (
-      typeLower.includes('spell') ||
-      typeLower.includes('mágica') ||
-      typeLower.includes('magic')
-    );
-  };
-
-  const isTrapCard = (card: CardInstance | null | undefined): boolean => {
-    if (!card) return false;
-    const typeLower = (card.data.type || '').toLowerCase();
-    return (
-      typeLower.includes('trap') ||
-      typeLower.includes('armadilha')
-    );
-  };
-
-  const isSpellOrTrapCard = (card: CardInstance | null | undefined): boolean => {
-    return isSpellCard(card) || isTrapCard(card);
-  };
-
-  const isMonsterCard = (card: CardInstance | null | undefined): boolean => {
-    if (!card) return false;
-    if (isSpellOrTrapCard(card)) return false;
-    const typeLower = (card.data.type || '').toLowerCase();
-    return (
-      typeLower.includes('monster') ||
-      typeLower.includes('monstro') ||
-      card.data.level >= 1
-    );
-  };
-
-  // Retorna a classe de chama da carta baseado em destruições e ataque direto
-  const getCardFlameClass = (card: CardInstance | null): string => {
-    if (!card) return '';
-    if (card.hasAttackedDirectly) {
-      return 'flame-blue'; // Fogo azul ao atacar a vida diretamente
-    }
-    const kills = card.monstersDestroyedCount || 0;
-    if (kills >= 5) {
-      return 'flame-heavy'; // 5+ monstros: fogo intenso
-    }
-    if (kills >= 3) {
-      return 'flame-light'; // 3 a 4 monstros: fogo leve
-    }
-    return '';
   };
 
   // Calcula com precisão o deslocamento (deltaX, deltaY) entre a carta atacante e a carta alvo (ou barra de LP)
@@ -3429,43 +3173,6 @@ export const Playmat: React.FC<PlaymatProps> = ({
     }
   };
 
-  const renderTacticalActionIcon = (action: string, className = 'w-3.5 h-3.5 shrink-0') => {
-    switch (action) {
-      case 'DESTROY_MONSTER':
-      case 'DESTROY_LOWEST_ATK_MONSTER':
-      case 'DESTROY_SPELL_TRAP':
-        return <FlameIcon className={className} />;
-      case 'BOOST_ATK_TRAP':
-        return <SwordsIcon className={className} />;
-      case 'BOOST_DEF_TRAP':
-        return <ShieldIcon className={className} />;
-      case 'RETURN_TO_HAND':
-        return <RotateCcwIcon className={className} />;
-      default:
-        return <CrosshairIcon className={className} />;
-    }
-  };
-
-  const renderBadgeIcon = (badge?: string) => {
-    const upper = (badge || '').toUpperCase();
-    if (upper.includes('OCULTA') || upper === 'SET') {
-      return <EyeOffIcon className="w-3 h-3 text-stone-300 shrink-0" />;
-    }
-    if (upper.includes('INVOCAÇÃO') || upper.includes('SUMMON')) {
-      return <SwordsIcon className="w-3 h-3 text-amber-300 shrink-0" />;
-    }
-    if (upper.includes('ARMADILHA') || upper.includes('TRAP')) {
-      return <BoltIcon className="w-3 h-3 text-amber-400 shrink-0" />;
-    }
-    if (upper.includes('MAGIA') || upper.includes('SPELL')) {
-      return <SparklesIcon className="w-3 h-3 text-emerald-400 shrink-0" />;
-    }
-    if (upper.includes('FLIP')) {
-      return <RotateCwIcon className="w-3 h-3 text-amber-300 shrink-0" />;
-    }
-    return <BoltIcon className="w-3 h-3 text-amber-300 shrink-0" />;
-  };
-
   const resolvedFieldVfx =
     transientFieldVfx ||
     (raigekiActive ? 'RAIGEKI' : session.isWabokuActiveForPlayerId ? 'WABOKU' : null);
@@ -3473,290 +3180,19 @@ export const Playmat: React.FC<PlaymatProps> = ({
   return (
     <div className="flex h-[100dvh] w-full max-h-[100dvh] bg-[#0c0a09] select-none text-stone-100 overflow-hidden font-sans relative">
       
-      {/* ACTION BANNER DE ATIVAÇÃO DE CARTAS (PROPORCIONAL POR %, 100% SVG) */}
-      {actionBanner && (
-        <div className="fixed top-[2%] left-1/2 z-50 pointer-events-none animate-slideInTop max-w-[54%] min-w-[210px]">
-          <div
-            className={`bg-[#141210]/95 border-2 rounded-2xl px-[clamp(10px,1.6vw,20px)] py-[clamp(6px,1.2vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-[clamp(8px,1.2vw,14px)] ${
-              actionBanner.isOpponent ? 'border-red-700/85' : 'border-amber-700/80'
-            }`}
-          >
-            {(actionBanner.cardImage || actionBanner.showCardBack) && (
-              <div
-                className={`w-[clamp(28px,5.2vh,42px)] aspect-[40/56] shrink-0 rounded border overflow-hidden shadow-md bg-black ${
-                  actionBanner.isOpponent ? 'border-red-500/80' : 'border-amber-500/80'
-                }`}
-              >
-                <img
-                  src={
-                    actionBanner.showCardBack
-                      ? getCardBackDataUrl()
-                      : safeCardThumb(actionBanner.cardImage)
-                  }
-                  alt={actionBanner.cardName}
-                  onError={(e) => {
-                    e.currentTarget.src = getCardBackDataUrl();
-                  }}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            )}
-            <div className="flex flex-col text-left min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {actionBanner.ownerLabel && (
-                  <span
-                    className={`inline-flex items-center text-[clamp(7.5px,1.2vh,9.5px)] font-mono font-black px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 ${
-                      actionBanner.isOpponent
-                        ? 'text-red-200 bg-red-950/90 border-red-700/70'
-                        : 'text-amber-200 bg-amber-900/70 border-amber-500/70'
-                    }`}
-                  >
-                    {actionBanner.ownerLabel}
-                  </span>
-                )}
-                {actionBanner.badge && (
-                  <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-amber-300 bg-amber-950/90 px-1.5 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider shrink-0">
-                    {renderBadgeIcon(actionBanner.badge)}
-                    <span>{actionBanner.badge.replace(/^\[|\]$/g, '')}</span>
-                  </span>
-                )}
-                <span className="font-serif font-black text-amber-200 text-[clamp(11px,1.9vh,14px)] tracking-wide drop-shadow truncate">
-                  {actionBanner.cardName}
-                </span>
-              </div>
-              <p className="text-[clamp(9.5px,1.55vh,12px)] text-stone-200 font-sans mt-0.5 leading-snug line-clamp-2">
-                {actionBanner.description}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* BANNER CINEMATOGRÁFICO DE EFEITO FLIP (AGORA RENDERIZADO COM SVG) */}
-      {flipEffectBanner && !actionBanner && (
-        <div className="fixed top-[2%] left-1/2 z-50 pointer-events-none anim-flip-banner max-w-[54%]">
-          <div className="bg-[#141210]/95 border-2 border-amber-500/90 rounded-2xl px-[clamp(12px,1.8vw,22px)] py-[clamp(6px,1.2vh,11px)] shadow-[0_0_28px_rgba(245,158,11,0.35),0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md flex items-center gap-2.5">
-            <div className="w-[clamp(26px,4.5vh,36px)] h-[clamp(26px,4.5vh,36px)] rounded-xl bg-amber-950/90 border border-amber-500/80 flex items-center justify-center text-amber-300 shrink-0">
-              <RotateCwIcon className="w-[clamp(14px,2.4vh,18px)] h-[clamp(14px,2.4vh,18px)]" />
-            </div>
-            <div className="flex flex-col text-left min-w-0">
-              <span className="text-[clamp(8px,1.25vh,10px)] font-mono font-black text-amber-400 uppercase tracking-widest">
-                {languagePt ? 'EFEITO DE VIRAR (FLIP)' : 'FLIP EFFECT TRIGGERED'}
-              </span>
-              <span className="text-[clamp(11px,2vh,15px)] font-serif font-black text-amber-100 truncate">
-                {flipEffectBanner.cardName}
-              </span>
-            </div>
-            <span className="text-amber-300 shrink-0">
-              {renderTacticalActionIcon(flipEffectBanner.action, 'w-4 h-4')}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* ALERTA VISUAL DO SISTEMA (QUANDO NÃO HOUVER ACTION BANNER NEM FLIP BANNER) */}
-      {toastMessage && !actionBanner && !flipEffectBanner && (
-        <div className="fixed top-[2%] left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[56%] animate-fadeIn">
-          <div className="bg-[#141210]/95 border-2 border-amber-600/80 text-amber-200 px-[clamp(10px,1.6vw,20px)] py-[clamp(5px,1vh,9px)] rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.92)] backdrop-blur-md font-serif font-black text-[clamp(10px,1.65vh,13px)] tracking-wide flex items-center gap-2">
-            <MillenniumEyeIcon className="w-4 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">{toastMessage.replace(/^\[[^\]]+\]\s*/, '')}</span>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL / ROLETA DO TEMPO DE TIME WIZARD */}
-      {timeWizardRoulette && (
-        <div className="fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-[3%] animate-fadeIn">
-          <div className="bg-[#141210] border-2 border-amber-600 p-[clamp(14px,3.2vh,32px)] rounded-3xl w-[min(86%,360px)] max-h-[90dvh] overflow-y-auto text-center shadow-[0_10px_40px_rgba(0,0,0,0.95)] flex flex-col items-center">
-            <h3 className="font-serif font-black text-amber-300 text-[clamp(1rem,2.8vh,1.25rem)] tracking-widest uppercase mb-2 drop-shadow flex items-center gap-2">
-              <ClockIcon className="w-5 h-5 text-amber-400" />
-              <span>{languagePt ? 'Roleta do Tempo' : 'Time Roulette'}</span>
-            </h3>
-
-            {/* Moeda 3D Girando */}
-            <div className="w-[clamp(72px,18vh,112px)] h-[clamp(72px,18vh,112px)] my-3 rounded-full border-4 border-amber-400 bg-gradient-to-tr from-amber-700 via-amber-400 to-amber-600 flex items-center justify-center shadow-lg relative overflow-hidden">
-              <div className={`flex flex-col items-center justify-center text-stone-950 ${timeWizardRoulette.isSpinning ? 'anim-coin-spin' : ''}`}>
-                {timeWizardRoulette.isSpinning ? (
-                  <ClockIcon className="w-10 h-10" />
-                ) : timeWizardRoulette.outcome === 'HEADS' ? (
-                  <SparklesIcon className="w-10 h-10" />
-                ) : (
-                  <SkullIcon className="w-10 h-10" />
-                )}
-                <span className="text-[10px] font-mono font-black uppercase tracking-wider mt-0.5">
-                  {timeWizardRoulette.isSpinning
-                    ? languagePt ? 'GIRANDO' : 'SPIN'
-                    : timeWizardRoulette.outcome === 'HEADS'
-                    ? languagePt ? 'CARA' : 'HEADS'
-                    : languagePt ? 'COROA' : 'TAILS'}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-2">
-              {timeWizardRoulette.isSpinning ? (
-                <p className="text-xs sm:text-sm font-mono text-amber-200 tracking-wider animate-pulse">
-                  {languagePt ? 'GIRANDO O FLUXO TEMPORAL...' : 'SPINNING TIME FLOW...'}
-                </p>
-              ) : timeWizardRoulette.outcome === 'HEADS' ? (
-                <div className="animate-bounce">
-                  <span className="text-base sm:text-lg font-black text-emerald-400 font-serif tracking-wide inline-flex items-center gap-1.5">
-                    <SparklesIcon className="w-4 h-4" />
-                    <span>{languagePt ? 'SUCESSO • CARA!' : 'SUCCESS • HEADS!'}</span>
-                  </span>
-                  <span className="text-xs text-emerald-200/90 font-sans mt-1 block">
-                    {languagePt ? 'O campo do adversário desintegrou-se!' : 'Opponent field disintegrated!'}
-                  </span>
-                </div>
-              ) : (
-                <div className="animate-bounce">
-                  <span className="text-base sm:text-lg font-black text-red-500 font-serif tracking-wide inline-flex items-center gap-1.5">
-                    <SkullIcon className="w-4 h-4" />
-                    <span>{languagePt ? 'FALHA • COROA!' : 'BACKFIRE • TAILS!'}</span>
-                  </span>
-                  <span className="text-xs text-red-300/90 font-sans mt-1 block">
-                    {languagePt ? 'A magia temporal explodiu contra você!' : 'Time magic backfired against you!'}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ANIMAÇÃO LENDÁRIA DE RAIGEKI: RELÂMPAGOS E DESTRUIÇÃO TOTAL */}
-      {raigekiActive && (
-        <div className="fixed inset-0 z-50 pointer-events-none flex flex-col items-center justify-center bg-gradient-to-b from-amber-500/25 via-yellow-200/35 to-amber-800/25">
-          <div className="absolute inset-0 bg-amber-100/45 anim-lightning-flash" />
-          <div className="relative text-center p-[clamp(14px,3vh,26px)] rounded-3xl bg-[#141210]/95 border-2 sm:border-4 border-amber-400 shadow-2xl max-w-[75%] animate-fadeIn">
-            <div className="flex justify-center text-amber-300 mb-1.5 animate-bounce">
-              <BoltIcon className="w-[clamp(30px,7vh,52px)] h-[clamp(30px,7vh,52px)]" />
-            </div>
-            <h2 className="text-[clamp(1.25rem,4.8vh,2.4rem)] font-serif font-black tracking-widest text-amber-200 uppercase">
-              RAIGEKI
-            </h2>
-            <p className="text-[clamp(10px,1.8vh,14px)] font-sans font-bold text-amber-100 tracking-wider mt-1">
-              {languagePt
-                ? 'Relâmpagos celestiais aniquilam todas as forças do adversário!'
-                : 'Heavenly lightning annihilates all opponent monsters!'}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* FLASH ATMOSFÉRICO DE BURACO NEGRO / FORÇA ESPELHO */}
-      {transientFieldVfx === 'DARK_HOLE' && (
-        <div className="fixed inset-0 z-40 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(12,10,9,0.88)_0%,rgba(217,119,6,0.22)_45%,transparent_80%)] anim-lightning-flash" />
-      )}
-      {transientFieldVfx === 'MIRROR_FORCE' && (
-        <div className="fixed inset-0 z-40 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(254,249,195,0.55)_0%,rgba(245,158,11,0.2)_50%,transparent_80%)] anim-lightning-flash" />
-      )}
-
-      {/* BANNER COMEMORATIVO DE FORÇA ESPELHO / CARTAS LENDÁRIAS */}
-      {celebratoryBanner && (
-        <div className="fixed top-[10%] left-1/2 -translate-x-1/2 z-50 max-w-[68%] pointer-events-none animate-fadeIn">
-          <div className="bg-[#141210]/95 border-2 border-amber-600 rounded-2xl px-4 py-2.5 text-center shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex items-center justify-center gap-2.5">
-            <BoltIcon className="w-4 h-4 text-amber-400 shrink-0" />
-            <div className="text-[clamp(11px,2vh,16px)] font-serif font-black text-amber-200 tracking-wide leading-snug">
-              {celebratoryBanner.title}
-            </div>
-            <BoltIcon className="w-4 h-4 text-amber-400 shrink-0" />
-          </div>
-        </div>
-      )}
-
-      {/* JANELA DE PRIORIDADE E RESPOSTA TÁTICA (RIGHT-DOCKED PROPORCIONAL POR %) */}
-      {priorityPrompt && (
-        <div className="fixed right-[1.2%] top-[15%] z-50 w-[27%] min-w-[205px] max-w-[336px] max-h-[70dvh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(10px,2vh,16px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
-          {/* Header Badge */}
-          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-stone-800">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[clamp(8px,1.3vh,10px)] font-mono font-black tracking-widest uppercase border bg-[#1c1917] shadow-inner text-amber-300 border-amber-700/60 truncate">
-              {renderBadgeIcon(priorityPrompt.badgeIcon || priorityPrompt.type)}
-              <span className="truncate">{priorityPrompt.badge}</span>
-            </span>
-            <button
-              onClick={priorityPrompt.onDecline}
-              className="text-stone-400 hover:text-stone-100 p-1 rounded hover:bg-white/10 cursor-pointer transition-colors shrink-0"
-              title={languagePt ? 'Fechar / Passar' : 'Close / Pass'}
-              aria-label={languagePt ? 'Fechar' : 'Close'}
-            >
-              <CloseIcon className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <h3 className="text-[clamp(11px,1.8vh,14px)] font-serif font-black tracking-wider mb-1.5 uppercase drop-shadow text-amber-300">
-            {priorityPrompt.title}
-          </h3>
-
-          {priorityPrompt.cardImage && (
-            <div className="relative w-[30%] max-w-[80px] aspect-[2/2.8] mx-auto mb-1.5 rounded-lg overflow-hidden border border-amber-700/70 shadow-lg shrink-0">
-              <img
-                src={safeCardThumb(priorityPrompt.cardImage)}
-                alt={priorityPrompt.cardName}
-                onError={(e) => {
-                  e.currentTarget.src = getCardBackDataUrl();
-                }}
-                className="w-full h-full object-contain"
-              />
-            </div>
-          )}
-
-          <div className="text-[clamp(10px,1.7vh,12px)] font-serif font-black text-amber-200 mb-1 drop-shadow-sm">
-            {priorityPrompt.cardName}
-          </div>
-
-          <div className="text-[clamp(9.5px,1.5vh,11px)] text-stone-200 mb-3 leading-relaxed font-sans px-0.5">
-            {priorityPrompt.message}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <button
-              onClick={priorityPrompt.onConfirm}
-              className="w-full py-[clamp(6px,1.3vh,10px)] px-3 rounded-xl font-serif font-black text-[clamp(10px,1.6vh,12px)] uppercase tracking-wider text-stone-950 bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 shadow-lg border border-amber-300 transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <BoltIcon className="w-3.5 h-3.5 text-stone-950 shrink-0" />
-              <span className="truncate">{priorityPrompt.confirmText}</span>
-            </button>
-
-            <button
-              onClick={priorityPrompt.onDecline}
-              className="w-full py-[clamp(5px,1vh,8px)] px-3 rounded-xl font-serif font-bold text-[clamp(10px,1.5vh,12px)] uppercase tracking-wider bg-[#292524] hover:bg-[#38322e] text-stone-200 hover:text-white border border-stone-700 transition-all shadow-md active:scale-95 cursor-pointer"
-            >
-              {priorityPrompt.declineText}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* OVERLAY DE CONTAGEM REGRESSIVA INICIAL (5 SEGUNDOS — RESPONSIVO MOBILE HORIZONTAL) */}
-      {countdown !== null && (
-        <div
-          onClick={() => {
-            soundtrackManager.unlockAudioContext();
-            if (soundtrackManager.getCurrentTrack() === 'NONE') {
-              soundtrackManager.playMatchMusic();
-            }
-          }}
-          className="absolute inset-0 bg-black/95 z-50 flex flex-col items-center justify-center p-[4%] text-center animate-fadeIn cursor-pointer"
-        >
-          <div className="flex items-center gap-3 text-amber-400 mb-[clamp(8px,2vh,16px)] animate-pulse">
-            <SwordsIcon className="w-[clamp(22px,4.5vh,36px)] h-[clamp(22px,4.5vh,36px)]" />
-            <MillenniumEyeIcon className="w-[clamp(34px,6.5vh,52px)] h-[clamp(26px,5vh,40px)]" />
-            <SwordsIcon className="w-[clamp(22px,4.5vh,36px)] h-[clamp(22px,4.5vh,36px)]" />
-          </div>
-          <h2 className="text-[clamp(0.95rem,3.2vh,1.5rem)] font-serif tracking-widest text-amber-300 font-black mb-[clamp(8px,2.5vh,24px)] uppercase">
-            A PARTIDA VAI INICIAR EM
-          </h2>
-          <div className="text-[clamp(2.2rem,11vh,6rem)] leading-none font-black font-mono text-amber-400 drop-shadow-[0_4px_24px_rgba(245,158,11,0.45)] transition-transform duration-300 max-w-[92%]">
-            {countdown > 0 ? countdown : 'É HORA DO DUELO!'}
-          </div>
-          <p className="text-[clamp(9px,1.6vh,12px)] text-amber-300/80 mt-[clamp(10px,3vh,32px)] uppercase tracking-widest font-mono">
-            {countdown > 0
-              ? 'Toque na tela para ativar o som • Embaralhando decks clássicos...'
-              : 'Que os Jogos das Sombras comecem!'}
-          </p>
-        </div>
-      )}
+      {/* ACTION BANNERS, FLASHES, PRIORITY PROMPT & COUNTDOWN */}
+      <PlaymatBannersOverlay
+        actionBanner={actionBanner}
+        flipEffectBanner={flipEffectBanner}
+        toastMessage={toastMessage}
+        timeWizardRoulette={timeWizardRoulette}
+        raigekiActive={raigekiActive}
+        transientFieldVfx={transientFieldVfx}
+        celebratoryBanner={celebratoryBanner}
+        priorityPrompt={priorityPrompt}
+        countdown={countdown}
+        languagePt={languagePt}
+      />
 
       {/* 1. ARENA DE DUELO 3D EM TELA CHEIA (100% x 100DVH — CAMERA SHAKE NATIVO EM 3D) */}
       <div className="absolute inset-0 w-full h-full z-0 overflow-hidden">
@@ -3799,565 +3235,50 @@ export const Playmat: React.FC<PlaymatProps> = ({
         />
       </div>
 
-      {/* 2. TOPO DIREITO: PLACA DE LP DO OPONENTE (PROPORCIONAL POR %) */}
-      <div
-        ref={opponentLpRef}
-        className={`fixed top-[2%] right-[1.2%] z-30 bg-[#161212]/95 border-2 border-red-900/75 rounded-bl-2xl rounded-tr-lg px-[clamp(8px,1.2vw,16px)] py-[clamp(3px,0.75vh,7px)] shadow-[0_4px_25px_rgba(0,0,0,0.9)] flex items-center gap-[clamp(6px,0.9vw,12px)] backdrop-blur-md max-w-[34%] ${
-          targetHitZone && !targetHitZone.isPlayer && targetHitZone.zoneIndex === null
-            ? 'anim-camera-shake border-red-500'
-            : ''
-        }`}
-      >
-        {targetHitZone && !targetHitZone.isPlayer && targetHitZone.zoneIndex === null && (
-          <div className="pointer-events-none absolute inset-0 rounded-bl-2xl rounded-tr-lg border-2 border-red-400 anim-impact-ring" />
-        )}
+      {/* 2 & 3. PLACAS DE LP (OPONENTE E JOGADOR) */}
+      <PlayerLpPlates
+        playerId={p1.id}
+        playerNickname={p1.nickname}
+        playerLifePoints={p1.lifePoints}
+        playerSummonerIconId={playerSummonerIconId}
+        playerAvatarUrl={playerAvatarUrl}
+        opponentNickname={p2.nickname}
+        opponentLifePoints={p2.lifePoints}
+        opponentAvatarUrl={opponentAvatarUrl}
+        wabokuActiveForPlayerId={session.isWabokuActiveForPlayerId ?? null}
+        targetHitZone={targetHitZone}
+        floatingHeal={floatingHeal}
+        floatingDamage={floatingDamage}
+        playerLpRef={playerLpRef}
+        opponentLpRef={opponentLpRef}
+        languagePt={languagePt}
+      />
 
-        {/* Floating Heal no Oponente (ex: Bot ativa Dian Keto) */}
-        {floatingHeal && floatingHeal.isPlayer === false && (
-          <div className="absolute -bottom-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-[clamp(1rem,3.4vh,1.9rem)] font-mono font-black text-emerald-400 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
-              +{floatingHeal.amount} LP
-            </span>
-          </div>
-        )}
+      {/* 4. PAINEL FLUTUANTE ESQUERDO: INSPETOR DE CARTAS */}
+      <PlaymatCardInspector
+        isCollapsed={isInspectorCollapsed}
+        inspectedCard={inspectedCard}
+        player1={p1}
+        player2={p2}
+        session={session}
+        phase={match.phase}
+        isPlayerTurn={isPlayerTurn}
+        languagePt={languagePt}
+        onSetCollapsed={setIsInspectorCollapsed}
+        onActivateTimeWizard={handleActivateTimeWizard}
+      />
 
-        {/* Floating Damage contra o Oponente (ataque direto ou batalha) */}
-        {floatingDamage && !floatingDamage.isPlayer && (
-          <div className="absolute -bottom-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-[clamp(1.1rem,3.8vh,2.25rem)] font-mono font-black text-red-500 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
-              -{floatingDamage.amount}
-            </span>
-          </div>
-        )}
-
-        <div className="flex flex-col items-end text-right min-w-0">
-          <div className="flex items-center gap-1 max-w-full">
-            <span className="inline-flex items-center gap-0.5 text-[clamp(7px,1.2vh,9px)] font-mono font-black px-1 py-0.2 bg-[#291d1d] border border-red-800/80 text-red-200 rounded uppercase shrink-0">
-              <BotIcon className="w-2.5 h-2.5" />
-              <span>BOT</span>
-            </span>
-            <span className="text-[clamp(9px,1.55vh,12px)] font-bold text-stone-200 tracking-wide truncate max-w-[clamp(75px,12vw,145px)]">
-              {p2.nickname}
-            </span>
-          </div>
-          <div className="flex items-baseline mt-0.5 leading-none">
-            <span className="text-[clamp(8.5px,1.45vh,12px)] font-black text-red-400/90 mr-1 font-mono">LP</span>
-            <span className="text-[clamp(1.05rem,3.4vh,1.9rem)] font-black font-mono text-stone-100 tracking-tight tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
-              {p2.lifePoints}
-            </span>
-          </div>
-        </div>
-
-        <SummonerAvatar
-          iconId={KAIBA_BOT_ICON_ID}
-          imageUrl={opponentAvatarUrl}
-          nickname={p2.nickname}
-          sizeClassName="w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
-          borderClassName="border-red-800/85"
-        />
-      </div>
-
-      {/* 3. RODAPÉ ESQUERDO: PLACA DE LP DO JOGADOR (PROPORCIONAL POR %) */}
-      <div
-        ref={playerLpRef}
-        className={`fixed bottom-[2%] left-[1.2%] z-30 bg-[#141210]/95 border-2 rounded-tr-2xl rounded-bl-lg px-[clamp(8px,1.2vw,16px)] py-[clamp(3px,0.75vh,7px)] shadow-[0_4px_25px_rgba(0,0,0,0.9)] flex items-center gap-[clamp(6px,0.9vw,12px)] backdrop-blur-md max-w-[34%] ${
-          session.isWabokuActiveForPlayerId === p1.id
-            ? 'border-amber-300 anim-sacred-pulse'
-            : 'border-amber-800/80'
-        } ${
-          targetHitZone && targetHitZone.isPlayer && targetHitZone.zoneIndex === null
-            ? 'anim-camera-shake border-red-500'
-            : ''
-        }`}
-      >
-        {targetHitZone && targetHitZone.isPlayer && targetHitZone.zoneIndex === null && (
-          <div className="pointer-events-none absolute inset-0 rounded-tr-2xl rounded-bl-lg border-2 border-red-400 anim-impact-ring" />
-        )}
-
-        {/* Floating Heal no Jogador */}
-        {floatingHeal && floatingHeal.isPlayer !== false && (
-          <div className="absolute -top-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-[clamp(1rem,3.4vh,1.9rem)] font-mono font-black text-emerald-400 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
-              +{floatingHeal.amount} LP
-            </span>
-          </div>
-        )}
-
-        {/* Floating Damage contra o Jogador (ataque direto ou batalha) */}
-        {floatingDamage && floatingDamage.isPlayer && (
-          <div className="absolute -top-[clamp(24px,5vh,36px)] left-1/2 z-50 pointer-events-none anim-damage-float whitespace-nowrap">
-            <span className="text-[clamp(1.1rem,3.8vh,2.25rem)] font-mono font-black text-red-500 drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
-              -{floatingDamage.amount}
-            </span>
-          </div>
-        )}
-
-        <SummonerAvatar
-          iconId={playerSummonerIconId}
-          imageUrl={playerAvatarUrl}
-          nickname={p1.nickname}
-          sizeClassName="w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
-        />
-
-        <div className="flex flex-col items-start text-left min-w-0">
-          <div className="flex items-center gap-1 max-w-full">
-            <span className="text-[clamp(9px,1.55vh,12px)] font-bold text-stone-200 tracking-wide truncate max-w-[clamp(75px,12vw,145px)]">
-              {p1.nickname}
-            </span>
-            {session.isWabokuActiveForPlayerId === p1.id && (
-              <span
-                className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-amber-950/90 border border-amber-400/80 text-amber-200 text-[clamp(7px,1.15vh,8.5px)] font-mono font-black uppercase shrink-0"
-                title={languagePt ? 'Waboku: Proteção Sagrada Ativa' : 'Waboku: Sacred Shield Active'}
-              >
-                <ShieldIcon className="w-2.5 h-2.5 text-amber-300" />
-                <span>WABOKU</span>
-              </span>
-            )}
-          </div>
-          <div className="flex items-baseline mt-0.5 leading-none">
-            <span className="text-[clamp(8.5px,1.45vh,12px)] font-black text-amber-400 mr-1 font-mono">LP</span>
-            <span className="text-[clamp(1.05rem,3.4vh,1.9rem)] font-black font-mono text-stone-100 tracking-tight tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
-              {p1.lifePoints}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. PAINEL FLUTUANTE ESQUERDO: INSPETOR DE CARTAS (PROPORCIONAL POR % PARA MOBILE HORIZONTAL) */}
-      {isInspectorCollapsed ? (
-        <div className="fixed left-[1.2%] top-[2%] z-30">
-          <button
-            onClick={() => setIsInspectorCollapsed(false)}
-            className="bg-[#141210]/95 border border-amber-800/75 hover:border-amber-500 text-amber-200/90 hover:text-amber-100 px-[clamp(8px,1.2vw,12px)] py-[clamp(5px,1vh,8px)] rounded-xl shadow-lg font-mono text-[clamp(8.5px,1.45vh,10.5px)] font-black tracking-wider cursor-pointer transition-all hover:scale-105 active:scale-95 backdrop-blur-md flex items-center gap-1.5"
-            title={languagePt ? 'Expandir Inspetor de Cartas' : 'Expand Card Inspector'}
-          >
-            <PlusIcon className="w-3.5 h-3.5 text-amber-400" />
-            <span>{languagePt ? 'INSPETOR' : 'INSPECTOR'}</span>
-          </button>
-        </div>
-      ) : (
-        <aside className="fixed left-[1.2%] top-[2%] bottom-[17%] w-[25%] min-w-[190px] max-w-[356px] z-30 flex flex-col bg-[#141210]/95 border border-amber-900/75 text-stone-200 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-hidden">
-          {inspectedCard ? (
-            (() => {
-              const isPlayerOwned =
-                p1.monsterZones.some((m) => m?.uid === inspectedCard.uid) ||
-                p1.spellTrapZones.some((st) => st?.uid === inspectedCard.uid) ||
-                p1.hand.some((c) => c.uid === inspectedCard.uid);
-              const isOpponentOwned =
-                p2.monsterZones.some((m) => m?.uid === inspectedCard.uid) ||
-                p2.spellTrapZones.some((st) => st?.uid === inspectedCard.uid);
-              const isFaceDown = inspectedCard.isFaceDown;
-              const cardTypeLower = inspectedCard.data.type.toLowerCase();
-              const isSpell =
-                cardTypeLower.includes('spell') || cardTypeLower.includes('mágic');
-              const isTrap =
-                cardTypeLower.includes('trap') || cardTypeLower.includes('armadilha');
-              const isSpellOrTrap = isSpell || isTrap;
-
-              // Caso 1: Carta virada para baixo do oponente (segredo preservado)
-              if (isOpponentOwned && isFaceDown) {
-                const titleText = isSpellOrTrap
-                  ? languagePt
-                    ? 'Magia/Armadilha Oculta'
-                    : 'Hidden Spell/Trap'
-                  : languagePt
-                  ? 'Carta Oculta do Oponente'
-                  : 'Opponent Hidden Card';
-                const descText = isSpellOrTrap
-                  ? languagePt
-                    ? 'Esta carta mágica ou armadilha está virada para baixo no campo do oponente. Seu efeito será ativado no momento oportuno!'
-                    : 'This spell or trap card is set face-down on the opponent field. Its effect will activate at the right moment!'
-                  : languagePt
-                  ? 'Esta carta está virada para baixo no campo do oponente. Seus segredos só serão revelados quando for atacada ou virada!'
-                  : 'This card is set face-down on the opponent field. Its secrets will remain hidden until attacked or flipped!';
-
-                return (
-                  <>
-                    {/* Top Header Bar */}
-                    <div className="bg-[#1c1917] border-b border-amber-900/50 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
-                      <span className="text-xs font-black text-amber-300 truncate">
-                        {titleText}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="inline-flex items-center gap-1 text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-[#292524] border border-amber-800/60 text-amber-200">
-                          <EyeOffIcon className="w-2.5 h-2.5" />
-                          <span>{languagePt ? 'OCULTA' : 'SET'}</span>
-                        </span>
-                        <button
-                          onClick={() => setIsInspectorCollapsed(true)}
-                          className="text-stone-400 hover:text-stone-100 p-0.5 rounded hover:bg-stone-800/50 cursor-pointer transition-colors"
-                          title={languagePt ? 'Recolher Painel' : 'Collapse Panel'}
-                          aria-label="Recolher"
-                        >
-                          <MinusIcon className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Conteúdo Vertical Unificado (Proporcional por %) */}
-                    <div className="flex-1 overflow-y-auto p-[clamp(6px,1.2vh,10px)] flex flex-col gap-[clamp(6px,1.2vh,10px)]">
-                      {/* 1. Foto da Carta Oculta Ampliada (Showcase 3D em %) */}
-                      <div className="w-[74%] max-w-[260px] aspect-[2/2.88] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-800/60 bg-black/70 shadow-2xl relative">
-                        <Card3DShowcase
-                          isBack={true}
-                          languagePt={languagePt}
-                          className="w-full h-full"
-                        />
-                      </div>
-
-                      {/* 2. Status Oculto */}
-                      <div className="py-1 px-2.5 rounded-lg bg-[#292524] border border-amber-800/50 text-amber-200 font-mono text-[clamp(9px,1.45vh,11px)] font-black text-center shrink-0 inline-flex items-center justify-center gap-1.5">
-                        <EyeOffIcon className="w-3 h-3 text-amber-400" />
-                        <span>{languagePt ? 'STATUS: SECRETO' : 'STATUS: HIDDEN'}</span>
-                      </div>
-
-                      {/* 3. Informações de ATK e Defesa */}
-                      {!isSpellOrTrap && (
-                        <div className="grid grid-cols-2 gap-1.5 shrink-0">
-                          <div className="px-2 py-1 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-400 font-mono text-[clamp(10px,1.6vh,12px)] font-black flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1 text-[9px]">
-                              <SwordsIcon className="w-3 h-3" />
-                              <span>ATK</span>
-                            </span>
-                            <span>???</span>
-                          </div>
-                          <div className="px-2 py-1 rounded-lg bg-[#1c1917] border border-stone-700 text-stone-400 font-mono text-[clamp(10px,1.6vh,12px)] font-black flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1 text-[9px]">
-                              <ShieldIcon className="w-3 h-3" />
-                              <span>DEF</span>
-                            </span>
-                            <span>???</span>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* 4. Descrição */}
-                      <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left shadow-inner">
-                        <div className="text-[clamp(10px,1.55vh,12px)] font-bold text-amber-300 mb-1 font-mono">
-                          {languagePt ? 'Carta Oculta' : 'Face-Down Card'}
-                        </div>
-                        <p className="text-[clamp(10px,1.55vh,12px)] text-stone-200 leading-relaxed font-sans">{descText}</p>
-                      </div>
-                    </div>
-                  </>
-                );
-              }
-
-              // Caso 2: Carta do jogador ou carta revelada do oponente
-              const displayCardName =
-                languagePt && inspectedCard.data.namePt
-                  ? inspectedCard.data.namePt
-                  : inspectedCard.data.name;
-              const displayCardDesc =
-                languagePt && inspectedCard.data.descriptionPt
-                  ? inspectedCard.data.descriptionPt
-                  : inspectedCard.data.description;
-              const attributeLabel = isSpell
-                ? languagePt
-                  ? 'MAGIA'
-                  : 'SPELL'
-                : isTrap
-                ? languagePt
-                  ? 'ARMADILHA'
-                  : 'TRAP'
-                : inspectedCard.data.attribute || 'MONSTER';
-
-              const effectiveAtk = !isSpellOrTrap
-                ? isPlayerOwned
-                  ? session.getEffectiveAttack(inspectedCard, p1, p2)
-                  : session.getEffectiveAttack(inspectedCard, p2, p1)
-                : 0;
-              const isBuffed = !isSpellOrTrap && effectiveAtk > inspectedCard.data.attack;
-              const effectiveDef = !isSpellOrTrap
-                ? session.getEffectiveDefense(inspectedCard)
-                : 0;
-              const isDefBuffed = !isSpellOrTrap && effectiveDef > inspectedCard.data.defense;
-
-              const playerZoneIdx = p1.monsterZones.findIndex(
-                (m) => m?.uid === inspectedCard.uid
-              );
-              const isPlayerTimeWizardOnField =
-                playerZoneIdx !== -1 &&
-                (inspectedCard.data.id === '71625222' ||
-                  inspectedCard.data.name.toLowerCase().includes('time wizard'));
-              const canUseTimeWizard =
-                isPlayerTimeWizardOnField &&
-                isPlayerTurn &&
-                (match.phase === 'MAIN1' || match.phase === 'MAIN2') &&
-                !inspectedCard.hasUsedEffectThisTurn;
-
-              return (
-                <>
-                  {/* Top Header Bar */}
-                  <div className="bg-[#1c1917] border-b border-amber-900/50 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
-                    <span
-                      className="text-xs font-black text-amber-300 truncate"
-                      title={displayCardName}
-                    >
-                      {displayCardName}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-[#292524] border border-amber-700/60 text-amber-200 uppercase">
-                        [{attributeLabel}]
-                      </span>
-                      <button
-                        onClick={() => setIsInspectorCollapsed(true)}
-                        className="text-stone-400 hover:text-stone-100 p-0.5 rounded hover:bg-stone-800/50 cursor-pointer transition-colors"
-                        title={languagePt ? 'Recolher Painel' : 'Collapse Panel'}
-                        aria-label="Recolher"
-                      >
-                        <MinusIcon className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Conteúdo Vertical Unificado (Proporcional por %, 100% SVG) */}
-                  <div className="flex-1 overflow-y-auto p-[clamp(6px,1.2vh,10px)] flex flex-col gap-[clamp(6px,1.2vh,10px)]">
-                    {/* 1. Foto da Carta Ampliada (Card3DShowcase em %) */}
-                    <div className="w-[74%] max-w-[260px] aspect-[2/2.88] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-700/70 bg-black/70 shadow-2xl relative">
-                      <Card3DShowcase
-                        card={inspectedCard.data}
-                        languagePt={languagePt}
-                        className="w-full h-full"
-                      />
-                      {isPlayerOwned && isFaceDown && (
-                        <div className="pointer-events-none absolute bottom-1.5 left-2 right-2 bg-[#292524]/95 border border-amber-600/80 text-amber-200 text-[9px] font-mono font-black py-0.5 px-1 rounded inline-flex items-center justify-center gap-1">
-                          <EyeOffIcon className="w-2.5 h-2.5" />
-                          <span>{languagePt ? 'OCULTA' : 'SET'}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 2. Estrelas SVG de Nível do Monstro */}
-                    {!isSpellOrTrap ? (
-                      <div className="flex items-center justify-center flex-wrap gap-1 py-1 px-2 rounded-lg bg-[#1c1917] border border-amber-900/60 shadow-inner shrink-0">
-                        <span className="text-[clamp(9px,1.45vh,11px)] font-mono font-black text-amber-300 uppercase tracking-wider mr-0.5">
-                          {languagePt ? 'NÍVEL' : 'LVL'} {inspectedCard.data.level}
-                        </span>
-                        <div className="flex items-center gap-0.5 text-amber-400 drop-shadow-[0_1px_3px_rgba(245,158,11,0.6)]">
-                          {Array.from({ length: Math.min(12, inspectedCard.data.level || 0) }).map((_, i) => (
-                            <StarIcon key={i} className="w-[clamp(9px,1.5vh,13px)] h-[clamp(9px,1.5vh,13px)]" />
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        className={`py-1 px-2.5 rounded-lg border font-mono text-[clamp(9.5px,1.5vh,12px)] font-black text-center shrink-0 inline-flex items-center justify-center gap-1.5 ${
-                          isSpell
-                            ? 'bg-emerald-950/85 border-emerald-700/60 text-emerald-300'
-                            : 'bg-red-950/85 border-red-800/60 text-red-200'
-                        }`}
-                      >
-                        {isSpell ? (
-                          <SparklesIcon className="w-3.5 h-3.5" />
-                        ) : (
-                          <BoltIcon className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {isSpell
-                            ? languagePt
-                              ? 'CARTA MÁGICA'
-                              : 'SPELL CARD'
-                            : languagePt
-                            ? 'CARTA ARMADILHA'
-                            : 'TRAP CARD'}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* 3. Informações de ATK e Defesa com ícones SVG */}
-                    {!isSpellOrTrap && (
-                      <div className="grid grid-cols-2 gap-1.5 shrink-0">
-                        <div
-                          className={`px-2 py-1 rounded-lg border font-mono text-xs font-black flex items-center justify-between transition-all ${
-                            isBuffed
-                              ? 'bg-emerald-950/90 border-emerald-600 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.25)]'
-                              : 'bg-[#1c1917] border-amber-800/60 text-amber-200'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1 text-amber-400 font-bold text-[9px]">
-                            <SwordsIcon className="w-3 h-3" />
-                            <span>ATK</span>
-                          </span>
-                          <span className="text-[clamp(11px,1.8vh,14px)] font-black tracking-wide inline-flex items-center gap-0.5 tabular-nums">
-                            <span>{effectiveAtk}</span>
-                            {isBuffed && <ArrowUpIcon className="w-3 h-3 text-emerald-400" />}
-                          </span>
-                        </div>
-                        <div
-                          className={`px-2 py-1 rounded-lg border font-mono text-xs font-black flex items-center justify-between transition-all ${
-                            isDefBuffed
-                              ? 'bg-emerald-950/90 border-emerald-600 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.25)]'
-                              : 'bg-[#1c1917] border-stone-700 text-stone-200'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1 text-stone-400 font-bold text-[9px]">
-                            <ShieldIcon className="w-3 h-3" />
-                            <span>DEF</span>
-                          </span>
-                          <span className="text-[clamp(11px,1.8vh,14px)] font-black tracking-wide inline-flex items-center gap-0.5 tabular-nums">
-                            <span>{effectiveDef}</span>
-                            {isDefBuffed && <ArrowUpIcon className="w-3 h-3 text-emerald-400" />}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 4. Efeito ou Descrição */}
-                    <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left flex flex-col justify-between gap-2 shadow-inner">
-                      <div>
-                        <div className="text-[clamp(9.5px,1.5vh,12px)] font-bold text-amber-300 mb-1 font-mono">
-                          {inspectedCard.data.race || formatCardType(inspectedCard.data.type)}
-                        </div>
-                        <p className="text-[clamp(9.5px,1.5vh,12px)] text-stone-200 leading-relaxed font-sans">
-                          {displayCardDesc}
-                        </p>
-                      </div>
-
-                      {/* Botão de Ativação do Efeito de Time Wizard no Campo */}
-                      {isPlayerTimeWizardOnField && (
-                        <div className="pt-1.5 border-t border-stone-800 shrink-0">
-                          <button
-                            onClick={() => handleActivateTimeWizard(playerZoneIdx)}
-                            disabled={!canUseTimeWizard}
-                            className={`w-full py-1.5 px-2.5 rounded-lg font-serif font-black text-[clamp(9.5px,1.5vh,12px)] tracking-wider uppercase transition-all shadow-lg flex items-center justify-center gap-1.5 ${
-                              canUseTimeWizard
-                                ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 border border-amber-300 cursor-pointer'
-                                : 'bg-[#292524] text-stone-500 border border-stone-700 cursor-not-allowed opacity-60'
-                            }`}
-                          >
-                            <ClockIcon className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">
-                              {inspectedCard.hasUsedEffectThisTurn
-                                ? 'Roleta Já Utilizada'
-                                : 'Girar Roleta do Tempo'}
-                            </span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </>
-              );
-            })()
-          ) : (
-            <>
-              {/* Estado Inicial Sem Carta Selecionada */}
-              <div className="bg-[#1c1917] border-b border-amber-900/50 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
-                <span className="text-xs font-black text-amber-300 truncate">
-                  {languagePt ? 'Inspetor de Cartas' : 'Card Inspector'}
-                </span>
-                <button
-                  onClick={() => setIsInspectorCollapsed(true)}
-                  className="text-stone-400 hover:text-stone-100 p-0.5 rounded hover:bg-stone-800/50 cursor-pointer transition-colors"
-                  title={languagePt ? 'Recolher Painel' : 'Collapse Panel'}
-                  aria-label="Recolher"
-                >
-                  <MinusIcon className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-[clamp(6px,1.2vh,10px)] flex flex-col gap-[clamp(6px,1.2vh,10px)]">
-                {/* 1. Verso Oficial da Carta Yu-Gi-Oh! em 3D (Proporcional por %) */}
-                <div className="w-[74%] max-w-[260px] aspect-[2/2.88] mx-auto shrink-0 rounded-lg overflow-hidden border border-amber-800/50 bg-black/60 shadow-2xl relative">
-                  <Card3DShowcase
-                    isBack={true}
-                    languagePt={languagePt}
-                    className="w-full h-full"
-                  />
-                </div>
-                <div className="py-1 px-2.5 rounded-lg bg-[#292524] border border-amber-800/50 text-amber-300 font-mono text-[clamp(9.5px,1.5vh,11.5px)] font-black text-center shrink-0 inline-flex items-center justify-center gap-1.5">
-                  <MillenniumEyeIcon className="w-4 h-3 text-amber-400" />
-                  <span>GRIMOIRE TÁTICO</span>
-                </div>
-                <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left space-y-2 shadow-inner">
-                  <p className="text-[clamp(9.5px,1.5vh,12px)] text-stone-300 leading-relaxed font-sans">
-                    {languagePt
-                      ? 'Toque ou passe o cursor em qualquer carta 3D na mão ou no campo para inspecionar seus atributos e efeitos.'
-                      : 'Tap or hover any 3D card in your hand or on the field to inspect its stats and effects.'}
-                  </p>
-                  <div className="pt-1.5 border-t border-stone-800/80 text-[clamp(9px,1.4vh,11px)] text-stone-300 space-y-1 font-mono">
-                    <div className="font-bold text-amber-400/90 mb-0.5 inline-flex items-center gap-1">
-                      <LayersIcon className="w-3 h-3" />
-                      <span>{languagePt ? 'Resumo do Campo' : 'Field Summary'}</span>
-                    </div>
-                    <div className="truncate">
-                      {p1.nickname}: {languagePt ? 'Mão' : 'Hand'} {p1.hand.length} • Deck{' '}
-                      {p1.deck.length} • {languagePt ? 'Cem.' : 'GY'} {p1.graveyard.length}
-                    </div>
-                    <div className="truncate">
-                      {p2.nickname}: {languagePt ? 'Mão' : 'Hand'} {p2.hand.length} • Deck{' '}
-                      {p2.deck.length} • {languagePt ? 'Cem.' : 'GY'} {p2.graveyard.length}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-        </aside>
-      )}
-
-      {/* 5. DIREITA-CENTRO: PAINEL DE CONTROLE DE TURNO E FASE (PROPORCIONAL POR % PARA MOBILE HORIZONTAL) */}
-      <div className="fixed right-[1.2%] top-[40%] -translate-y-1/2 z-30 w-[14.5%] min-w-[112px] max-w-[192px] bg-[#141210]/95 border-2 border-amber-800/80 rounded-xl p-[clamp(5px,1.2vh,12px)] shadow-[0_8px_30px_rgba(0,0,0,0.92)] flex flex-col gap-[clamp(4px,1vh,10px)] backdrop-blur-md">
-        {/* Top Row: Turn & Active Player Badge */}
-        <div className="flex items-center justify-between gap-1 border-b border-stone-800 pb-1">
-          <span className="text-[clamp(8.5px,1.45vh,11px)] font-mono font-bold text-amber-400 tracking-wider whitespace-nowrap">
-            {languagePt ? 'T.' : 'T.'} {match.currentTurn}
-          </span>
-          <span
-            className={`px-1 py-0.5 rounded text-[clamp(7px,1.15vh,9px)] font-mono font-bold uppercase truncate ${
-              isBotReacting
-                ? 'bg-red-900/95 text-amber-200 border border-red-500/80 animate-pulse'
-                : isPlayerTurn
-                ? 'bg-amber-950/90 text-amber-200 border border-amber-700/60'
-                : 'bg-red-950/90 text-red-200 border border-red-800/60'
-            }`}
-          >
-            {isBotReacting
-              ? languagePt
-                ? 'REAGINDO'
-                : 'REACTING'
-              : isPlayerTurn
-              ? languagePt
-                ? 'SEU TURNO'
-                : 'YOUR TURN'
-              : languagePt
-              ? 'BOT...'
-              : 'BOT...'}
-          </span>
-        </div>
-
-        {/* Middle Box: Current Phase Display */}
-        <div className="py-[clamp(4px,1vh,8px)] px-1.5 rounded-lg bg-[#1c1917] border border-amber-900/50 text-center">
-          <span className="text-[clamp(7px,1.15vh,9px)] font-mono uppercase tracking-widest text-stone-400 block leading-tight">
-            {languagePt ? 'FASE ATUAL' : 'PHASE'}
-          </span>
-          <span className="text-[clamp(9.5px,1.8vh,14px)] font-serif font-black uppercase tracking-wider text-amber-200 whitespace-nowrap block leading-tight mt-0.5 truncate">
-            {formatPhaseName(match.phase)}
-          </span>
-        </div>
-
-        {/* Bottom Stack: Action Buttons with SVG icons */}
-        <div className="flex flex-col gap-[clamp(4px,0.9vh,8px)]">
-          <button
-            onClick={handleNextPhase}
-            disabled={!isPlayerTurn || match.isGameOver || match.phase === 'BATTLE'}
-            className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-[#292524] hover:bg-[#38322e] disabled:opacity-35 text-stone-100 font-serif font-bold text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-amber-800/70 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
-          >
-            <SwordsIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] text-amber-400 shrink-0" />
-            <span className="truncate">{languagePt ? 'Batalha' : 'Battle'}</span>
-          </button>
-
-          <button
-            onClick={handleEndTurn}
-            disabled={!isPlayerTurn || match.isGameOver}
-            className="w-full py-[clamp(5px,1.1vh,8px)] px-1.5 rounded-lg bg-gradient-to-b from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-35 text-stone-950 font-serif font-black text-[clamp(8px,1.35vh,11.5px)] uppercase tracking-tight sm:tracking-wide border border-amber-400/80 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-0.5 whitespace-nowrap"
-          >
-            <span>{languagePt ? 'Passar Turno' : 'End Turn'}</span>
-            <ChevronRightIcon className="w-[clamp(10px,1.6vh,14px)] h-[clamp(10px,1.6vh,14px)] shrink-0" />
-          </button>
-        </div>
-      </div>
+      {/* 5. DIREITA-CENTRO: PAINEL DE CONTROLE DE TURNO E FASE */}
+      <TacticalPhasePanel
+        currentTurn={match.currentTurn}
+        phase={match.phase}
+        isGameOver={match.isGameOver}
+        isPlayerTurn={isPlayerTurn}
+        isBotReacting={isBotReacting}
+        languagePt={languagePt}
+        onNextPhase={handleNextPhase}
+        onEndTurn={handleEndTurn}
+      />
 
       {/* PÍLULA TÁTICA FLUTUANTE CENTRAL (CONFIRMAÇÃO DE MIRA OU ATAQUE DIRETO — 100% SVG) */}
       {(tacticalTargetSelection ||
@@ -4543,393 +3464,44 @@ export const Playmat: React.FC<PlaymatProps> = ({
         </div>
       )}
 
-      {/* 6. RODAPÉ DIREITO: CONTROLES TÁTICOS (PROPORCIONAL POR %, 100% ÍCONES SVG) */}
-      <div className="fixed bottom-[2%] right-[1.2%] z-30 flex items-center gap-[clamp(4px,0.7vw,8px)]">
-        <button
-          onClick={() => setIsSettingsModalOpen(true)}
-          className="w-[clamp(30px,6vh,40px)] h-[clamp(30px,6vh,40px)] rounded-full bg-[#141210]/95 border border-amber-800/75 hover:border-amber-500 text-amber-300 hover:text-amber-200 shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md group"
-          title={languagePt ? 'Configurações de Áudio e Idioma' : 'Audio and Language Settings'}
-          aria-label={languagePt ? 'Abrir Configurações' : 'Open Settings'}
-        >
-          <SettingsIcon className="w-[clamp(13px,2.2vh,16px)] h-[clamp(13px,2.2vh,16px)] transition-transform group-hover:rotate-45" />
-        </button>
 
-        <button
-          onClick={() => setShowSurrenderModal(true)}
-          className="h-[clamp(30px,6vh,40px)] px-[clamp(8px,1.1vw,14px)] rounded-full bg-[#141210]/95 border border-amber-800/75 hover:border-red-600/80 text-amber-200/90 hover:text-red-300 font-mono text-[clamp(8px,1.35vh,10px)] font-black tracking-wider shadow-lg flex items-center gap-1 cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md group"
-          title={languagePt ? 'Sair ou Render-se do Duelo' : 'Surrender or Exit Duel'}
-        >
-          <SurrenderIcon className="w-[clamp(12px,2vh,14px)] h-[clamp(12px,2vh,14px)] text-amber-400 group-hover:text-red-400 transition-colors shrink-0" />
-          <span className="hidden sm:inline">{languagePt ? 'RENDER-SE' : 'SURRENDER'}</span>
-        </button>
+      {/* 6. RODAPÉ DIREITO: CONTROLES TÁTICOS E GAVETAS */}
+      <PlaymatFooterAndDrawers
+        player1={p1}
+        player2={p2}
+        matchLog={match.log}
+        isFieldInfoOpen={isFieldInfoOpen}
+        isLogOpen={isLogOpen}
+        languagePt={languagePt}
+        formatLogEntry={formatLogEntry}
+        onOpenSettings={() => setIsSettingsModalOpen(true)}
+        onOpenSurrender={() => setShowSurrenderModal(true)}
+        onToggleFieldInfo={() => setIsFieldInfoOpen((prev) => !prev)}
+        onCloseFieldInfo={() => setIsFieldInfoOpen(false)}
+        onToggleLog={() => setIsLogOpen((prev) => !prev)}
+        onCloseLog={() => setIsLogOpen(false)}
+      />
 
-        <button
-          onClick={() => setIsFieldInfoOpen((prev) => !prev)}
-          className={`w-[clamp(30px,6vh,40px)] h-[clamp(30px,6vh,40px)] rounded-full bg-[#141210]/95 border font-mono text-[10px] font-black shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md ${
-            isFieldInfoOpen
-              ? 'border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-              : 'border-amber-800/75 hover:border-amber-500 text-amber-300/80 hover:text-amber-200'
-          }`}
-          title={languagePt ? 'Resumo de Cartas no Campo' : 'Field Cards Summary'}
-          aria-label={languagePt ? 'Informações do Campo' : 'Field Info'}
-        >
-          <InfoIcon className="w-[clamp(13px,2.2vh,16px)] h-[clamp(13px,2.2vh,16px)]" />
-        </button>
-
-        <button
-          onClick={() => setIsLogOpen((prev) => !prev)}
-          className={`w-[clamp(30px,6vh,40px)] h-[clamp(30px,6vh,40px)] rounded-full bg-[#141210]/95 border font-mono text-[10px] font-black shadow-lg flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md ${
-            isLogOpen
-              ? 'border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-              : 'border-amber-800/75 hover:border-amber-500 text-amber-300/80 hover:text-amber-200'
-          }`}
-          title={languagePt ? 'Histórico de Ações do Duelo' : 'Duel Action Log'}
-          aria-label={languagePt ? 'Histórico de Duelo' : 'Duel Log'}
-        >
-          <LogIcon className="w-[clamp(13px,2.2vh,16px)] h-[clamp(13px,2.2vh,16px)]" />
-        </button>
-      </div>
-
-      {/* DRAWER FLUTUANTE DE RESUMO DO CAMPO (PROPORCIONAL POR %) */}
-      {isFieldInfoOpen && (
-        <div className="fixed bottom-[13%] right-[1.2%] z-40 w-[min(36%,290px)] min-w-[215px] bg-[#141210]/95 border border-amber-800/75 rounded-xl p-2.5 shadow-2xl backdrop-blur-md text-[clamp(9.5px,1.5vh,12px)] font-mono text-stone-200 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-stone-800 pb-1.5 mb-2">
-            <span className="font-black text-amber-400 inline-flex items-center gap-1.5">
-              <LayersIcon className="w-3.5 h-3.5" />
-              <span>{languagePt ? 'STATUS DO CAMPO' : 'FIELD STATUS'}</span>
-            </span>
-            <button
-              onClick={() => setIsFieldInfoOpen(false)}
-              className="text-stone-400 hover:text-stone-100 p-0.5 rounded hover:bg-stone-800/50 cursor-pointer transition-colors"
-              aria-label="Fechar"
-            >
-              <CloseIcon className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="space-y-1.5 text-[clamp(9px,1.4vh,11px)]">
-            <div className="flex justify-between gap-2">
-              <span className="text-amber-300 font-bold truncate">{p1.nickname}:</span>
-              <span className="shrink-0">
-                {languagePt ? 'Mão' : 'Hand'} {p1.hand.length} | Deck {p1.deck.length} |{' '}
-                {languagePt ? 'Cem.' : 'GY'} {p1.graveyard.length}
-              </span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-red-300 font-bold truncate">{p2.nickname}:</span>
-              <span className="shrink-0">
-                {languagePt ? 'Mão' : 'Hand'} {p2.hand.length} | Deck {p2.deck.length} |{' '}
-                {languagePt ? 'Cem.' : 'GY'} {p2.graveyard.length}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DRAWER FLUTUANTE DO HISTÓRICO DO DUELO (100% ÍCONES SVG, SEM EMOJIS) */}
-      {isLogOpen && (
-        <div className="fixed bottom-[13%] right-[1.2%] z-40 w-[min(40%,330px)] min-w-[225px] max-h-[46dvh] bg-[#141210]/95 border border-amber-800/75 rounded-xl p-2.5 overflow-y-auto shadow-2xl backdrop-blur-md text-[clamp(8.5px,1.4vh,10.5px)] font-mono text-stone-300 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-stone-800 pb-1.5 mb-2 sticky top-0 bg-[#141210]/95">
-            <span className="font-black text-amber-400 inline-flex items-center gap-1.5">
-              <LogIcon className="w-3.5 h-3.5" />
-              <span>{languagePt ? 'HISTÓRICO DO DUELO' : 'DUEL LOG'}</span>
-            </span>
-            <button
-              onClick={() => setIsLogOpen(false)}
-              className="text-stone-400 hover:text-stone-100 p-0.5 rounded hover:bg-stone-800/50 cursor-pointer transition-colors"
-              aria-label="Fechar"
-            >
-              <CloseIcon className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="space-y-1">
-            {match.log.slice(-12).map((line, idx) => {
-              const parsed = formatLogEntry(line);
-              return (
-                <div key={idx} className="leading-snug border-b border-stone-800/70 py-1 flex items-start gap-1.5">
-                  <span className="mt-0.5 shrink-0">
-                    {parsed.kind === 'battle' ? (
-                      <SwordsIcon className="w-3 h-3 text-red-400" />
-                    ) : parsed.kind === 'destroy' ? (
-                      <FlameIcon className="w-3 h-3 text-amber-500" />
-                    ) : parsed.kind === 'trap' ? (
-                      <BoltIcon className="w-3 h-3 text-amber-300" />
-                    ) : parsed.kind === 'flip' ? (
-                      <RotateCwIcon className="w-3 h-3 text-amber-400" />
-                    ) : parsed.kind === 'spell' ? (
-                      <SparklesIcon className="w-3 h-3 text-emerald-400" />
-                    ) : (
-                      <InfoIcon className="w-3 h-3 text-stone-500" />
-                    )}
-                  </span>
-                  <span className="break-words">{parsed.text}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DE ESCOLHA DE POSIÇÃO DE INVOCAÇÃO (RIGHT-DOCKED PROPORCIONAL POR %, 100% SVG) */}
-      {summonChoiceModal && (
-        <div className="fixed right-[1.2%] top-[15%] z-50 w-[27%] min-w-[205px] max-w-[336px] max-h-[70dvh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(10px,2vh,16px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
-          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-stone-800">
-            <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded border border-amber-700/60 uppercase tracking-wider">
-              <SwordsIcon className="w-3 h-3" />
-              <span>{languagePt ? 'INVOCAÇÃO' : 'SUMMON'}</span>
-            </span>
-            <button
-              onClick={() => setSummonChoiceModal(null)}
-              className="text-stone-400 hover:text-stone-100 p-1 rounded hover:bg-white/10 cursor-pointer transition-colors"
-              aria-label={languagePt ? 'Fechar' : 'Close'}
-            >
-              <CloseIcon className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <h3 className="text-[clamp(11px,1.9vh,15px)] font-serif font-black text-amber-300 mb-0.5">
-            {languagePt ? 'POSIÇÃO DE BATALHA' : 'BATTLE POSITION'}
-          </h3>
-          <p className="text-[clamp(9px,1.45vh,11px)] text-stone-300 mb-2">
-            {languagePt ? 'Escolha a postura do monstro no campo:' : 'Choose how to place this monster:'}
-          </p>
-
-          <div className="flex justify-center mb-2 shrink-0">
-            <div className="w-[30%] max-w-[80px] aspect-[2/2.8] rounded-lg p-0.5 bg-gradient-to-br from-[#7a4e23] to-[#1a0f05] border border-amber-600/80 shadow-md overflow-hidden">
-              <img
-                src={safeCardThumb(summonChoiceModal.card.data.imageUrl)}
-                alt={summonChoiceModal.card.data.name}
-                onError={(e) => {
-                  e.currentTarget.src = getCardBackDataUrl();
-                }}
-                className="w-full h-full object-contain rounded"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <button
-              onClick={() =>
-                executeSummon(
-                  summonChoiceModal.zoneIndex,
-                  summonChoiceModal.tributeIndices,
-                  'ATTACK',
-                  false
-                )
-              }
-              className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <SwordsIcon className="w-3.5 h-3.5 text-stone-950 shrink-0" />
-              <span className="truncate">{languagePt ? 'Invocar em Ataque' : 'Summon in Attack'}</span>
-            </button>
-
-            <button
-              onClick={() =>
-                executeSummon(
-                  summonChoiceModal.zoneIndex,
-                  summonChoiceModal.tributeIndices,
-                  'DEFENSE',
-                  true
-                )
-              }
-              className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-100 border border-amber-800/70 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <ShieldIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="truncate">{languagePt ? 'Baixar em Defesa' : 'Set Face-Down'}</span>
-            </button>
-
-            <button
-              onClick={() => setSummonChoiceModal(null)}
-              className="w-full py-1 text-stone-400 hover:text-stone-200 text-[clamp(9px,1.4vh,11px)] font-bold uppercase transition-colors cursor-pointer"
-            >
-              {languagePt ? 'Cancelar' : 'Cancel'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DE ESCOLHA DE CARTA MÁGICA (RIGHT-DOCKED PROPORCIONAL POR %, 100% SVG) */}
-      {spellChoiceModal && (
-        <div className="fixed right-[1.2%] top-[15%] z-50 w-[27%] min-w-[205px] max-w-[336px] max-h-[70dvh] flex flex-col animate-slideInRight bg-[#141210]/95 border-2 border-amber-800/80 rounded-2xl p-[clamp(10px,2vh,16px)] shadow-[0_8px_35px_rgba(0,0,0,0.92)] backdrop-blur-md overflow-y-auto text-center">
-          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-stone-800">
-            <span className="inline-flex items-center gap-1 text-[clamp(8px,1.3vh,10px)] font-mono font-black text-emerald-300 bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-700/60 uppercase tracking-wider">
-              <SparklesIcon className="w-3 h-3" />
-              <span>{languagePt ? 'MAGIA' : 'SPELL'}</span>
-            </span>
-            <button
-              onClick={() => setSpellChoiceModal(null)}
-              className="text-stone-400 hover:text-stone-100 p-1 rounded hover:bg-white/10 cursor-pointer transition-colors"
-              aria-label={languagePt ? 'Fechar' : 'Close'}
-            >
-              <CloseIcon className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="w-[30%] max-w-[80px] aspect-[2/2.8] mx-auto mb-1.5 rounded-lg overflow-hidden border border-emerald-700/80 shadow-lg shrink-0">
-            <img
-              src={safeCardThumb(spellChoiceModal.card.data.imageUrl)}
-              alt={spellChoiceModal.card.data.name}
-              onError={(e) => {
-                e.currentTarget.src = getCardBackDataUrl();
-              }}
-              className="w-full h-full object-contain"
-            />
-          </div>
-
-          <h3 className="text-[clamp(11px,1.8vh,14px)] font-serif font-black text-amber-300 mb-0.5 truncate">
-            {languagePt && spellChoiceModal.card.data.namePt
-              ? spellChoiceModal.card.data.namePt
-              : spellChoiceModal.card.data.name}
-          </h3>
-          <p className="text-[clamp(9px,1.45vh,11px)] text-stone-300 mb-2.5">
-            {spellChoiceModal.isFromField
-              ? languagePt
-                ? 'Deseja ativar esta Carta Mágica virada para baixo?'
-                : 'Do you want to activate this face-down Spell card?'
-              : languagePt
-              ? 'Como deseja utilizar esta Carta Mágica?'
-              : 'How would you like to play this Spell card?'}
-          </p>
-
-          <div className="flex flex-col gap-1.5">
-            <button
-              onClick={() =>
-                handleActivateSpell(
-                  spellChoiceModal.card,
-                  spellChoiceModal.zoneIndex
-                )
-              }
-              className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-gradient-to-b from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 text-stone-100 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <BoltIcon className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span className="truncate">
-                {spellChoiceModal.isFromField
-                  ? languagePt
-                    ? 'Ativar Magia'
-                    : 'Activate Spell'
-                  : languagePt
-                  ? 'Ativar Agora'
-                  : 'Activate Now'}
-              </span>
-            </button>
-
-            {!spellChoiceModal.isFromField && (
-              <button
-                onClick={() =>
-                  handleSetSpellTrap(
-                    spellChoiceModal.card,
-                    spellChoiceModal.zoneIndex
-                  )
-                }
-                className="w-full py-[clamp(6px,1.2vh,9px)] px-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-amber-800/70 font-black text-[clamp(9.5px,1.55vh,12px)] uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <EyeOffIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="truncate">{languagePt ? 'Baixar Oculta' : 'Set Face-Down'}</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => setSpellChoiceModal(null)}
-              className="w-full py-1 text-stone-400 hover:text-stone-200 text-[clamp(9px,1.4vh,11px)] font-bold uppercase transition-colors cursor-pointer"
-            >
-              {languagePt ? 'Cancelar' : 'Cancel'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DE CONFIRMAÇÃO DE SAIR / RENDER-SE */}
-      {showSurrenderModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-[3%] z-50 animate-fadeIn">
-          <div className="bg-[#141210] border-2 border-red-800 rounded-2xl p-[clamp(16px,3vh,24px)] text-center w-[min(86%,380px)] shadow-2xl">
-            <div className="w-11 h-11 mx-auto mb-2 rounded-xl bg-red-950/80 border border-red-700/70 flex items-center justify-center text-red-400">
-              <SurrenderIcon className="w-6 h-6" />
-            </div>
-            <h3 className="text-[clamp(1rem,2.6vh,1.25rem)] font-serif font-black text-red-400 mb-1.5">
-              {languagePt ? 'DESEJA SAIR DO DUELO?' : 'SURRENDER DUEL?'}
-            </h3>
-            <p className="text-xs text-stone-300 mb-4">
-              {languagePt
-                ? 'Ao sair agora, você concederá a vitória a Seto Kaiba por rendição.'
-                : 'Leaving now will concede victory to Seto Kaiba by surrender.'}
-            </p>
-
-            <div className="flex gap-2.5 justify-center">
-              <button
-                onClick={handleConfirmSurrender}
-                className="flex-1 py-2 bg-red-800 hover:bg-red-700 text-stone-100 font-bold rounded-lg text-xs uppercase shadow cursor-pointer"
-              >
-                {languagePt ? 'Sim, Desistir' : 'Yes, Surrender'}
-              </button>
-              <button
-                onClick={() => setShowSurrenderModal(false)}
-                className="flex-1 py-2 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-stone-700 font-bold rounded-lg text-xs uppercase shadow cursor-pointer"
-              >
-                {languagePt ? 'Continuar' : 'Continue'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DE FIM DE PARTIDA (100% SVG, RESPONSIVO MOBILE HORIZONTAL) */}
-      {match.isGameOver && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center p-[3%] z-50 animate-fadeIn">
-          <div
-            className={`border-2 rounded-2xl p-[clamp(16px,3.6vh,32px)] text-center w-[min(88%,440px)] max-h-[92dvh] overflow-y-auto shadow-2xl ${
-              match.winnerPlayerId === p1.id
-                ? 'bg-[#141210] border-amber-500'
-                : 'bg-[#161212] border-red-800'
-            }`}
-          >
-            <div
-              className={`w-[clamp(52px,11vh,76px)] h-[clamp(52px,11vh,76px)] mx-auto mb-3 rounded-2xl border-2 flex items-center justify-center ${
-                match.winnerPlayerId === p1.id
-                  ? 'bg-amber-950/70 border-amber-400 text-amber-300 animate-bounce'
-                  : 'bg-red-950/70 border-red-700 text-red-400 animate-pulse'
-              }`}
-            >
-              {match.winnerPlayerId === p1.id ? (
-                <TrophyIcon className="w-[clamp(28px,6vh,42px)] h-[clamp(28px,6vh,42px)]" />
-              ) : (
-                <SkullIcon className="w-[clamp(28px,6vh,42px)] h-[clamp(28px,6vh,42px)]" />
-              )}
-            </div>
-            <h1
-              className={`text-[clamp(1.35rem,4.5vh,2rem)] font-black mb-1.5 font-serif tracking-widest ${
-                match.winnerPlayerId === p1.id
-                  ? 'text-amber-300'
-                  : 'text-red-500'
-              }`}
-            >
-              {match.winnerPlayerId === p1.id
-                ? languagePt ? 'VITÓRIA!' : 'VICTORY!'
-                : languagePt ? 'DERROTA!' : 'DEFEAT!'}
-            </h1>
-            <p className="text-stone-200 font-semibold mb-5 text-[clamp(11px,1.9vh,14px)]">{match.winReason}</p>
-            <div className="flex flex-row gap-2.5 justify-center items-center">
-              <button
-                onClick={handleResetMatch}
-                className={`flex-1 px-4 py-2.5 font-black uppercase tracking-wider rounded-xl shadow-lg transition-transform hover:scale-105 text-xs cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-                  match.winnerPlayerId === p1.id
-                    ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950'
-                    : 'bg-gradient-to-b from-red-700 to-red-800 hover:from-red-600 hover:to-red-700 text-white'
-                }`}
-              >
-                <RotateCwIcon className="w-3.5 h-3.5" />
-                <span>{languagePt ? 'Novo Duelo' : 'New Duel'}</span>
-              </button>
-              {onExitToMenu && (
-                <button
-                  onClick={onExitToMenu}
-                  className="flex-1 px-4 py-2.5 bg-[#292524] hover:bg-[#38322e] text-stone-200 border border-amber-800/60 font-bold uppercase tracking-wider rounded-xl shadow transition-transform hover:scale-105 text-xs cursor-pointer"
-                >
-                  {languagePt ? 'Menu Principal' : 'Main Menu'}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODAIS DE INVOCAÇÃO, MAGIA, RENDIÇÃO E FIM DE PARTIDA */}
+      <PlaymatModals
+        summonChoiceModal={summonChoiceModal}
+        spellChoiceModal={spellChoiceModal}
+        showSurrenderModal={showSurrenderModal}
+        isGameOver={match.isGameOver}
+        winnerPlayerId={match.winnerPlayerId ?? null}
+        player1Id={p1.id}
+        winReason={match.winReason ?? null}
+        languagePt={languagePt}
+        onCloseSummonModal={() => setSummonChoiceModal(null)}
+        onExecuteSummon={executeSummon}
+        onCloseSpellModal={() => setSpellChoiceModal(null)}
+        onActivateSpell={handleActivateSpell}
+        onSetSpellTrap={handleSetSpellTrap}
+        onConfirmSurrender={handleConfirmSurrender}
+        onCloseSurrenderModal={() => setShowSurrenderModal(false)}
+        onResetMatch={handleResetMatch}
+        onExitToMenu={onExitToMenu}
+      />
 
       {/* Modal de Configurações Persistentes da Mesa de Duelo */}
       <SettingsModal
