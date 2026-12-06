@@ -1,0 +1,110 @@
+import type {
+  CardData,
+  CardEffectDefinition,
+  CardEffectType,
+} from '../../shared/types/card.types.js';
+
+export type { CardData, CardEffectDefinition, CardEffectType };
+
+export type BattlePosition = 'ATTACK' | 'DEFENSE';
+
+export interface MonsterCard {
+  id: string;
+  name: string;
+  level: number;
+  attack: number;
+  defense: number;
+  position: BattlePosition;
+}
+
+export interface PlayerState {
+  id: string;
+  lifePoints: number;
+  monsters: MonsterCard[];
+}
+
+export interface BattleResult {
+  attackerDamageTaken: number;
+  defenderDamageTaken: number;
+  attackerDestroyed: boolean;
+  defenderDestroyed: boolean;
+}
+
+export type DuelPhase = 'DRAW' | 'STANDBY' | 'MAIN1' | 'BATTLE' | 'MAIN2' | 'END';
+
+export interface CardInstance {
+  uid: string; // Unique instance identifier in match
+  data: CardData;
+  position: BattlePosition;
+  hasAttacked: boolean;
+  hasChangedPositionThisTurn: boolean;
+  turnSummoned: number;
+  monstersDestroyedCount: number;
+  hasAttackedDirectly: boolean;
+  hasUsedEffectThisTurn?: boolean;
+  isFaceDown?: boolean;
+  turnSet?: number;
+  tempAtkBoost?: number;
+  tempDefBoost?: number;
+}
+
+export interface PlayerDuelState {
+  id: string;
+  nickname: string;
+  lifePoints: number;
+  deck: CardInstance[];
+  hand: CardInstance[];
+  monsterZones: (CardInstance | null)[]; // 5 zones
+  spellTrapZones: (CardInstance | null)[]; // 5 zones
+  graveyard: CardInstance[];
+  hasNormalSummonedThisTurn: boolean;
+}
+
+export interface MatchTurnState {
+  matchId: string;
+  currentTurn: number;
+  activePlayerId: string;
+  phase: DuelPhase;
+  isGameOver: boolean;
+  winnerPlayerId: string | null;
+  winReason: string | null;
+  log: string[];
+}
+
+export interface FlipEffectResult {
+  cardName: string;
+  action: string;
+  targetCardUid?: string;
+  targetName?: string;
+  targetCardUids?: string[];
+  targetNames?: string[];
+}
+
+export interface PositionChangeResult {
+  success: boolean;
+  flipped: boolean;
+  flipEffect?: FlipEffectResult;
+}
+
+/**
+ * Internal contract shared between DuelMatchSession and its domain sub-services.
+ */
+export interface DuelSessionContext {
+  matchState: MatchTurnState;
+  player1: PlayerDuelState;
+  player2: PlayerDuelState;
+  isWabokuActiveForPlayerId: string | null;
+  getPendingDamageShield(): string | null;
+  setPendingDamageShield(playerId: string | null): void;
+  getActivePlayer(): PlayerDuelState;
+  getOpponentPlayer(): PlayerDuelState;
+  getEffectiveAttack(
+    cardInstance: CardInstance,
+    owner: PlayerDuelState,
+    opponent: PlayerDuelState
+  ): number;
+  getEffectiveDefense(cardInstance: CardInstance): number;
+  getRandomIntValue(maxExclusive: number): number;
+  declareGameOver(winnerId: string, reason: string): void;
+  log(message: string): void;
+}
