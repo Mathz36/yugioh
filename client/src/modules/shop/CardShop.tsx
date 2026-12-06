@@ -4,6 +4,8 @@ import {
   isMonsterType,
   isSpellType,
   isTrapType,
+  localizeCardRace,
+  localizeCardType,
   matchesLevelFilter,
   type CardFilterType,
   type CardLevelFilter,
@@ -195,6 +197,7 @@ export const CardShop: React.FC<CardShopProps> = ({
         cardData.name.toLowerCase().includes(lower) ||
         (cardData.namePt || '').toLowerCase().includes(lower) ||
         raceLabel.toLowerCase().includes(lower) ||
+        localizeCardRace(raceLabel, true).toLowerCase().includes(lower) ||
         (password || '').includes(lower) ||
         String(cardData.id).includes(lower)
       );
@@ -507,7 +510,7 @@ export const CardShop: React.FC<CardShopProps> = ({
                 <option value="ALL">{isPt ? 'Raça: Todas' : 'Race: All'}</option>
                 {availableRaces.map((race) => (
                   <option key={race} value={race}>
-                    {race}
+                    {localizeCardRace(race, isPt)}
                   </option>
                 ))}
               </select>
@@ -606,7 +609,8 @@ export const CardShop: React.FC<CardShopProps> = ({
                           <span className="truncate">
                             {isMonsterType(cardData.type)
                               ? `${cardData.attack}/${cardData.defense}`
-                              : raceLabel || cardData.type}
+                              : localizeCardRace(raceLabel, isPt) ||
+                                localizeCardType(cardData.type, isPt)}
                           </span>
                           <button
                             type="button"

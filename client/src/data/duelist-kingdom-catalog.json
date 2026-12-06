@@ -9,7 +9,9 @@
     "description": "A rare rainbow fish that has never been caught by mortal man.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/23771716.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Peixe de 7 Cores",
+    "descriptionPt": "Um raro peixe arco-íris que nunca foi capturado por um mortal."
   },
   {
     "id": "42431843",
@@ -21,7 +23,9 @@
     "description": "A fallen fairy that is powerful in the dark.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/42431843.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Cérebro Antigo",
+    "descriptionPt": "Uma fada caída que possui grande poder nas trevas."
   },
   {
     "id": "93221206",
@@ -33,7 +37,9 @@
     "description": "This elf is rumored to have lived for thousands of years. He leads an army of spirits against his enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/93221206.jpg",
     "race": "Spellcaster",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Elfo Antigo",
+    "descriptionPt": "Dizem que este elfo vive há milhares de anos. Ele lidera um exército de espíritos contra seus inimigos."
   },
   {
     "id": "43230671",
@@ -45,7 +51,9 @@
     "description": "Before the dawn of man, this lizard warrior ruled supreme.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/43230671.jpg",
     "race": "Reptile",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Guerreiro Lagarto Antigo",
+    "descriptionPt": "Antes do surgimento da humanidade, este guerreiro lagarto reinava supremo."
   },
   {
     "id": "14015067",
@@ -57,7 +65,9 @@
     "description": "This creature adopts the form of a white goat living in the forest, but is actually a Forest Elder.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/14015067.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ancião da Floresta Profunda",
+    "descriptionPt": "Esta criatura assume a forma de uma cabra branca na floresta, mas na verdade é um Ancião da Floresta."
   },
   {
     "id": "48365709",
@@ -69,7 +79,9 @@
     "description": "A silent and deadly warrior specializing in assassinations.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/48365709.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ansatsu",
+    "descriptionPt": "Um guerreiro silencioso e mortal especializado em assassinatos."
   },
   {
     "id": "85639257",
@@ -81,7 +93,9 @@
     "description": "A wizard of the waters that conjures a liquid wall to crush any enemies that oppose him.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/85639257.jpg",
     "race": "Spellcaster",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Madoor da Água",
+    "descriptionPt": "Um mago das águas que conjura uma muralha líquida para esmagar quaisquer inimigos que se oponham a ele."
   },
   {
     "id": "53153481",
@@ -93,7 +107,9 @@
     "description": "A strange warrior who manipulates three deadly blades with both hands and his tail.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/53153481.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Armaill",
+    "descriptionPt": "Um guerreiro estranho que manipula três lâminas mortais com ambas as mãos e sua cauda."
   },
   {
     "id": "15480588",
@@ -105,7 +121,9 @@
     "description": "A lizard with a very tough hide and a vicious bite.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/15480588.jpg",
     "race": "Reptile",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Lagarto Blindado",
+    "descriptionPt": "Um lagarto com couro muito resistente e uma mordida feroz."
   },
   {
     "id": "17535588",
@@ -117,7 +135,9 @@
     "description": "A bluish starfish with a solid hide capable of fending off attacks.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/17535588.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Estrela-do-Mar Blindada",
+    "descriptionPt": "Uma estrela-do-mar azulada com couro sólido capaz de repelir ataques."
   },
   {
     "id": "20277860",
@@ -129,7 +149,9 @@
     "description": "This warrior blindly swings a deadly blade with devastating force.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/20277860.jpg",
     "race": "Zombie",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Zumbi Blindado",
+    "descriptionPt": "Este guerreiro golpeia cegamente com uma lâmina mortal e força devastadora."
   },
   {
     "id": "88819587",
@@ -155,7 +177,9 @@
     "description": "An aristocrat who wields a sword possessed by a malicious spirit that preys on the weak.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/86325596.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Barão da Espada Demoníaca",
+    "descriptionPt": "Um aristocrata que empunha uma espada possuída por um espírito maligno que caça os fracos."
   },
   {
     "id": "89091579",
@@ -167,7 +191,9 @@
     "description": "Usually found traveling in swarms, this creature's ideal environment is the forest.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/89091579.jpg",
     "race": "Insect",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Inseto Básico",
+    "descriptionPt": "Normalmente encontrado viajando em enxames, o ambiente ideal desta criatura é a floresta."
   },
   {
     "id": "5053103",
@@ -193,7 +219,9 @@
     "description": "A bull monster often found in the woods, it charges enemy monsters with a pair of deadly horns.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/18246479.jpg",
     "race": "Beast-Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Touro de Batalha",
+    "descriptionPt": "Um monstro touro frequentemente encontrado nas matas; ele investe contra inimigos com um par de chifres mortais."
   },
   {
     "id": "11761845",
@@ -205,7 +233,9 @@
     "description": "Only the master of the sword among Fiend-Type monsters is permitted to hold the Talwar.\n\n\n(This card is always treated as an \"Archfiend\" card.)",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/11761845.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Besta de Talwar",
+    "descriptionPt": "Apenas o mestre da espada entre os monstros Demônio tem permissão para empunhar a Talwar. (Este card é sempre tratado como um card 'Arquidemônio'.)"
   },
   {
     "id": "32452818",
@@ -231,7 +261,9 @@
     "description": "A dragon that dwells in the depths of darkness, its vulnerability lies in its poor eyesight.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/87564352.jpg",
     "race": "Dragon",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Dragão de Fogo da Terra Negra",
+    "descriptionPt": "Um dragão que habita as profundezas da escuridão; sua vulnerabilidade reside na visão fraca."
   },
   {
     "id": "89631139",
@@ -257,7 +289,9 @@
     "description": "With hair shaped like a crown and a body encased in bluish white flames, this bird is a formidable sight.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/41396436.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Coroa de Asas Azuis",
+    "descriptionPt": "Com penas em formato de coroa e um corpo envolto em chamas branco-azuladas, esta ave é uma visão formidável."
   },
   {
     "id": "81386177",
@@ -269,7 +303,9 @@
     "description": "This is one sea creature whose wrath is something monsters fear to face.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/81386177.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Habitante das Profundezas",
+    "descriptionPt": "Esta é uma criatura marinha cuja ira os monstros temem enfrentar."
   },
   {
     "id": "78193831",
@@ -337,7 +373,9 @@
     "description": "Stretching arms and razor-sharp claws make this monster a formidable opponent.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/41218256.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Garras Longas",
+    "descriptionPt": "Braços extensíveis e garras afiadas como navalhas tornam este monstro um oponente formidável."
   },
   {
     "id": "67494157",
@@ -349,7 +387,9 @@
     "description": "This weakened dragon can no longer fly, but is still a deadly force to be reckoned with.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/67494157.jpg",
     "race": "Dragon",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Dragão Rastejante",
+    "descriptionPt": "Este dragão enfraquecido não consegue mais voar, mas ainda é uma força mortal a ser respeitada."
   },
   {
     "id": "28279543",
@@ -375,7 +415,9 @@
     "description": "A jet-powered hawk that travels at the speed of sound.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/30655537.jpg",
     "race": "Machine",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Falcão Cibernético",
+    "descriptionPt": "Um falcão movido a jato que viaja na velocidade do som."
   },
   {
     "id": "48766543",
@@ -401,7 +443,9 @@
     "description": "Gifted with the power of dragons, this warrior wields a sword created from a dragon's fang.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/81057959.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Humano D.",
+    "descriptionPt": "Abençoado com o poder dos dragões, este guerreiro empunha uma espada forjada a partir de uma presa de dragão."
   },
   {
     "id": "41949033",
@@ -413,7 +457,9 @@
     "description": "Armed with the Psycho Sword, this sinister assassin rules the bad land.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/41949033.jpg",
     "race": "Zombie",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Assaltante das Trevas",
+    "descriptionPt": "Armado com a Espada Psíquica, este assassino sinistro domina as terras áridas."
   },
   {
     "id": "67049542",
@@ -425,7 +471,9 @@
     "description": "Bats from the netherworld that use their hyper senses to detect their enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/67049542.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Morcego das Trevas",
+    "descriptionPt": "Morcegos do submundo que usam seus hipersentidos para detectar seus inimigos."
   },
   {
     "id": "9159938",
@@ -437,7 +485,9 @@
     "description": "Entirely gray, this beast has rarely been seen by mortal eyes.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/9159938.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Cinzento Sombrio",
+    "descriptionPt": "Completamente cinza, esta besta raramente foi vista por olhos mortais."
   },
   {
     "id": "53129443",
@@ -468,7 +518,9 @@
     "description": "It's said that this King of the Netherworld once had the power to rule over the dark.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/53375573.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Rei Sombrio do Abismo",
+    "descriptionPt": "Diz-se que este Rei do Submundo um dia teve o poder de governar as trevas."
   },
   {
     "id": "46986414",
@@ -494,7 +546,9 @@
     "description": "A fiend said to dwell in the world of dreams, it attacks enemies in their sleep.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/89494469.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Titã Sombrio do Terror",
+    "descriptionPt": "Um demônio que supostamente habita o mundo dos sonhos e ataca seus inimigos enquanto dormem."
   },
   {
     "id": "35565537",
@@ -506,7 +560,9 @@
     "description": "A popular creature in mythology that delivers fatal attacks with a sharp spear.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/35565537.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Bruxa das Trevas",
+    "descriptionPt": "Uma criatura popular na mitologia que desfere ataques fatais com uma lança afiada."
   },
   {
     "id": "5388481",
@@ -518,7 +574,9 @@
     "description": "An explosive expert from a special elite force.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/5388481.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Soldado do Fogo Negro #1",
+    "descriptionPt": "Um especialista em explosivos de uma força de elite especial."
   },
   {
     "id": "78861134",
@@ -530,7 +588,9 @@
     "description": "A warrior who gained immeasurable power from the heart of a volcano.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/78861134.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Soldado do Fogo Negro #2",
+    "descriptionPt": "Um guerreiro que obteve poder imensurável do coração de um vulcão."
   },
   {
     "id": "43500484",
@@ -542,7 +602,9 @@
     "description": "A thorny plant found in the darklands that wraps itself around any unwary traveler.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/43500484.jpg",
     "race": "Plant",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Espinhos do Mundo Sombrio",
+    "descriptionPt": "Uma planta espinhosa encontrada nas terras sombrias que se enrola em qualquer viajante descuidado."
   },
   {
     "id": "19159413",
@@ -575,7 +637,9 @@
     "description": "A golem with a massive right hand for crushing its victims.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/73481154.jpg",
     "race": "Rock",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Golem Destruidor",
+    "descriptionPt": "Um golem com uma mão direita colossal para esmagar suas vítimas."
   },
   {
     "id": "84257640",
@@ -606,7 +670,9 @@
     "description": "This monster hides in a saucer and only appears when executing an attack.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/76446915.jpg",
     "race": "Machine",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Mago do Disco",
+    "descriptionPt": "Este monstro se esconde em um disco voador e só aparece quando executa um ataque."
   },
   {
     "id": "40826495",
@@ -618,7 +684,9 @@
     "description": "A monster born in the lava pits, it generates intense heat that can melt away its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/40826495.jpg",
     "race": "Rock",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Rocha Dissolvente",
+    "descriptionPt": "Um monstro nascido em poços de lava; gera um calor intenso capaz de derreter seus inimigos."
   },
   {
     "id": "30325729",
@@ -630,7 +698,9 @@
     "description": "A boomerang with brains that will pursue a target to the ends of the earth.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/30325729.jpg",
     "race": "Fiend",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Dokuroyaiba",
+    "descriptionPt": "Um bumerangue inteligente que persegue seu alvo até os confins da Terra."
   },
   {
     "id": "16972957",
@@ -642,7 +712,9 @@
     "description": "This fairy rules over the end of existence.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/16972957.jpg",
     "race": "Fairy",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Doma, o Anjo do Silêncio",
+    "descriptionPt": "Esta fada governa o fim da existência."
   },
   {
     "id": "66672569",
@@ -654,7 +726,9 @@
     "description": "A dragon revived by sorcery. Its breath is highly corrosive.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/66672569.jpg",
     "race": "Zombie",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Dragão Zumbi",
+    "descriptionPt": "Um dragão revivido por feitiçaria. Seu sopro é altamente corrosivo."
   },
   {
     "id": "16353197",
@@ -666,7 +740,9 @@
     "description": "A blood-sucking snake in human form that attacks any living being that passes nearby.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/16353197.jpg",
     "race": "Reptile",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Lagarto Babão",
+    "descriptionPt": "Uma serpente sugadora de sangue em forma humana que ataca qualquer ser vivo que passe por perto."
   },
   {
     "id": "75376965",
@@ -678,7 +754,9 @@
     "description": "A beautiful mermaid that lures voyagers to a watery grave.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/75376965.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Sereia Encantadora",
+    "descriptionPt": "Uma bela sereia que atrai viajantes para um túmulo aquático."
   },
   {
     "id": "41392891",
@@ -704,7 +782,9 @@
     "description": "A bird-beast that summons reinforcements with a hand mirror.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/2863439.jpg",
     "race": "Winged Beast",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Reflexo Demoníaco #2",
+    "descriptionPt": "Uma besta-ave que invoca reforços usando um espelho de mão."
   },
   {
     "id": "73134082",
@@ -734,7 +814,9 @@
     "description": "A squid that thrives on fire and heat.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/46534755.jpg",
     "race": "Aqua",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Kraken de Fogo",
+    "descriptionPt": "Uma lula que prospera no fogo e no calor intenso."
   },
   {
     "id": "53293545",
@@ -746,7 +828,9 @@
     "description": "A fire-breathing plant found growing near volcanoes.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/53293545.jpg",
     "race": "Plant",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Grama de Fogo",
+    "descriptionPt": "Uma planta cuspidora de fogo encontrada crescendo perto de vulcões."
   },
   {
     "id": "71407486",
@@ -758,7 +842,9 @@
     "description": "A malevolent creature wrapped in flames that attacks enemies with intense fire.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/71407486.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Fireyarou",
+    "descriptionPt": "Uma criatura malévola envolta em chamas que ataca inimigos com fogo intenso."
   },
   {
     "id": "66788016",
@@ -789,7 +875,9 @@
     "description": "Known to many as the \"Burning Executioner\", this monster is capable of burning enemies to cinders.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/60862676.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Cérbero das Chamas",
+    "descriptionPt": "Conhecido por muitos como o 'Executor Flamejante', este monstro é capaz de reduzir inimigos a cinzas."
   },
   {
     "id": "42599677",
@@ -801,7 +889,9 @@
     "description": "A warrior protected by a flaming shield that nullifies any attack.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/42599677.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Campeão das Chamas",
+    "descriptionPt": "Um guerreiro protegido por um escudo flamejante que anula qualquer ataque."
   },
   {
     "id": "34460851",
@@ -813,7 +903,9 @@
     "description": "This Spellcaster attacks enemies with fire-related spells such as \"Sea of Flames\" and \"Wall of Fire\".",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/34460851.jpg",
     "race": "Spellcaster",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Manipulador de Chamas",
+    "descriptionPt": "Este Mago ataca inimigos com feitiços de fogo como 'Mar de Chamas' e 'Muralha de Fogo'."
   },
   {
     "id": "3134241",
@@ -825,7 +917,9 @@
     "description": "A flying mantis that feeds primarily on insects.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/3134241.jpg",
     "race": "Insect",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Kamakiri Voador #2",
+    "descriptionPt": "Um louva-a-deus voador que se alimenta principalmente de insetos."
   },
   {
     "id": "98818516",
@@ -837,7 +931,9 @@
     "description": "A savage beast that carries a big bamboo stick for beating down its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/98818516.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Panda Frenético",
+    "descriptionPt": "Uma besta selvagem que carrega um grande bastão de bambu para derrubar seus inimigos."
   },
   {
     "id": "6368038",
@@ -863,7 +959,9 @@
     "description": "A monster so heavy that each step rocks the earth.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/49888191.jpg",
     "race": "Beast-Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Garnecia Elefantis",
+    "descriptionPt": "Um monstro tão pesado que cada passo faz a terra tremer."
   },
   {
     "id": "5818798",
@@ -875,7 +973,9 @@
     "description": "This monster moves so fast that it looks like an illusion to mortal eyes.\n\n\n(This card is always treated as a \"Phantom Beast\" card.)",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/5818798.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Gazela, o Rei das Bestas Míticas",
+    "descriptionPt": "Este monstro se move tão rápido que parece uma ilusão aos olhos mortais. (Este card é sempre tratado como um card 'Besta Fantasma'.)"
   },
   {
     "id": "13039848",
@@ -901,7 +1001,9 @@
     "description": "A crimson-shelled tortoise that feeds on flames.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/96981563.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Tartaruga Gigante Devoradora de Chamas",
+    "descriptionPt": "Uma tartaruga de casco carmesim que se alimenta de chamas."
   },
   {
     "id": "8471389",
@@ -913,7 +1015,9 @@
     "description": "An iron wolf with razor-sharp fangs that can penetrate any armor.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/8471389.jpg",
     "race": "Machine",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Lobo Giga-Tech",
+    "descriptionPt": "Um lobo de ferro com presas afiadas como navalhas capazes de perfurar qualquer armadura."
   },
   {
     "id": "84620194",
@@ -925,7 +1029,9 @@
     "description": "Despite its small size, this monster has powerful jaws that can rip metal to shreds.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/84620194.jpg",
     "race": "Insect",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Girochin Kuwagata",
+    "descriptionPt": "Apesar de seu tamanho pequeno, este monstro possui mandíbulas poderosas capazes de rasgar metal em pedaços."
   },
   {
     "id": "10992251",
@@ -937,7 +1043,9 @@
     "description": "A high-performance jet fighter with power capsules for variable attack capabilities.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/10992251.jpg",
     "race": "Machine",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Gradius",
+    "descriptionPt": "Um caça a jato de alto desempenho equipado com cápsulas de poder para ataques variados."
   },
   {
     "id": "13429800",
@@ -949,7 +1057,9 @@
     "description": "A giant white shark with razor-sharp teeth.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/13429800.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Grande Tubarão Branco",
+    "descriptionPt": "Um tubarão branco gigante com dentes afiados como navalhas."
   },
   {
     "id": "22910685",
@@ -961,7 +1071,9 @@
     "description": "This youthful king of the forests lives in a green world, abundant with trees and wildlife.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/22910685.jpg",
     "race": "Plant",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Rei Fantasma Verde",
+    "descriptionPt": "Este jovem rei das florestas vive em um mundo verdejante, abundante em árvores e vida selvagem."
   },
   {
     "id": "58314394",
@@ -973,7 +1085,9 @@
     "description": "A surface battle robot that was once used for sea warfare.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/58314394.jpg",
     "race": "Machine",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Bugroth Atacante Terrestre",
+    "descriptionPt": "Um robô de batalha terrestre que outrora foi utilizado em guerras marítimas."
   },
   {
     "id": "89272878",
@@ -985,7 +1099,9 @@
     "description": "A monster that guards the entrance to the Netherworld.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/89272878.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Guardião do Labirinto",
+    "descriptionPt": "Um monstro que guarda a entrada para o Submundo."
   },
   {
     "id": "47879985",
@@ -997,7 +1113,9 @@
     "description": "A robot guard built to protect throne rooms, it is armed with homing missiles.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/47879985.jpg",
     "race": "Machine",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Guardião da Sala do Trono",
+    "descriptionPt": "Um robô guarda construído para proteger salas do trono, armado com mísseis teleguiados."
   },
   {
     "id": "31122090",
@@ -1009,7 +1127,9 @@
     "description": "This fairy uses her mystical power to protect the weak and provide spiritual support.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/31122090.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Gyakutenno Megami",
+    "descriptionPt": "Esta fada usa seu poder místico para proteger os fracos e oferecer suporte espiritual."
   },
   {
     "id": "20060230",
@@ -1021,7 +1141,9 @@
     "description": "A living suit of armor that attacks enemies with a bone-jarring tackle.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/20060230.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Armadura Dura",
+    "descriptionPt": "Uma armadura viva que ataca inimigos com um encontrão esmagador."
   },
   {
     "id": "76812113",
@@ -1033,7 +1155,9 @@
     "description": "This human-shaped animal with wings is beautiful to watch but deadly in battle.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/76812113.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Dama Harpia",
+    "descriptionPt": "Esta criatura humanoide alada é bela de se contemplar, mas mortal em batalha."
   },
   {
     "id": "64501875",
@@ -1045,7 +1169,9 @@
     "description": "Confuses enemy monsters with a noise that is harsh to the ears.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/64501875.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Hibikime",
+    "descriptionPt": "Confunde monstros inimigos com um ruído estridente e insuportável aos ouvidos."
   },
   {
     "id": "54579801",
@@ -1057,7 +1183,9 @@
     "description": "A very agile half-fish warrior known for its relentless attacks.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/54579801.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Gyojin da Maré Alta",
+    "descriptionPt": "Um guerreiro meio-peixe muito ágil conhecido por seus ataques implacáveis."
   },
   {
     "id": "46130346",
@@ -1087,7 +1215,9 @@
     "description": "An intensely hot flame creature that rams anything standing in its way.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/96851799.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Alma Hinotama",
+    "descriptionPt": "Uma criatura de chama intensamente quente que atropela tudo o que estiver em seu caminho."
   },
   {
     "id": "76184692",
@@ -1099,7 +1229,9 @@
     "description": "A one-eyed behemoth with thick, powerful arms made for delivering punishing blows.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/76184692.jpg",
     "race": "Beast-Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Gigante Hitotsu-Me",
+    "descriptionPt": "Um colosso de um olho só com braços grossos e poderosos feitos para desferir golpes devastadores."
   },
   {
     "id": "80141480",
@@ -1111,7 +1243,9 @@
     "description": "This monster feeds on whatever it catches in its web.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/80141480.jpg",
     "race": "Insect",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Aranha Caçadora",
+    "descriptionPt": "Este monstro se alimenta de tudo o que captura em sua teia."
   },
   {
     "id": "2118022",
@@ -1123,7 +1257,9 @@
     "description": "This amphibian is strong on the attack, but leaves much to be desired when defending.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/2118022.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Hyosube",
+    "descriptionPt": "Este anfíbio é forte no ataque, mas deixa muito a desejar na defesa."
   },
   {
     "id": "62397231",
@@ -1149,7 +1285,9 @@
     "description": "Manipulates enemy attacks with the power of illusion.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/28546905.jpg",
     "race": "Spellcaster",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Mago Ilusionista Sem Rosto",
+    "descriptionPt": "Manipula os ataques inimigos com o poder da ilusão."
   },
   {
     "id": "4042268",
@@ -1161,7 +1299,9 @@
     "description": "A huge turtle that is often mistaken for an island.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/4042268.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Tartaruga Ilha",
+    "descriptionPt": "Uma tartaruga gigantesca frequentemente confundida com uma ilha."
   },
   {
     "id": "14851496",
@@ -1173,7 +1313,9 @@
     "description": "An almost invisible, semi-transparent jellyfish that drifts in the sea.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/14851496.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Água-Viva",
+    "descriptionPt": "Uma água-viva semitransparente e quase invisível que flutua pelo mar."
   },
   {
     "id": "30113682",
@@ -1199,7 +1341,9 @@
     "description": "Serving as a double for the Ruler of the Blue Flame, he's a master swordsman that wields a fine blade.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/15401633.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Kagemusha da Chama Azul",
+    "descriptionPt": "Servindo como dublê do Governante da Chama Azul, é um mestre espadachim que empunha uma lâmina refinada."
   },
   {
     "id": "88979991",
@@ -1211,7 +1355,9 @@
     "description": "A huge bee with exceptional strength that's particularly dangerous in a swarm.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/88979991.jpg",
     "race": "Insect",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Agulha Assassina",
+    "descriptionPt": "Uma abelha gigante com força excepcional, especialmente perigosa em enxame."
   },
   {
     "id": "84686841",
@@ -1223,7 +1369,9 @@
     "description": "A fiend that dwells in a blinding curtain of smoke.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/84686841.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Rei da Névoa",
+    "descriptionPt": "Um demônio que habita em meio a uma cortina cegante de fumaça."
   },
   {
     "id": "69455834",
@@ -1235,7 +1383,9 @@
     "description": "Wields the power of darkness to destroy its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/69455834.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Rei de Yamimakai",
+    "descriptionPt": "Empunha o poder da escuridão para destruir seus inimigos."
   },
   {
     "id": "1184620",
@@ -1247,7 +1397,9 @@
     "description": "A man-hunter with powerful arms that can crush boulders.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/1184620.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Kojikocy",
+    "descriptionPt": "Um caçador de homens com braços poderosos capazes de esmagar rochedos."
   },
   {
     "id": "67724379",
@@ -1273,7 +1425,9 @@
     "description": "A massive, intelligent spider that traps enemies with webbing.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/56283725.jpg",
     "race": "Insect",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Kumootoko",
+    "descriptionPt": "Uma aranha gigante e inteligente que prende inimigos com suas teias."
   },
   {
     "id": "85705804",
@@ -1285,7 +1439,9 @@
     "description": "A vicious bird that attacks from the skies with its whip-like tail.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/85705804.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Kurama",
+    "descriptionPt": "Uma ave feroz que ataca dos céus com sua cauda semelhante a um chicote."
   },
   {
     "id": "40640057",
@@ -1333,7 +1489,9 @@
     "description": "These walls form a labyrinth with no exit for enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/67284908.jpg",
     "race": "Rock",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Muralha do Labirinto",
+    "descriptionPt": "Estas muralhas formam um labirinto sem saída para os inimigos."
   },
   {
     "id": "17358176",
@@ -1345,7 +1503,9 @@
     "description": "Soothes the souls of others by chanting a mysterious spell.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/17358176.jpg",
     "race": "Spellcaster",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Dama da Fé",
+    "descriptionPt": "Acalma a alma dos outros entoando um feitiço misterioso."
   },
   {
     "id": "94675535",
@@ -1357,7 +1517,9 @@
     "description": "A fast-moving, bird-like creature that strangles opposing monsters with its long, thin arms.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/94675535.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Larvas",
+    "descriptionPt": "Uma criatura rápida semelhante a uma ave que estrangula monstros oponentes com seus braços longos e finos."
   },
   {
     "id": "87322377",
@@ -1369,7 +1531,9 @@
     "description": "A mechanical spider with rocket launchers capable of random fire.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/87322377.jpg",
     "race": "Machine",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Aranha Lançadora",
+    "descriptionPt": "Uma aranha mecânica equipada com lançadores de foguetes capazes de disparar aleatoriamente."
   },
   {
     "id": "10538007",
@@ -1381,7 +1545,9 @@
     "description": "Huge monster with a lion's mane similar to the King of Beasts.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/10538007.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Leogun",
+    "descriptionPt": "Um monstro enorme com uma juba de leão semelhante à do Rei das Bestas."
   },
   {
     "id": "55444629",
@@ -1393,7 +1559,9 @@
     "description": "A minor dragon incapable of breathing fire.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/55444629.jpg",
     "race": "Dragon",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Dragão Menor",
+    "descriptionPt": "Um dragão menor incapaz de cuspir fogo."
   },
   {
     "id": "93108297",
@@ -1405,7 +1573,9 @@
     "description": "A liquid life form that thrives on water.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/93108297.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Besta Líquida",
+    "descriptionPt": "Uma forma de vida líquida que prospera na água."
   },
   {
     "id": "11091375",
@@ -1431,7 +1601,9 @@
     "description": "Specializing in combination attacks, this warrior uses magnetism to block an enemy's escape.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/56342351.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Guerreiro-M #1",
+    "descriptionPt": "Especialista em ataques combinados, este guerreiro usa magnetismo para impedir a fuga do inimigo."
   },
   {
     "id": "92731455",
@@ -1443,7 +1615,9 @@
     "description": "Specializing in combination attacks, this warrior is equipped with a tough, magnetically coated armor.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/92731455.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Guerreiro-M #2",
+    "descriptionPt": "Especialista em ataques combinados, este guerreiro veste uma armadura resistente revestida magneticamente."
   },
   {
     "id": "46474915",
@@ -1455,7 +1629,9 @@
     "description": "This creature casts a spell of terror and confusion just before attacking its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/46474915.jpg",
     "race": "Zombie",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Fantasma Mágico",
+    "descriptionPt": "Esta criatura lança um feitiço de terror e confusão logo antes de atacar seus inimigos."
   },
   {
     "id": "40374923",
@@ -1467,7 +1643,9 @@
     "description": "A mammoth that protects the graves of its pack and is absolutely merciless when facing grave-robbers.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/40374923.jpg",
     "race": "Dinosaur",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Cemitério de Mamutes",
+    "descriptionPt": "Um mamute que protege os túmulos de sua manada e é impiedoso contra saqueadores de tumbas."
   },
   {
     "id": "93553943",
@@ -1479,7 +1657,9 @@
     "description": "Man-eating plant with poison feelers for attacking enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/93553943.jpg",
     "race": "Plant",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Devoradora de Homens",
+    "descriptionPt": "Planta carnívora equipada com tentáculos venenosos para atacar inimigos."
   },
   {
     "id": "54652250",
@@ -1516,7 +1696,9 @@
     "description": "A monster disguised as a treasure chest that is known to attack the unwary adventurer.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/13723605.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Baú do Tesouro Devorador de Homens",
+    "descriptionPt": "Um monstro disfarçado de baú do tesouro conhecido por atacar aventureiros descuidados."
   },
   {
     "id": "44287299",
@@ -1528,7 +1710,9 @@
     "description": "Legendary swordmaster Masaki is a veteran of over 100 battles.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/44287299.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Masaki, o Espadachim Lendário",
+    "descriptionPt": "O lendário mestre espadachim Masaki é veterano de mais de 100 batalhas."
   },
   {
     "id": "75499502",
@@ -1540,7 +1724,9 @@
     "description": "A deadly duo consisting of a beast master and its loyal servant.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/75499502.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Mestre & Especialista",
+    "descriptionPt": "Uma dupla mortal composta por um domador de bestas e seu servo leal."
   },
   {
     "id": "34442949",
@@ -1552,7 +1738,9 @@
     "description": "A cyborg snail that still travels at a slow pace.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/34442949.jpg",
     "race": "Machine",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Caracol Mecânico",
+    "descriptionPt": "Um caracol ciborgue que ainda se move em ritmo lento."
   },
   {
     "id": "76211194",
@@ -1564,7 +1752,9 @@
     "description": "An eyeball fiend created by a servant of the wicked, it uses \"Dark Blasts\" to blow away its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/76211194.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Morcego Meda",
+    "descriptionPt": "Um demônio ocular criado por um servo do mal; usa 'Explosões Sombrias' para pulverizar inimigos."
   },
   {
     "id": "21817254",
@@ -1576,7 +1766,9 @@
     "description": "Rolls along the ground releasing bolts of electricity to attack its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/21817254.jpg",
     "race": "Thunder",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Mega Esfera do Trovão",
+    "descriptionPt": "Rola pelo chão liberando descargas elétricas para atacar seus inimigos."
   },
   {
     "id": "55998462",
@@ -1588,7 +1780,9 @@
     "description": "A metal fish with a razor-sharp caudal fin.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/55998462.jpg",
     "race": "Machine",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Peixe Metálico",
+    "descriptionPt": "Um peixe de metal com uma nadadeira caudal afiada como navalha."
   },
   {
     "id": "44095762",
@@ -1619,7 +1813,9 @@
     "description": "A missile-launching fish protected by deadly spikes.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/33178416.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Misairuzame",
+    "descriptionPt": "Um peixe lançador de mísseis protegido por espinhos mortais."
   },
   {
     "id": "36121917",
@@ -1631,7 +1827,9 @@
     "description": "A warrior hidden within an egg that attacks enemies by flinging eggshells.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/36121917.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ovo Monstro",
+    "descriptionPt": "Um guerreiro escondido dentro de um ovo que ataca inimigos arremessando cascas."
   },
   {
     "id": "55784832",
@@ -1643,7 +1841,9 @@
     "description": "A strange fiend with long arms and razor-sharp talons.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/55784832.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Morinphen",
+    "descriptionPt": "Um demônio estranho com braços longos e garras afiadas como navalhas."
   },
   {
     "id": "31477025",
@@ -1655,7 +1855,9 @@
     "description": "This seemingly mild-mannered creature has an extremely volatile temper.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/31477025.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Sr. Vulcão",
+    "descriptionPt": "Esta criatura de aparência tranquila possui um temperamento extremamente explosivo."
   },
   {
     "id": "47060154",
@@ -1667,7 +1869,9 @@
     "description": "Nothing can stop the mad attack of this powerful creature.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/47060154.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Palhaço Místico",
+    "descriptionPt": "Nada consegue deter o ataque ensandecido desta criatura poderosa."
   },
   {
     "id": "68516705",
@@ -1679,7 +1883,9 @@
     "description": "Half man and half horse, this monster is known for its extreme speed.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/68516705.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Cavaleiro Místico",
+    "descriptionPt": "Metade homem e metade cavalo, este monstro é conhecido por sua velocidade extrema."
   },
   {
     "id": "15025844",
@@ -1705,7 +1911,9 @@
     "description": "A monstrous sheep with a long tail for hypnotizing enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/83464209.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ovelha Mística #2",
+    "descriptionPt": "Uma ovelha monstruosa com uma longa cauda usada para hipnotizar inimigos."
   },
   {
     "id": "90963488",
@@ -1717,7 +1925,9 @@
     "description": "A child-like creature that controls a sleep fiend to beckon enemies into eternal slumber.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/90963488.jpg",
     "race": "Spellcaster",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Nemuriko",
+    "descriptionPt": "Uma criatura com aparência infantil que controla um demônio do sono para conduzir inimigos ao sono eterno."
   },
   {
     "id": "50930991",
@@ -1729,7 +1939,9 @@
     "description": "A dimensional drifter who not only practices sorcery, but is also a sword and martial arts master.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/50930991.jpg",
     "race": "Spellcaster",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Neo, o Espadachim Mágico",
+    "descriptionPt": "Um viajante dimensional que não apenas pratica feitiçaria, mas também é mestre na espada e nas artes marciais."
   },
   {
     "id": "7805359",
@@ -1741,7 +1953,9 @@
     "description": "Swallows enemies whole and uses their essence as energy.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/7805359.jpg",
     "race": "Winged Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Niwatori",
+    "descriptionPt": "Engole inimigos inteiros e usa sua essência como energia."
   },
   {
     "id": "74637266",
@@ -1753,7 +1967,9 @@
     "description": "With the head of a fish and the legs of an octopus, this strange creature attacks enemies by flinging spears.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/74637266.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Octoberser",
+    "descriptionPt": "Com cabeça de peixe e pernas de polvo, esta criatura estranha ataca inimigos arremessando lanças."
   },
   {
     "id": "86088138",
@@ -1765,7 +1981,9 @@
     "description": "Frightening in appearance, this creature uses its large eyes and ears to keep track of any movement.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/86088138.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Ocubeam",
+    "descriptionPt": "De aparência assustadora, esta criatura usa seus grandes olhos e orelhas para rastrear qualquer movimento."
   },
   {
     "id": "45121025",
@@ -1777,7 +1995,9 @@
     "description": "An ogre possessed by the powers of the dark. Few can withstand its rapid charge.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/45121025.jpg",
     "race": "Beast-Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ogro da Sombra Negra",
+    "descriptionPt": "Um ogro possuído pelos poderes das trevas. Poucos suportam sua investida veloz."
   },
   {
     "id": "33064647",
@@ -1789,7 +2009,9 @@
     "description": "This dragon wears a shield not only for its own protection, but also for ramming its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/33064647.jpg",
     "race": "Dragon",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Dragão Escudo de Um Olho",
+    "descriptionPt": "Este dragão usa um escudo não apenas para proteção própria, mas também para atropelar seus inimigos."
   },
   {
     "id": "66927994",
@@ -1801,7 +2023,9 @@
     "description": "An armored tank possessed by a fiend that will pursue enemies until they're crushed.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/66927994.jpg",
     "race": "Machine",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Tanque Oni T-34",
+    "descriptionPt": "Um tanque blindado possuído por um demônio que persegue inimigos até esmagá-los."
   },
   {
     "id": "19523799",
@@ -1845,7 +2069,9 @@
     "description": "An all-terrain armored vehicle armed with a heavy-duty machine gun.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/2311603.jpg",
     "race": "Machine",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Overdrive",
+    "descriptionPt": "Um veículo blindado todo-terreno armado com uma metralhadora pesada."
   },
   {
     "id": "21263083",
@@ -1857,7 +2083,9 @@
     "description": "With skin tinged a bluish-white, this strange creature is a fearsome sight to behold.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/21263083.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Besta Pálida",
+    "descriptionPt": "Com pele azul-esbranquiçada, esta criatura estranha é uma visão aterradora."
   },
   {
     "id": "20624263",
@@ -1869,7 +2097,9 @@
     "description": "A large peacock that launches its feathers in a lethal attack.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/20624263.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Pavão",
+    "descriptionPt": "Um grande pavão que dispara suas penas em um ataque letal."
   },
   {
     "id": "93920745",
@@ -1906,7 +2136,9 @@
     "description": "A quick-moving and tiny fairy that's very difficult to hit.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/38142739.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Pequeno Anjo",
+    "descriptionPt": "Uma fada minúscula e veloz muito difícil de acertar."
   },
   {
     "id": "75356564",
@@ -1918,7 +2150,9 @@
     "description": "A very small dragon known for its vicious attacks.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/75356564.jpg",
     "race": "Dragon",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Pequeno Dragão",
+    "descriptionPt": "Um dragão muito pequeno conhecido por seus ataques ferozes."
   },
   {
     "id": "58192742",
@@ -1930,7 +2164,9 @@
     "description": "This small but deadly creature is better off avoided.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/58192742.jpg",
     "race": "Insect",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Pequena Mariposa",
+    "descriptionPt": "É melhor evitar esta criatura pequena, porém mortal."
   },
   {
     "id": "55144522",
@@ -1963,7 +2199,9 @@
     "description": "This creature is shielded with a tough hide of hair and is excellent at defending itself.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/549481.jpg",
     "race": "Beast",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Rato Protetor",
+    "descriptionPt": "Esta criatura é blindada com uma pelagem resistente e é excelente na autodefesa."
   },
   {
     "id": "10071456",
@@ -1975,7 +2213,9 @@
     "description": "While the king is away, this queen protects his throne with a mighty defense.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/10071456.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Protetora do Trono",
+    "descriptionPt": "Enquanto o rei está ausente, esta rainha protege seu trono com uma defesa formidável."
   },
   {
     "id": "7892180",
@@ -1987,7 +2227,9 @@
     "description": "An amphibian with a myriad of powers to shield it from enemy attacks.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/7892180.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Kappa Psíquico",
+    "descriptionPt": "Um anfíbio com inúmeros poderes para se proteger contra ataques inimigos."
   },
   {
     "id": "73081602",
@@ -1999,7 +2241,9 @@
     "description": "This monster attacks enemies using its huge beak.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/73081602.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Ave Rainha",
+    "descriptionPt": "Este monstro ataca inimigos usando seu bico enorme."
   },
   {
     "id": "12580477",
@@ -2047,7 +2291,9 @@
     "description": "The Sun and the North Wind join hands to deliver a devastating combination of heat and gale-force winds.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/85309439.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Raio & Temperatura",
+    "descriptionPt": "O Sol e o Vento Norte unem forças para desferir uma combinação devastadora de calor e vendavais."
   },
   {
     "id": "65570596",
@@ -2059,7 +2305,9 @@
     "description": "A mermaid archer that hides in a protective shell, waiting for the right moment to strike.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/65570596.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Arqueira Vermelha",
+    "descriptionPt": "Uma sereia arqueira que se esconde em uma concha protetora esperando o momento certo para atacar."
   },
   {
     "id": "74677422",
@@ -2071,7 +2319,9 @@
     "description": "''A ferocious dragon with a deadly attack.''",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/74677422.jpg",
     "race": "Dragon",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Dragão Negro de Olhos Vermelhos",
+    "descriptionPt": "Um dragão feroz com um ataque mortal."
   },
   {
     "id": "17814387",
@@ -2103,7 +2353,9 @@
     "description": "Protected by a solid body of rock, this monster throws a bone-shattering punch.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/68846917.jpg",
     "race": "Rock",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ogro de Rocha da Gruta #1",
+    "descriptionPt": "Protegido por um corpo sólido de rocha, este monstro desfere um soco destruidor de ossos."
   },
   {
     "id": "91939608",
@@ -2115,7 +2367,9 @@
     "description": "A deadly doll gifted with mystical power, it is particularly powerful when attacking against dark forces.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/91939608.jpg",
     "race": "Spellcaster",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Boneca Ladina",
+    "descriptionPt": "Uma boneca mortal dotada de poder místico, especialmente poderosa ao atacar forças das trevas."
   },
   {
     "id": "39004808",
@@ -2127,7 +2381,9 @@
     "description": "An amphibian capable of calling up a massive tidal wave from the dark seas to wipe out enemy monsters.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/39004808.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Raiz da Água",
+    "descriptionPt": "Um anfíbio capaz de invocar uma gigantesca onda dos mares sombrios para varrer monstros inimigos."
   },
   {
     "id": "26378150",
@@ -2139,7 +2395,9 @@
     "description": "With an axe in each hand, this monster delivers heavy damage.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/26378150.jpg",
     "race": "Beast-Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Rude Kaiser",
+    "descriptionPt": "Com um machado em cada mão, este monstro causa danos pesados."
   },
   {
     "id": "15303296",
@@ -2151,7 +2409,9 @@
     "description": "A very elusive creature that looks like a harmless statue until it attacks.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/15303296.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Ryu-Kishin",
+    "descriptionPt": "Uma criatura muito esquiva que parece uma estátua inofensiva até o momento em que ataca."
   },
   {
     "id": "24611934",
@@ -2177,7 +2437,9 @@
     "description": "A vicious little dragon sheltered in an egg that looks deceptively harmless.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/2964201.jpg",
     "race": "Dragon",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Ryu-Ran",
+    "descriptionPt": "Um dragãozinho feroz abrigado dentro de um ovo que parece enganosamente inofensivo."
   },
   {
     "id": "66602787",
@@ -2203,7 +2465,9 @@
     "description": "Appears from underground and attacks with long, snake-like tentacles.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/73051941.jpg",
     "race": "Rock",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Pedra de Areia",
+    "descriptionPt": "Surge do subsolo e ataca com longos tentáculos semelhantes a serpentes."
   },
   {
     "id": "67532912",
@@ -2215,7 +2479,9 @@
     "description": "Soldiers equipped with state-of-the-art weaponry to face unknown creatures.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/67532912.jpg",
     "race": "Warrior",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Soldado Científico",
+    "descriptionPt": "Soldados equipados com armamento de ponta para enfrentar criaturas desconhecidas."
   },
   {
     "id": "66516792",
@@ -2227,7 +2493,9 @@
     "description": "A dragon created from the soul of a wicked knight.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/66516792.jpg",
     "race": "Dragon",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Dragão Serpente da Noite",
+    "descriptionPt": "Um dragão criado a partir da alma de um cavaleiro perverso."
   },
   {
     "id": "90357090",
@@ -2253,7 +2521,9 @@
     "description": "A pirate ship that appears out of the mist and sinks any seagoing vessels.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/5265750.jpg",
     "race": "Warrior",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Marinheiro Caveira",
+    "descriptionPt": "Um navio pirata que surge da névoa e afunda qualquer embarcação marítima."
   },
   {
     "id": "10202894",
@@ -2265,7 +2535,9 @@
     "description": "This monster swoops down and attacks with a rain of knives stored in its wings.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/10202894.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Ave Vermelha Caveira",
+    "descriptionPt": "Este monstro mergulha dos céus e ataca com uma chuva de facas guardadas em suas asas."
   },
   {
     "id": "32274490",
@@ -2277,7 +2549,9 @@
     "description": "A skeletal ghost that isn't strong but can mean trouble in large numbers.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/32274490.jpg",
     "race": "Zombie",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Servo Caveira",
+    "descriptionPt": "Um fantasma esquelético que não é forte sozinho, mas pode causar problemas em grandes números."
   },
   {
     "id": "30532390",
@@ -2289,7 +2563,9 @@
     "description": "With eyes like a hawk and a flying speed exceeding Mach 5, this monster is a master of the sky.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/30532390.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Batedor Celeste",
+    "descriptionPt": "Com olhos de falcão e velocidade de voo acima de Mach 5, este monstro é mestre dos céus."
   },
   {
     "id": "3797883",
@@ -2301,7 +2577,9 @@
     "description": "The machine's ability is said to vary according to its slot results.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/3797883.jpg",
     "race": "Machine",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Máquina Caça-Níqueis",
+    "descriptionPt": "Dizem que a habilidade desta máquina varia de acordo com o resultado dos rolos."
   },
   {
     "id": "49218300",
@@ -2313,7 +2591,9 @@
     "description": "A slave of the dark arts, this sorcerer is a master of life-extinguishing spells.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/49218300.jpg",
     "race": "Spellcaster",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Feiticeiro dos Condenados",
+    "descriptionPt": "Escravo das artes sombrias, este feiticeiro domina magias que extinguem a vida."
   },
   {
     "id": "4920010",
@@ -2325,7 +2605,9 @@
     "description": "A wicked spirit created by the hateful souls of those who fell in battle. It grows by assimilating the souls of its enemies.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/4920010.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Almas dos Esquecidos",
+    "descriptionPt": "Um espírito perverso criado pelas almas cheias de ódio dos que caíram em batalha. Cresce assimilando as almas de seus inimigos."
   },
   {
     "id": "76103675",
@@ -2355,7 +2637,9 @@
     "description": "Using the spikes sprouting from its body, this creature stabs its opponents and floods them with electricity.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/85326399.jpg",
     "race": "Sea Serpent",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Seadra de Espinhos",
+    "descriptionPt": "Usando os espinhos que brotam de seu corpo, esta criatura perfura seus oponentes e os inunda de eletricidade."
   },
   {
     "id": "87511987",
@@ -2367,7 +2651,9 @@
     "description": "A mechanical soldier created by a wicked sorcerer, it attacks with the two steel balls attached to its arms.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/87511987.jpg",
     "race": "Machine",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Spikebot",
+    "descriptionPt": "Um soldado mecânico criado por um feiticeiro maligno; ataca com duas esferas de aço presas aos braços."
   },
   {
     "id": "80770678",
@@ -2379,7 +2665,9 @@
     "description": "A spirit that soothes the soul with the music of its heavenly harp.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/80770678.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Espírito da Harpa",
+    "descriptionPt": "Um espírito que acalma a alma com a música de sua harpa celestial."
   },
   {
     "id": "29172562",
@@ -2391,7 +2679,9 @@
     "description": "A steel idol worshipped in the Land of Machines.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/29172562.jpg",
     "race": "Machine",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ogro de Aço da Gruta #1",
+    "descriptionPt": "Um ídolo de aço venerado na Terra das Máquinas."
   },
   {
     "id": "90908427",
@@ -2403,7 +2693,9 @@
     "description": "A mechanized iron doll with tremendous strength.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/90908427.jpg",
     "race": "Machine",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ogro de Aço da Gruta #2",
+    "descriptionPt": "Um boneco de ferro mecanizado com força tremenda."
   },
   {
     "id": "15023985",
@@ -2415,7 +2707,9 @@
     "description": "A behemoth shaped by giant boulders.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/15023985.jpg",
     "race": "Rock",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Ogro de Pedra da Gruta",
+    "descriptionPt": "Um colosso moldado por rochedos gigantes."
   },
   {
     "id": "55291359",
@@ -2427,7 +2721,9 @@
     "description": "A warrior wizard adept in casting bone-chilling spells.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/55291359.jpg",
     "race": "Warrior",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Cavaleira Súcubo",
+    "descriptionPt": "Uma guerreira maga habilidosa em lançar feitiços arrepiantes."
   },
   {
     "id": "70781052",
@@ -2453,7 +2749,9 @@
     "description": "An amateur with a sword, this fairy warrior relies on its mysterious powers.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/3573512.jpg",
     "race": "Warrior",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Espadachim de Landstar",
+    "descriptionPt": "Embora amador com a espada, este guerreiro fada confia em seus poderes misteriosos."
   },
   {
     "id": "50005633",
@@ -2479,7 +2777,9 @@
     "description": "Known as a swamp dweller, this creature is a minion of the dark forces.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/63308047.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Terra, o Terrível",
+    "descriptionPt": "Conhecido como habitante dos pântanos, esta criatura é um servo das forças das trevas."
   },
   {
     "id": "32864",
@@ -2491,7 +2791,9 @@
     "description": "A zombie that suddenly appeared from plot #13 - an empty grave.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/32864.jpg",
     "race": "Zombie",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "A 13ª Tumba",
+    "descriptionPt": "Um zumbi que surgiu subitamente da cova nº 13 — um túmulo vazio."
   },
   {
     "id": "32269855",
@@ -2503,7 +2805,9 @@
     "description": "A proud ruler of the jungle that some fear and others respect.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/32269855.jpg",
     "race": "Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "O Tigre Branco Que Tudo Vê",
+    "descriptionPt": "Um orgulhoso soberano da selva que uns temem e outros respeitam."
   },
   {
     "id": "18710707",
@@ -2515,7 +2819,9 @@
     "description": "Grand King of the Seven Seas, he's able to summon massive tidal waves to drown the enemy.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/18710707.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "O Rei Furioso dos Mares",
+    "descriptionPt": "Grande Rei dos Sete Mares, capaz de invocar ondas gigantescas para afogar o inimigo."
   },
   {
     "id": "27125110",
@@ -2527,7 +2833,9 @@
     "description": "A wicked entity that controls the hearts of men, its thousand eyes are able to see and expand the negative influences in an individual's soul.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/27125110.jpg",
     "race": "Spellcaster",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Ídolo dos Mil Olhos",
+    "descriptionPt": "Uma entidade maligna que controla o coração dos homens; seus mil olhos enxergam e ampliam as influências negativas da alma."
   },
   {
     "id": "78423643",
@@ -2539,7 +2847,9 @@
     "description": "A three-headed nocturnal monster that is absolutely ruthless when fighting.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/78423643.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Geedo de Três Cabeças",
+    "descriptionPt": "Um monstro noturno de três cabeças absolutamente impiedoso em combate."
   },
   {
     "id": "71625222",
@@ -2578,7 +2888,9 @@
     "description": "This monster captures other fish with its long tongue and sucks the energy out of them.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/69572024.jpg",
     "race": "Fish",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Tongyo",
+    "descriptionPt": "Este monstro captura outros peixes com sua longa língua e suga a energia deles."
   },
   {
     "id": "59383041",
@@ -2590,7 +2902,9 @@
     "description": "An alligator monster straight from the cartoons.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/59383041.jpg",
     "race": "Reptile",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Jacaré Toon",
+    "descriptionPt": "Um monstro jacaré saído diretamente dos desenhos animados."
   },
   {
     "id": "04206964",
@@ -2622,7 +2936,9 @@
     "description": "A guardian of the woods, this massive tree is believed to be immortal.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/78780140.jpg",
     "race": "Plant",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Trent",
+    "descriptionPt": "Guardião das florestas, acredita-se que esta árvore colossal seja imortal."
   },
   {
     "id": "39111158",
@@ -2634,7 +2950,9 @@
     "description": "An unworthy dragon with three sharp horns sprouting from its head.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/39111158.jpg",
     "race": "Dragon",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Dragão de Três Chifres",
+    "descriptionPt": "Um dragão indigno com três chifres afiados brotando de sua cabeça."
   },
   {
     "id": "77827521",
@@ -2646,7 +2964,9 @@
     "description": "This fiend passes judgment on enemies that are locked in coffins.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/77827521.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Julgamento do Pesadelo",
+    "descriptionPt": "Este demônio julga inimigos que estão trancados em caixões."
   },
   {
     "id": "45042329",
@@ -2658,7 +2978,9 @@
     "description": "This creature attacks with electromagnetic waves.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/45042329.jpg",
     "race": "Thunder",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Besta Eletromagnética",
+    "descriptionPt": "Esta criatura ataca utilizando ondas eletromagnéticas."
   },
   {
     "id": "37313348",
@@ -2670,7 +2992,9 @@
     "description": "A tiger encased in a protective shell that attacks with razor-sharp fangs.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/37313348.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Tigre Tartaruga",
+    "descriptionPt": "Um tigre envolto em um casco protetor que ataca com presas afiadas como navalhas."
   },
   {
     "id": "29692206",
@@ -2682,7 +3006,9 @@
     "description": "An amphibious creature with two whip-like tails.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/29692206.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Hastes Longas Gêmeas #2",
+    "descriptionPt": "Uma criatura anfíbia com duas caudas semelhantes a chicotes."
   },
   {
     "id": "78984772",
@@ -2694,7 +3020,9 @@
     "description": "Two dragons fused as one from the effects of the Big Bang.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/78984772.jpg",
     "race": "Pyro",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Dragão de Fogo de Duas Cabeças",
+    "descriptionPt": "Dois dragões fundidos em um só pelos efeitos do Big Bang."
   },
   {
     "id": "94119974",
@@ -2706,7 +3034,9 @@
     "description": "A powerful monster whose two heads attack as one.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/94119974.jpg",
     "race": "Dinosaur",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Rei Rex de Duas Cabeças",
+    "descriptionPt": "Um monstro poderoso cujas duas cabeças atacam como uma só."
   },
   {
     "id": "57305373",
@@ -2718,7 +3048,9 @@
     "description": "A dinosaur with two deadly jaws, it stores electricity in its horn and releases high voltage bolts from the mouth on its back.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/57305373.jpg",
     "race": "Dinosaur",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Governante Sombrio de Duas Bocas",
+    "descriptionPt": "Um dinossauro com duas mandíbulas mortais; armazena eletricidade no chifre e dispara raios de alta voltagem pela boca nas costas."
   },
   {
     "id": "72842870",
@@ -2730,7 +3062,9 @@
     "description": "Capable of firing cannonballs from its mouth for long-range attacks, this creature is particularly effective in mountain battles.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/72842870.jpg",
     "race": "Winged Beast",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Tyhone",
+    "descriptionPt": "Capaz de disparar bolas de canhão pela boca em ataques de longo alcance, esta criatura é especialmente eficaz em batalhas nas montanhas."
   },
   {
     "id": "56789759",
@@ -2742,7 +3076,9 @@
     "description": "A crimson dragon that spits fireballs to create a blazing sea of fire.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/56789759.jpg",
     "race": "Dragon",
-    "attribute": "FIRE"
+    "attribute": "FIRE",
+    "namePt": "Tyhone #2",
+    "descriptionPt": "Um dragão carmesim que cospe bolas de fogo para criar um mar ardente de chamas."
   },
   {
     "id": "97360116",
@@ -2754,7 +3090,9 @@
     "description": "The speed of this warrior creates an intense vacuum that can slice through a monster's hide.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/97360116.jpg",
     "race": "Warrior",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Guerreiro Desconhecido do Demônio",
+    "descriptionPt": "A velocidade deste guerreiro cria um vácuo intenso capaz de cortar o couro de um monstro."
   },
   {
     "id": "1784619",
@@ -2766,7 +3104,9 @@
     "description": "Fast on its feet, this dinosaur rips enemies to shreds with its sharp claws.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/1784619.jpg",
     "race": "Dinosaur",
-    "attribute": "EARTH"
+    "attribute": "EARTH",
+    "namePt": "Uraby",
+    "descriptionPt": "Rápido sobre as patas, este dinossauro dilacera inimigos com suas garras afiadas."
   },
   {
     "id": "14898066",
@@ -2811,7 +3151,9 @@
     "description": "Transforms the water overflowing from a jar into attacking dragons.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/2483611.jpg",
     "race": "Aqua",
-    "attribute": "WATER"
+    "attribute": "WATER",
+    "namePt": "Omotics da Água",
+    "descriptionPt": "Transforma a água que transborda de um jarro em dragões de ataque."
   },
   {
     "id": "91996584",
@@ -2823,7 +3165,9 @@
     "description": "Attacks from the skies with a whip-like tail.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/91996584.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Corvo Cauda-de-Chicote",
+    "descriptionPt": "Ataca dos céus com sua cauda semelhante a um chicote."
   },
   {
     "id": "87796900",
@@ -2835,7 +3179,9 @@
     "description": "A dragon commonly found guarding mountain fortresses. Its signature attack is a sweeping dive from out of the blue.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/87796900.jpg",
     "race": "Dragon",
-    "attribute": "WIND"
+    "attribute": "WIND",
+    "namePt": "Dragão Alado, Guardião da Fortaleza #1",
+    "descriptionPt": "Um dragão comumente encontrado guardando fortalezas nas montanhas. Seu ataque característico é um mergulho súbito dos céus."
   },
   {
     "id": "31447217",
@@ -2847,7 +3193,9 @@
     "description": "A six-winged fairy who prays for peace and hope.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/31447217.jpg",
     "race": "Fairy",
-    "attribute": "LIGHT"
+    "attribute": "LIGHT",
+    "namePt": "Tecelã Alada",
+    "descriptionPt": "Uma fada de seis asas que reza pela paz e pela esperança."
   },
   {
     "id": "36304921",
@@ -2859,6 +3207,8 @@
     "description": "Dressed in a night-black tuxedo, this creature presides over the darkness.",
     "imageUrl": "https://images.ygoprodeck.com/images/cards/36304921.jpg",
     "race": "Fiend",
-    "attribute": "DARK"
+    "attribute": "DARK",
+    "namePt": "Fantasma Espirituoso",
+    "descriptionPt": "Vestido em um smoking negro como a noite, esta criatura preside a escuridão."
   }
 ]

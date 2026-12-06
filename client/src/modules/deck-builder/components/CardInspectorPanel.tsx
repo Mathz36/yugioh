@@ -1,10 +1,20 @@
 import React from 'react';
 import type { CardData } from '@duel/duel-types';
 import { DeckService } from '@duel/deck-service';
-import { getFusionMaterialsForCard } from '../../../../../src/modules/free-duel/index.js';
+import {
+  getFMCardByName,
+  getFusionMaterialsForCard,
+} from '../../../../../src/modules/free-duel/index.js';
 import { Card3DShowcase } from '../../../shared/card-3d';
 import { PlusIcon, ShieldIcon, StarIcon, SwordsIcon } from '../../../shared/icons';
-import { isMonsterType, isSpellType, isTrapType } from '../catalog.utils';
+import {
+  isMonsterType,
+  isSpellType,
+  isTrapType,
+  localizeCardAttribute,
+  localizeCardRace,
+  localizeCardType,
+} from '../catalog.utils';
 
 export interface CardInspectorPanelProps {
   card: CardData;
@@ -45,11 +55,11 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
   <div className="mt-3 pt-3 border-t border-amber-900/50 bg-[#141210]/95 rounded-2xl p-3.5 border border-amber-900/60 shadow-2xl flex flex-col gap-2.5">
     <div className="flex items-center justify-between pb-1 border-b border-amber-900/40">
       <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-black flex items-center gap-1">
-        [INSPETOR DE CARTAS]
+        {isPt ? '[INSPETOR DE CARTAS]' : '[CARD INSPECTOR]'}
       </span>
       {card.attribute && (
         <span className="px-1.5 py-0.5 rounded bg-[#1c1917] border border-amber-800/60 text-amber-300 font-mono font-black text-[9px]">
-          [{card.attribute}]
+          [{localizeCardAttribute(card.attribute, isPt)}]
         </span>
       )}
     </div>
@@ -69,8 +79,8 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
         <p className="text-[10px] text-stone-400 font-serif italic">{card.name}</p>
       )}
       <div className="flex items-center justify-center gap-1.5 mt-1 text-[9.5px] font-mono text-amber-400/80 flex-wrap">
-        <span>{card.type}</span>
-        {card.race && <span>• {card.race}</span>}
+        <span>{localizeCardType(card.type, isPt)}</span>
+        {card.race && <span>• {localizeCardRace(card.race, isPt)}</span>}
       </div>
       {card.level !== undefined && card.level > 0 && (
         <div
@@ -111,7 +121,7 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
       <div className="bg-emerald-950/80 rounded-lg p-1.5 border border-emerald-700/60 text-center">
         <span className="text-xs font-mono font-black text-emerald-300 uppercase tracking-wider">
           [{isPt ? 'CARTA MÁGICA' : 'SPELL CARD'}
-          {card.race ? ` • ${card.race}` : ''}]
+          {card.race ? ` • ${localizeCardRace(card.race, isPt)}` : ''}]
         </span>
       </div>
     )}
@@ -120,7 +130,7 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
       <div className="bg-red-950/80 rounded-lg p-1.5 border border-red-700/60 text-center">
         <span className="text-xs font-mono font-black text-red-300 uppercase tracking-wider">
           [{isPt ? 'CARTA ARMADILHA' : 'TRAP CARD'}
-          {card.race ? ` • ${card.race}` : ''}]
+          {card.race ? ` • ${localizeCardRace(card.race, isPt)}` : ''}]
         </span>
       </div>
     )}
@@ -131,16 +141,19 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
           {isPt ? 'Materiais de Fusão' : 'Fusion Materials'}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {fusionMaterials.canonicalMaterials.map((mat, idx) => (
-            <React.Fragment key={`${mat}-${idx}`}>
-              {idx > 0 && (
-                <span className="text-[10px] font-mono font-black text-purple-400">+</span>
-              )}
-              <span className="px-1.5 py-0.5 rounded bg-[#141210]/90 border border-purple-700/70 text-[10px] font-mono font-bold text-purple-100">
-                {mat}
-              </span>
-            </React.Fragment>
-          ))}
+          {fusionMaterials.canonicalMaterials.map((mat, idx) => {
+            const matDisplay = isPt ? getFMCardByName(mat)?.namePt || mat : mat;
+            return (
+              <React.Fragment key={`${mat}-${idx}`}>
+                {idx > 0 && (
+                  <span className="text-[10px] font-mono font-black text-purple-400">+</span>
+                )}
+                <span className="px-1.5 py-0.5 rounded bg-[#141210]/90 border border-purple-700/70 text-[10px] font-mono font-bold text-purple-100">
+                  {matDisplay}
+                </span>
+              </React.Fragment>
+            );
+          })}
         </div>
       </div>
     )}

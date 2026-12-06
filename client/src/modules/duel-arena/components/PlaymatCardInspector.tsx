@@ -17,6 +17,10 @@ import {
   SwordsIcon,
 } from '../../../shared/icons';
 import { formatCardType } from '../playmat.helpers';
+import {
+  localizeCardAttribute,
+  localizeCardRace,
+} from '../../deck-builder/catalog.utils';
 
 export interface PlaymatCardInspectorProps {
   isCollapsed: boolean;
@@ -171,7 +175,7 @@ export const PlaymatCardInspector: React.FC<PlaymatCardInspectorProps> = ({
             ? languagePt
               ? 'ARMADILHA'
               : 'TRAP'
-            : inspectedCard.data.attribute || 'MONSTER';
+            : localizeCardAttribute(inspectedCard.data.attribute || 'MONSTER', languagePt);
 
           const effectiveAtk = !isSpellOrTrap
             ? isPlayerOwned
@@ -329,7 +333,9 @@ export const PlaymatCardInspector: React.FC<PlaymatCardInspectorProps> = ({
                 <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left flex flex-col justify-between gap-2 shadow-inner">
                   <div>
                     <div className="text-[clamp(9.5px,1.5vh,12px)] font-bold text-amber-300 mb-1 font-mono">
-                      {inspectedCard.data.race || formatCardType(inspectedCard.data.type, languagePt)}
+                      {inspectedCard.data.race
+                        ? localizeCardRace(inspectedCard.data.race, languagePt)
+                        : formatCardType(inspectedCard.data.type, languagePt)}
                     </div>
                     <p className="text-[clamp(9.5px,1.5vh,12px)] text-stone-200 leading-relaxed font-sans">
                       {displayCardDesc}

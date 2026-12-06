@@ -3,6 +3,9 @@ import {
   filterCatalogByType,
   getAllCatalogCards,
   getUnlockedDeckBuilderCards,
+  localizeCardAttribute,
+  localizeCardRace,
+  localizeCardType,
   matchesLevelFilter,
   sortCatalogCards,
 } from '../modules/deck-builder/catalog.utils';
@@ -226,5 +229,25 @@ describe('FM Progress, Chest Unlocking, Guest Blocking & Shared Shop/Inventory F
     expect(unlockedMirrorForce?.effectDefinition).toEqual(
       mirrorForceEntry.cardData.effectDefinition
     );
+  });
+
+  it('provides 100% PT-BR namePt, descriptionPt and localized labels across all catalog and shop cards', () => {
+    // Arrange
+    const dkCards = getAllCatalogCards();
+    const shopEntries = buildUnifiedShopEntries();
+
+    // Act
+    const dkMissingPt = dkCards.filter((c) => !c.namePt?.trim() || !c.descriptionPt?.trim());
+    const shopMissingPt = shopEntries.filter(
+      (e) => !e.cardData.namePt?.trim() || !e.cardData.descriptionPt?.trim()
+    );
+
+    // Assert
+    expect(dkMissingPt).toEqual([]);
+    expect(shopMissingPt).toEqual([]);
+    expect(localizeCardType('Fusion Monster', true)).toBe('Monstro de Fusão');
+    expect(localizeCardRace('Spellcaster', true)).toBe('Mago');
+    expect(localizeCardAttribute('DARK', true)).toBe('TREVAS');
+    expect(localizeCardRace('Dragon', false)).toBe('Dragon');
   });
 });

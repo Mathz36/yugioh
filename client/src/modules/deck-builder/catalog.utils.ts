@@ -204,6 +204,78 @@ export const filterCatalogByType = (cards: CardData[], filter: CardFilterType): 
   return cards;
 };
 
+const CARD_TYPE_PT: Readonly<Record<string, string>> = {
+  'normal monster': 'Monstro Normal',
+  'effect monster': 'Monstro de Efeito',
+  'flip effect monster': 'Monstro de Efeito Virar',
+  'fusion monster': 'Monstro de Fusão',
+  'ritual monster': 'Monstro de Ritual',
+  'spell card': 'Carta Mágica',
+  'trap card': 'Carta Armadilha',
+};
+
+const CARD_RACE_PT: Readonly<Record<string, string>> = {
+  aqua: 'Água',
+  beast: 'Besta',
+  'beast-warrior': 'Besta-Guerreira',
+  continuous: 'Contínua',
+  counter: 'Resposta',
+  dinosaur: 'Dinossauro',
+  dragon: 'Dragão',
+  equip: 'Equipamento',
+  fairy: 'Fada',
+  field: 'Campo',
+  fiend: 'Demônio',
+  fish: 'Peixe',
+  immortal: 'Imortal',
+  insect: 'Inseto',
+  machine: 'Máquina',
+  magic: 'Magia',
+  normal: 'Normal',
+  plant: 'Planta',
+  pyro: 'Piro',
+  'quick-play': 'Rápida',
+  reptile: 'Réptil',
+  ritual: 'Ritual',
+  rock: 'Rocha',
+  'sea serpent': 'Serpente Marinha',
+  spellcaster: 'Mago',
+  thunder: 'Trovão',
+  trap: 'Armadilha',
+  warrior: 'Guerreiro',
+  'winged beast': 'Besta Alada',
+  zombie: 'Zumbi',
+};
+
+const CARD_ATTRIBUTE_PT: Readonly<Record<string, string>> = {
+  dark: 'TREVAS',
+  light: 'LUZ',
+  earth: 'TERRA',
+  water: 'ÁGUA',
+  fire: 'FOGO',
+  wind: 'VENTO',
+  divine: 'DIVINO',
+  monster: 'MONSTRO',
+};
+
+export const localizeCardType = (type: string | undefined, isPt: boolean): string => {
+  if (!type) return '';
+  if (!isPt) return type;
+  return CARD_TYPE_PT[type.trim().toLowerCase()] ?? type;
+};
+
+export const localizeCardRace = (race: string | undefined, isPt: boolean): string => {
+  if (!race) return '';
+  if (!isPt) return race;
+  return CARD_RACE_PT[race.trim().toLowerCase()] ?? race;
+};
+
+export const localizeCardAttribute = (attr: string | undefined, isPt: boolean): string => {
+  if (!attr) return '';
+  if (!isPt) return attr;
+  return CARD_ATTRIBUTE_PT[attr.trim().toLowerCase()] ?? attr;
+};
+
 export const sortCatalogCards = (cards: CardData[], sortBy: CardSortOption): CardData[] => {
   const list = [...cards];
   switch (sortBy) {

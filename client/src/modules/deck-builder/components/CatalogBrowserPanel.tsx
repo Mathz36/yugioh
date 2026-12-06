@@ -15,6 +15,7 @@ import {
   isFusionCard,
   isMonsterType,
   isSpellType,
+  localizeCardRace,
 } from '../catalog.utils';
 import { getCardBackDataUrl } from '../../../shared/card-3d';
 
@@ -193,7 +194,7 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
             <option value="ALL">{isPt ? 'Raça: Todas' : 'Race: All'}</option>
             {availableRaces.map((race) => (
               <option key={race} value={race}>
-                {race}
+                {localizeCardRace(race, isPt)}
               </option>
             ))}
           </select>

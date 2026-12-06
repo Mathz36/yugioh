@@ -14,12 +14,14 @@ export type FMCardKind = 'MONSTER' | 'MAGIC' | 'EQUIP' | 'TRAP' | 'RITUAL';
 export interface FMCardRecord {
   id: number;
   name: string;
+  namePt?: string;
   type: string;
   attack: number;
   defense: number;
   level: number | null;
   password: string | null;
   description: string;
+  descriptionPt?: string;
   starchipCost: number | null;
 }
 
@@ -354,11 +356,13 @@ export function toCardDataFromFM(record: FMCardRecord): CardData {
   return {
     id: publicId,
     name: record.name,
+    namePt: record.namePt,
     type: typeLabel,
     level: kind === 'MONSTER' || kind === 'RITUAL' ? (record.level ?? 1) : 0,
     attack: kind === 'MONSTER' || kind === 'RITUAL' ? record.attack : 0,
     defense: kind === 'MONSTER' || kind === 'RITUAL' ? record.defense : 0,
     description: record.description,
+    descriptionPt: record.descriptionPt,
     race: record.type,
     imageUrl: imageId ? `https://images.ygoprodeck.com/images/cards/${imageId}.jpg` : undefined,
     effectType,
