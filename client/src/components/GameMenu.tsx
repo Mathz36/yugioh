@@ -159,7 +159,7 @@ export const GameMenu: React.FC<GameMenuProps> = ({
             </span>
           </button>
 
-          {/* Opção 1b: Free Duel no estilo Forbidden Memories (Teana, Jono, Seto) */}
+          {/* Opção 1b: Free Duel no estilo Forbidden Memories (8 duelistas, Star Chips) */}
           <button
             onClick={handleStartFreeDuel}
             className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/90 border border-amber-800/70 hover:border-amber-400 shadow-[0_4px_25px_rgba(0,0,0,0.85)] hover:shadow-[0_4px_30px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5 active:scale-[0.99]"
@@ -183,8 +183,8 @@ export const GameMenu: React.FC<GameMenuProps> = ({
                 </div>
                 <p className="text-[clamp(9px,1.45vh,12px)] text-stone-300/80 mt-0.5 leading-snug line-clamp-1">
                   {isPt
-                    ? 'Fusões e Guardian Stars contra Teana, Jono ou Seto.'
-                    : 'Fusions and Guardian Stars against Teana, Jono or Seto.'}
+                    ? 'Fusões, Guardian Stars e Star Chips contra 8 duelistas.'
+                    : 'Fusions, Guardian Stars and Star Chips against 8 duelists.'}
                 </p>
               </div>
             </div>

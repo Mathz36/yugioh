@@ -22,6 +22,41 @@ export interface PlacementChoice {
   guardianStar?: GuardianStar;
 }
 
+const PREVIEW_CARD_WIDTH = 168;
+
+/**
+ * Card preview for the placement dialog that follows the chosen options:
+ * it flips to its back when set face-down and turns sideways in Defense.
+ */
+const PlacementPreview: React.FC<{
+  card: CardInstance;
+  stars: GuardianStar[];
+  activeStar?: GuardianStar;
+  faceDown: boolean;
+  defense: boolean;
+}> = ({ card, stars, activeStar, faceDown, defense }) => {
+  // A square box fits the card both upright and sideways.
+  const box = Math.round(PREVIEW_CARD_WIDTH * 1.02 + 64);
+  return (
+    <div className="relative mx-auto flex shrink-0 items-center justify-center" style={{ width: box, height: box, perspective: 900 }}>
+      <div
+        className="relative transition-transform duration-500 ease-out"
+        style={{ transformStyle: 'preserve-3d', transform: `rotateZ(${defense ? -90 : 0}deg) rotateY(${faceDown ? 180 : 0}deg)` }}
+      >
+        <div style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}>
+          <FMCardFace card={card} stars={stars} activeStar={activeStar} width={PREVIEW_CARD_WIDTH} />
+        </div>
+        <div className="absolute inset-0" style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}>
+          <FMCardFace card={card} faceDown width={PREVIEW_CARD_WIDTH} className="h-full" />
+        </div>
+      </div>
+      <span className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-800/70 bg-black/70 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-amber-200">
+        {defense ? 'Defesa' : 'Ataque'}{faceDown ? ' · virada' : ''}
+      </span>
+    </div>
+  );
+};
+
 export const FMPlacementDialog: React.FC<{
   card: CardInstance;
   stars: GuardianStar[];
@@ -40,7 +75,7 @@ export const FMPlacementDialog: React.FC<{
   return (
     <div className="pointer-events-auto absolute inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px] fm-fade">
       <div className="fm-pop flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-amber-700/70 bg-[#17110b]/95 p-4 shadow-2xl sm:flex-row">
-        <FMCardFace card={card} stars={stars} activeStar={star} width={168} className="mx-auto shrink-0" />
+        <PlacementPreview card={card} stars={stars} activeStar={star} faceDown={faceDown} defense={isMonster && position === 'DEFENSE'} />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div>
             <p className="text-[9px] font-black uppercase tracking-[0.3em] text-amber-500">{title}</p>

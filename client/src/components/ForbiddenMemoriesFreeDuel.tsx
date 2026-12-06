@@ -19,6 +19,7 @@ import {
   playFusion,
   previewBattle,
   previewFusion,
+  getMatchRank,
   startOpponentTurn,
   type FMActionResult,
   type FMCardInstance,
@@ -28,6 +29,9 @@ import { resolveFusion, type FusionSuccess } from '@duel/forbidden-memories/fusi
 import type { GuardianStar } from '@duel/forbidden-memories/guardian-stars';
 import { soundFX } from '../utils/soundFX';
 import { FMCardFace, FMHudStyles, STAR_LABELS_PT } from './forbidden-memories/FMCardFace';
+import { FMDuelistPortrait, FM_SIGNATURE_CARDS } from './forbidden-memories/FMDuelistPortrait';
+import { getDuelistRecord, loadFMProgress, recordFMDuel, type FMDuelistRecord, type FMProgress } from '../utils/fmProgress';
+import type { FMRankCriterion, FMRankResult } from '@duel/forbidden-memories/rank';
 import {
   FMBattleOverlay,
   FMCardDetail,
@@ -91,49 +95,196 @@ const useViewport = () => {
   return size;
 };
 
+const DIFFICULTY_PT: Record<string, string> = { EASY: 'Iniciante', NORMAL: 'Intermediário', HARD: 'Avançado', EXPERT: 'Mestre' };
+const DIFFICULTY_COLOR: Record<string, string> = { EASY: 'text-teal-300', NORMAL: 'text-amber-300', HARD: 'text-rose-300', EXPERT: 'text-fuchsia-300' };
+
+const StarchipIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#7a5a12" stroke="#f3d27a" strokeWidth="1.6" />
+    <path d="M12 5.5 L13.9 10 L18.6 10.3 L15 13.4 L16.1 18 L12 15.5 L7.9 18 L9 13.4 L5.4 10.3 L10.1 10Z" fill="#f8e7a6" />
+  </svg>
+);
+
+const formatBestRank = (record: FMDuelistRecord): string =>
+  record.bestRank ? `${record.bestRank.letter}-${record.bestRank.style}` : '—';
+
+const PICKER_COLUMNS = 4;
+
 const DuelistPicker: React.FC<{
   playerNickname: string;
+  progress: FMProgress;
   onChoose: (id: string) => void;
   onExitToMenu: () => void;
-}> = ({ playerNickname, onChoose, onExitToMenu }) => (
-  <div className="relative flex h-[100dvh] w-full items-center justify-center overflow-y-auto bg-[#0b0907] p-5 text-stone-100">
-    <div className="pointer-events-none absolute inset-0 opacity-40" style={{ background: 'radial-gradient(circle at 50% 30%, #714a1d 0%, transparent 56%)' }} />
-    <div className="relative z-10 w-full max-w-5xl" style={uiZoom(DUEL_HUD_ZOOM)}>
-      <div className="mb-8 flex items-end justify-between gap-4 border-b border-amber-900/60 pb-5">
-        <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.35em] text-amber-500">Forbidden Memories / Free Duel</p>
-          <h1 className="font-serif text-3xl font-black uppercase tracking-wide text-amber-100 sm:text-5xl">Escolha seu oponente</h1>
-          <p className="mt-2 text-sm text-stone-400">Duelista: <span className="font-bold text-stone-200">{playerNickname}</span></p>
-        </div>
-        <button className={actionButton} onClick={onExitToMenu}>Voltar</button>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {FM_DUELISTS.map((duelist, index) => {
-          const difficulty = duelist.difficulty === 'EASY' ? 'Iniciante' : duelist.difficulty === 'NORMAL' ? 'Intermediário' : 'Avançado';
-          const accent = index === 0 ? 'border-teal-800/80' : index === 1 ? 'border-orange-800/80' : 'border-rose-800/80';
-          return (
+}> = ({ playerNickname, progress, onChoose, onExitToMenu }) => {
+  const [focused, setFocused] = useState(0);
+  const duelist = FM_DUELISTS[focused];
+  const record = getDuelistRecord(progress, duelist.id);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const total = FM_DUELISTS.length;
+      if (event.key === 'ArrowRight') setFocused((value) => (value + 1) % total);
+      else if (event.key === 'ArrowLeft') setFocused((value) => (value - 1 + total) % total);
+      else if (event.key === 'ArrowDown') setFocused((value) => Math.min(total - 1, value + PICKER_COLUMNS));
+      else if (event.key === 'ArrowUp') setFocused((value) => Math.max(0, value - PICKER_COLUMNS));
+      else if (event.key === 'Enter') onChoose(FM_DUELISTS[focused].id);
+      else if (event.key === 'Escape') onExitToMenu();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focused, onChoose, onExitToMenu]);
+
+  return (
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#07060a] text-stone-100">
+      <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at 30% 20%, #3b2a10 0%, transparent 55%), radial-gradient(circle at 80% 90%, #1d1440 0%, transparent 50%)' }} />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 4px)' }} />
+      <div className="relative z-10 flex h-full w-full flex-col overflow-y-auto p-5" style={uiZoom(DUEL_HUD_ZOOM)}>
+        <header className="mx-auto mb-5 flex w-full max-w-6xl items-center justify-between gap-4 border-b border-amber-800/50 pb-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-500">Forbidden Memories</p>
+            <h1 className="font-serif text-3xl font-black uppercase tracking-[0.12em] text-amber-100 sm:text-4xl">Free Duel</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">{playerNickname}</p>
+              <p className="flex items-center justify-end gap-1.5 font-mono text-lg font-black text-amber-200"><StarchipIcon className="h-5 w-5" />{progress.starchips}<span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/80">Star Chips</span></p>
+            </div>
+            <button className={actionButton} onClick={onExitToMenu}>Voltar</button>
+          </div>
+        </header>
+
+        <div className="mx-auto grid w-full max-w-6xl flex-1 gap-5 lg:grid-cols-[minmax(260px,340px)_1fr]">
+          {/* Highlighted opponent */}
+          <section key={duelist.id} className="fm-fade flex flex-col overflow-hidden rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
+            <div className="relative aspect-[6/7] w-full overflow-hidden border-b-2 border-amber-700/60">
+              <FMDuelistPortrait duelistId={duelist.id} title={duelist.name} className="h-full w-full" />
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-4 pb-3 pt-10">
+                <h2 className="font-serif text-3xl font-black leading-none text-amber-100">{duelist.name}</h2>
+                <p className="mt-1 text-xs text-stone-300">{duelist.title}</p>
+                <p className="mt-1 text-[10px] uppercase tracking-widest text-amber-500/80">Carta-assinatura: {FM_SIGNATURE_CARDS[duelist.id]}</p>
+              </div>
+            </div>
+            <dl className="grid grid-cols-3 gap-px bg-amber-900/30 text-center">
+              <div className="bg-[#120e09] px-2 py-2.5"><dt className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Nível</dt><dd className={`truncate text-[10px] font-black uppercase ${DIFFICULTY_COLOR[duelist.difficulty]}`}>{DIFFICULTY_PT[duelist.difficulty]}</dd></div>
+              <div className="bg-[#120e09] px-2 py-2.5"><dt className="text-[9px] font-bold uppercase tracking-widest text-stone-500">V / D</dt><dd className="font-mono text-sm font-black text-stone-100">{record.wins} / {record.losses}</dd></div>
+              <div className="bg-[#120e09] px-2 py-2.5"><dt className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Melhor rank</dt><dd className="font-mono text-sm font-black text-amber-200">{formatBestRank(record)}</dd></div>
+            </dl>
             <button
-              key={duelist.id}
+              className="m-3 rounded-xl border-2 border-amber-400 bg-gradient-to-b from-[#7a5216] to-[#4a3010] py-3 font-serif text-lg font-black uppercase tracking-[0.25em] text-amber-50 shadow-lg transition hover:brightness-125"
               onClick={() => onChoose(duelist.id)}
-              className={`group flex min-h-64 flex-col justify-between rounded-2xl border ${accent} bg-gradient-to-br from-[#211a12] to-[#0f0d0b] p-5 text-left shadow-xl transition hover:-translate-y-1 hover:border-amber-400 hover:shadow-amber-950/60`}
             >
-              <div>
-                <div className="mb-5 flex items-center justify-between">
-                  <span className="rounded bg-black/40 px-2 py-1 text-[9px] font-bold uppercase tracking-[0.2em] text-amber-500">Duelista 0{index + 1}</span>
-                  <span className="text-[9px] font-bold uppercase tracking-widest text-stone-500">{difficulty}</span>
-                </div>
-                <h2 className="font-serif text-3xl font-black text-amber-100 transition group-hover:text-amber-300">{duelist.name}</h2>
-                <p className="mt-2 text-sm text-stone-400">{duelist.title}</p>
-              </div>
-              <div className="mt-8 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-stone-400">
-                <span>{duelist.deck.length} entradas no pool</span>
-                <span className="font-black uppercase tracking-widest text-amber-400">Desafiar ↗</span>
-              </div>
+              Duelar
             </button>
-          );
-        })}
+          </section>
+
+          {/* Portrait grid */}
+          <section className="grid content-start gap-3" style={{ gridTemplateColumns: `repeat(${PICKER_COLUMNS}, minmax(0, 1fr))` }}>
+            {FM_DUELISTS.map((item, index) => {
+              const active = index === focused;
+              const itemRecord = getDuelistRecord(progress, item.id);
+              return (
+                <button
+                  key={item.id}
+                  onMouseEnter={() => setFocused(index)}
+                  onFocus={() => setFocused(index)}
+                  onClick={() => (active ? onChoose(item.id) : setFocused(index))}
+                  onDoubleClick={() => onChoose(item.id)}
+                  className={`group relative overflow-hidden rounded-xl border-2 bg-black text-left transition ${active ? 'z-10 scale-[1.04] border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.45)]' : 'border-stone-700/80 opacity-80 hover:opacity-100'}`}
+                  aria-label={`${item.name}, ${DIFFICULTY_PT[item.difficulty]}`}
+                >
+                  <FMDuelistPortrait duelistId={item.id} title={item.name} className="block aspect-[6/7] w-full" />
+                  <div className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-black text-amber-300">{String(index + 1).padStart(2, '0')}</div>
+                  {itemRecord.wins > 0 && (
+                    <div className="absolute right-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-black text-emerald-300">{formatBestRank(itemRecord)}</div>
+                  )}
+                  <div className={`border-t-2 px-2 py-1.5 ${active ? 'border-amber-300 bg-[#3a2810]' : 'border-stone-800 bg-[#14100b]'}`}>
+                    <p className="truncate font-serif text-[13px] font-black text-amber-100">{item.name}</p>
+                    <p className={`text-[9px] font-bold uppercase tracking-widest ${DIFFICULTY_COLOR[item.difficulty]}`}>{DIFFICULTY_PT[item.difficulty]}</p>
+                  </div>
+                </button>
+              );
+            })}
+            <p className="col-span-full mt-2 text-[10px] leading-relaxed text-stone-500">
+              Setas para escolher, Enter para duelar. Vitórias rendem Star Chips conforme o rank (S=5, A=4, B=3, C=2, D=1, em POW ou TEC). Por enquanto elas valem só para o ranking.
+            </p>
+          </section>
+        </div>
       </div>
-      <p className="mt-6 text-center text-[10px] leading-relaxed text-stone-600">Os pools de cartas usam probabilidades publicadas para os duelistas. A base de cartas do jogador ainda utiliza o deck do construtor atual, quando disponível.</p>
+    </div>
+  );
+};
+
+const RANK_CRITERIA_PT: Record<FMRankCriterion, string> = {
+  turns: 'Turnos',
+  effectiveAttacks: 'Ataques efetivos',
+  defensiveWins: 'Vitórias em defesa',
+  faceDownPlays: 'Cartas para baixo',
+  fusions: 'Fusões',
+  equips: 'Equipamentos',
+  pureMagics: 'Magias',
+  triggeredTraps: 'Armadilhas disparadas',
+  remainingCards: 'Cartas no deck',
+  remainingLifePoints: 'LP restantes',
+};
+
+const VICTORY_PT: Record<string, string> = {
+  LIFE_POINTS: 'Pontos de vida zerados',
+  DECK_OUT: 'Deck esgotado',
+  EXODIA: 'Exodia',
+};
+
+const FMDuelResult: React.FC<{
+  playerWon: boolean;
+  winReason: FMMatchState['winReason'];
+  opponentName: string;
+  rank: FMRankResult | null;
+  totalStarchips: number;
+  onRematch: () => void;
+  onChooseRival: () => void;
+  onMenu: () => void;
+}> = ({ playerWon, winReason, opponentName, rank, totalStarchips, onRematch, onChooseRival, onMenu }) => (
+  <div className="pointer-events-auto absolute inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm">
+    <div className="fm-pop w-full max-w-lg rounded-2xl border border-amber-700/70 bg-[#17110b] p-6 text-center shadow-2xl">
+      <p className="text-[10px] font-black uppercase tracking-[0.35em] text-amber-500">Fim de duelo · {opponentName}</p>
+      <h2 className="mt-2 font-serif text-3xl font-black text-amber-100">{playerWon ? 'Vitória!' : 'Derrota'}</h2>
+      <p className="mt-1 text-sm text-stone-400">{winReason === 'EXODIA' ? 'As cinco peças de Exodia foram reunidas.' : winReason === 'DECK_OUT' ? 'Um duelista não conseguiu completar a mão.' : 'Os pontos de vida de um dos duelistas chegaram a zero.'}</p>
+
+      {rank ? (
+        <div className="mt-5 rounded-xl border border-amber-800/60 bg-black/40 p-4">
+          <div className="flex items-center justify-center gap-6">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Rank</p>
+              <p className="fm-pop font-serif text-5xl font-black leading-none text-amber-200">{rank.letter}<span className="ml-1 text-xl text-amber-400">{rank.style}</span></p>
+              <p className="mt-1 font-mono text-[11px] text-stone-400">{rank.points} pontos</p>
+            </div>
+            <div className="h-14 w-px bg-amber-900/60" />
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Star Chips</p>
+              <p className="flex items-center justify-center gap-1.5 font-mono text-3xl font-black text-amber-100"><StarchipIcon className="h-7 w-7" />+{rank.starchips}</p>
+              <p className="mt-1 font-mono text-[11px] text-stone-400">Total: {totalStarchips}</p>
+            </div>
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-amber-900/40 pt-3 text-left text-[11px]">
+            <div className="col-span-2 flex justify-between text-stone-400"><dt>Base · {VICTORY_PT[winReason ?? 'LIFE_POINTS']}</dt><dd className="font-mono">50 {rank.victoryPoints >= 0 ? '+' : '−'} {Math.abs(rank.victoryPoints)}</dd></div>
+            {rank.breakdown.map((item) => (
+              <div key={item.criterion} className="flex justify-between gap-2">
+                <dt className="truncate text-stone-400">{RANK_CRITERIA_PT[item.criterion]} <span className="text-stone-600">({item.value})</span></dt>
+                <dd className={`font-mono font-bold ${item.points > 0 ? 'text-emerald-300' : item.points < 0 ? 'text-rose-300' : 'text-stone-500'}`}>{item.points > 0 ? `+${item.points}` : item.points}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : (
+        <p className="mt-5 rounded-xl border border-stone-800 bg-black/40 p-3 text-xs text-stone-400">Derrotas não rendem Star Chips. Total atual: <span className="font-mono font-bold text-amber-200">{totalStarchips}</span></p>
+      )}
+
+      <div className="mt-6 flex justify-center gap-2">
+        <button className={actionButton} onClick={onRematch}>Revanche</button>
+        <button className={actionButton} onClick={onChooseRival}>Escolher rival</button>
+        <button className={actionButton} onClick={onMenu}>Menu</button>
+      </div>
     </div>
   </div>
 );
@@ -158,6 +309,8 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
   const [fusionAnim, setFusionAnim] = useState<FusionAnimationState | null>(null);
   const [reveal, setReveal] = useState<{ card: CardInstance; caption: string } | null>(null);
   const [battle, setBattle] = useState<BattleOverlayData | null>(null);
+  const [progress, setProgress] = useState<FMProgress>(() => loadFMProgress(playerNickname));
+  const [duelResult, setDuelResult] = useState<{ matchId: string; rank: FMRankResult | null } | null>(null);
 
   // 3D arena animation inputs (the arena already implements these effects).
   const [slamZone, setSlamZone] = useState<{ isPlayer: boolean; zoneIndex: number } | null>(null);
@@ -173,6 +326,14 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
   const wait = (ms: number) => new Promise<void>((resolve) => later(resolve, ms));
+
+  // Record each finished duel once (Star Chips go to the local ranking).
+  useEffect(() => {
+    if (!match?.isGameOver || duelResult?.matchId === match.matchId) return;
+    const rank = getMatchRank(match);
+    setProgress(recordFMDuel(playerNickname, match.opponentId, rank));
+    setDuelResult({ matchId: match.matchId, rank });
+  }, [match, duelResult, playerNickname]);
 
   const viewport = useViewport();
   const hudW = viewport.w / DUEL_HUD_ZOOM;
@@ -552,7 +713,7 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
   };
 
   if (!match) {
-    return <DuelistPicker playerNickname={playerNickname} onChoose={startMatch} onExitToMenu={onExitToMenu} />;
+    return <DuelistPicker playerNickname={playerNickname} progress={progress} onChoose={startMatch} onExitToMenu={onExitToMenu} />;
   }
 
   const handIndices = handIndicesForPlay();
@@ -730,18 +891,16 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
       )}
 
       {match.isGameOver && (
-        <div className="pointer-events-auto absolute inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="fm-pop w-full max-w-md rounded-2xl border border-amber-700/70 bg-[#17110b] p-6 text-center shadow-2xl">
-            <p className="text-[10px] font-black uppercase tracking-[0.35em] text-amber-500">Fim de duelo</p>
-            <h2 className="mt-2 font-serif text-3xl font-black text-amber-100">{playerWon ? 'Vitória!' : 'Derrota'}</h2>
-            <p className="mt-2 text-sm text-stone-400">{match.winReason === 'EXODIA' ? 'As cinco peças de Exodia foram reunidas.' : match.winReason === 'DECK_OUT' ? 'Um duelista não conseguiu completar a mão.' : 'Os pontos de vida de um dos duelistas chegaram a zero.'}</p>
-            <div className="mt-6 flex justify-center gap-2">
-              <button className={actionButton} onClick={handleRestart}>Revanche</button>
-              <button className={actionButton} onClick={() => setMatch(null)}>Escolher rival</button>
-              <button className={actionButton} onClick={onExitToMenu}>Menu</button>
-            </div>
-          </div>
-        </div>
+        <FMDuelResult
+          playerWon={playerWon}
+          winReason={match.winReason}
+          opponentName={match.opponent.nickname}
+          rank={duelResult?.matchId === match.matchId ? duelResult.rank : null}
+          totalStarchips={progress.starchips}
+          onRematch={handleRestart}
+          onChooseRival={() => setMatch(null)}
+          onMenu={onExitToMenu}
+        />
       )}
       </div>
     </div>

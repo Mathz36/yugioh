@@ -91,7 +91,7 @@ export const FMCardFace: React.FC<FMCardFaceProps> = ({
       style={{ width }}
     >
       {faceDown ? (
-        <div className="fm-card-back flex items-center justify-center" style={{ height: artHeight + 52 }}>
+        <div className="fm-card-back flex h-full items-center justify-center" style={{ minHeight: artHeight + 52 }}>
           <span className="font-serif text-[11px] font-black uppercase tracking-[0.3em] text-amber-700/80">Oculta</span>
         </div>
       ) : (

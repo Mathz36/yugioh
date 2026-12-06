@@ -95,6 +95,17 @@ Fonte: `notes/ai-hard-mode-research.md` de krystalgamer/Yu-Gi-Oh-Forbidden-Memor
 - Legibilidade: `client/src/utils/uiScale.ts` aplica `zoom` de CSS só nas camadas de interface (HUD do duelo e escolha de rival a 120%), nunca nos canvases 3D. Dentro dessas camadas, evitar `vh`/`dvh` (crescem junto com o zoom); usar `%` ou `h-full`.
 - Fora por falta de efeito no motor ou de dado: Harpie's Feather Duster, Swords of Revealing Light, Spellbinding Circle, armadilhas de remoção, equipamentos, rituais, Raigeki, Tremendous Fire, terreno natal dos magos, limite de profundidade com deck baixo (byte 2 desconhecido por duelista) e a política de monstros virados da IA (a nota não define); a CPU usa sempre a primeira estrela.
 
+### Star Chips, novos duelistas e seleção (quarta etapa)
+
+- **Rank do duelo** (`src/duel/forbidden-memories/rank.ts`): mesma pontuação documentada do FM. Começa em 50; vitória por LP +2, por deck esgotado −40, por Exodia +40; dez critérios por faixa (turnos, ataques efetivos, vitórias em defesa, cartas para baixo, fusões, equipamentos, magias, armadilhas disparadas, cartas no deck, LP restantes). 90+ S-POW, 80 A, 70 B, 60 C, 50 D-POW; 40-49 D-TEC até 0-9 S-TEC. Star Chips: S=5, A=4, B=3, C=2, D=1 (POW e TEC iguais); derrota não rende.
+- O contador de turnos segue o original: começa um turno atrasado (vencer no 2º turno do jogador conta 1).
+- Contadores ficam em `FMMatchState.stats` (só do jogador). Equipamentos e armadilhas ainda não têm efeito no motor, então esses dois contadores ficam em 0 e dão o bônus de "nenhum".
+- **Ranking local** (`client/src/utils/fmProgress.ts`): Star Chips, vitórias/derrotas e melhor rank por oponente, no `localStorage` por apelido. Ainda não há loja; as Star Chips só pontuam.
+- **Duelistas**: Simon Muran, Rex Raptor, Weevil Underwood, Mai Valentine e Pegasus, com pools "Deck" do sg4e/yugioh-fm-database (MIT) e perfis de IA da tabela de pesquisa (Pegasus enxerga cartas viradas, como no original).
+- **Desvio intencional da IA**: o original faz ataque às cegas com o monstro mais forte mesmo com 0 ATK; aqui o atacante precisa de pelo menos 1000 (`CPU_BLIND_ATTACK_MIN_POWER`).
+- **Seleção de oponente**: grade de retratos com painel do oponente em destaque, setas + Enter. O retrato é a arte recortada da carta-assinatura (ygoprodeck). Um arquivo próprio em `client/public/fm-portraits/<id>.png` substitui a arte, mas essa pasta não deve ir para o repositório (retratos do jogo são arte da Konami).
+- **Seletor de posição**: a prévia da carta vira de costas quando "Para baixo" e deita em "Defesa".
+
 ## Próximos passos sugeridos
 
 - Efeitos que faltam no motor (Harpie's Feather Duster, Swords of Revealing Light, equipamentos, rituais, armadilhas de remoção), que também destravam os ramos correspondentes da IA.
