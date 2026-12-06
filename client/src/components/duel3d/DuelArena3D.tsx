@@ -63,6 +63,8 @@ export interface DuelArena3DProps {
   onCardHover?: (card: CardInstance | null) => void;
   onError?: (error: Error) => void;
   isCameraShaking?: boolean;
+  /** Optional: always-visible, larger stat labels per monster uid (used by the Forbidden Memories mode). */
+  persistentStatLabels?: Record<string, { label: string; subLabel?: string }>;
 }
 
 export interface HandCardTransform {
@@ -618,6 +620,7 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
   floatingDamage = null,
   onZoneClick,
   onCardHover,
+  persistentStatLabels,
   onError,
   isCameraShaking = false,
 }) => {
@@ -2562,6 +2565,7 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
       isSelectable?: boolean;
       isSelectedTarget?: boolean;
       isSpellTrapTarget?: boolean;
+      isPersistent?: boolean;
     }[] = [];
 
     const addMonsterPill = (card: CardInstance | null, idx: number, isPlayer: boolean) => {
@@ -2604,11 +2608,12 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
         const defBoost = card.tempDefBoost ?? 0;
         const shownAtk = (card.data.attack ?? 0) + atkBoost;
         const shownDef = (card.data.defense ?? 0) + defBoost;
+        const persistent = persistentStatLabels?.[card.uid];
         pills.push({
           key: card.uid,
           left: pos.left,
           top: pos.top,
-          label: `${shownAtk} / ${shownDef}`,
+          label: persistent?.label ?? `${shownAtk} / ${shownDef}`,
           subLabel: isSelectedTarget
             ? languagePt
               ? 'SELECIONADO'
@@ -2617,6 +2622,8 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
             ? languagePt
               ? 'CLIQUE (ALVO)'
               : 'CLICK (TARGET)'
+            : persistent?.subLabel
+            ? persistent.subLabel
             : displayName.length > 14
             ? displayName.slice(0, 12) + '…'
             : displayName,
@@ -2627,6 +2634,7 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
           isBuffed: atkBoost > 0 || defBoost > 0,
           isSelectable,
           isSelectedTarget,
+          isPersistent: Boolean(persistent),
         });
       }
     };
@@ -2675,6 +2683,7 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
     selectedAttackerZone,
     languagePt,
     projectToScreenPercent,
+    persistentStatLabels,
   ]);
 
   // Projected 3D floating damage over exact monster zone during Monster vs Monster clashes
@@ -2779,13 +2788,13 @@ export const DuelArena3D: React.FC<DuelArena3DProps> = ({
               hoveredCardUid,
               pill.isAttacker,
               tacticalTargetUids
-            ) || Boolean(pill.isSelectable);
+            ) || Boolean(pill.isSelectable) || Boolean(pill.isPersistent);
 
           return (
             <div
               key={pill.key}
               style={{ left: pill.left, top: pill.top }}
-              className={`-translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center rounded border px-1.5 py-0.5 text-[clamp(7.5px,1.35vh,10px)] font-mono backdrop-blur-md shadow-lg transition-all duration-200 pointer-events-none select-none whitespace-nowrap ${
+              className={`-translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center rounded border px-1.5 py-0.5 ${pill.isPersistent ? 'text-[clamp(10px,1.9vh,14px)]' : 'text-[clamp(7.5px,1.35vh,10px)]'} font-mono backdrop-blur-md shadow-lg transition-all duration-200 pointer-events-none select-none whitespace-nowrap ${
                 isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
               } ${
                 pill.isSelectedTarget

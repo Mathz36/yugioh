@@ -6,6 +6,7 @@ import {
 } from './components/PasswordRecoveryModal';
 import { GameMenu } from './components/GameMenu';
 import { Playmat } from './components/Playmat';
+import { ForbiddenMemoriesFreeDuel } from './components/ForbiddenMemoriesFreeDuel';
 import { DeckBuilder } from './components/DeckBuilder';
 import { getActiveDeckForDuel } from './utils/deckStorage';
 import {
@@ -44,7 +45,7 @@ export interface UserSession {
   isGuest?: boolean;
 }
 
-export type AppView = 'AUTH' | 'PASSWORD_RECOVERY' | 'MENU' | 'DECK_BUILDER' | 'DUEL_BOT';
+export type AppView = 'AUTH' | 'PASSWORD_RECOVERY' | 'MENU' | 'DECK_BUILDER' | 'DUEL_BOT' | 'FM_FREE_DUEL';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -474,6 +475,10 @@ export const App: React.FC = () => {
     setCurrentView('DUEL_BOT');
   };
 
+  const handlePlayFreeDuel = () => {
+    setCurrentView('FM_FREE_DUEL');
+  };
+
   const handleOpenDeckBuilder = () => {
     setCurrentView('DECK_BUILDER');
   };
@@ -599,6 +604,7 @@ export const App: React.FC = () => {
             isGuest={currentUser.isGuest}
             onProfileUpdated={handleProfileUpdated}
             onPlayVsBot={handlePlayVsBot}
+            onPlayFreeDuel={handlePlayFreeDuel}
             onOpenDeckBuilder={handleOpenDeckBuilder}
             onLogout={handleLogout}
           />
@@ -619,6 +625,19 @@ export const App: React.FC = () => {
             playerNickname={currentUser.nickname}
             playerSummonerIconId={currentUser.summonerIconId}
             playerAvatarUrl={currentUser.avatarUrl}
+            playerDeck={activeDeckData?.cards}
+            playerDeckName={activeDeckData?.deckName}
+            onExitToMenu={handleExitToMenu}
+            onHardwareError={(reason) =>
+              setHwStatus({ supported: false, backend: 'NONE', reason })
+            }
+          />
+        )}
+
+        {/* 5. Forbidden Memories Free Duel (modo separado, usando a arena 3D existente) */}
+        {currentView === 'FM_FREE_DUEL' && currentUser && (
+          <ForbiddenMemoriesFreeDuel
+            playerNickname={currentUser.nickname}
             playerDeck={activeDeckData?.cards}
             playerDeckName={activeDeckData?.deckName}
             onExitToMenu={handleExitToMenu}
