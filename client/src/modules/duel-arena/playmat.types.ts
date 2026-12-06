@@ -97,3 +97,36 @@ export interface TacticalActionMeta {
   confirmVerb: string;
   promptMessage: (maxTargets: number) => string;
 }
+
+export interface TacticalTargetSelectionState {
+  zoneIndex: number;
+  cardName: string;
+  action: string;
+  maxTargets: number;
+  selectedUids: string[];
+  allowedTargetUids?: string[];
+  cardUid?: string;
+  isSpell?: boolean;
+  isTrap?: boolean;
+}
+
+export interface LungingZoneState {
+  isPlayer: boolean;
+  zoneIndex: number;
+  targetIndex?: number | null;
+  deltaX: number;
+  deltaY: number;
+}
+
+export interface SlamZoneState {
+  isPlayer: boolean;
+  zoneIndex: number;
+}
+
+export interface FlippedZoneState {
+  isPlayer: boolean;
+  zoneIndex: number;
+  wasFaceDown?: boolean;
+}
+
+export type TransientFieldVfxKind = 'RAIGEKI' | 'DARK_HOLE' | 'MIRROR_FORCE';
