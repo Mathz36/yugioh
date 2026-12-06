@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { isSupabaseConfigured, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase';
 import { syncUserDecksWithCloud, createNewCustomDeck, getAllUserDecks } from './utils/deckStorage';
@@ -124,5 +126,33 @@ describe('Supabase Client & Cloud Sync Integration (AAA Standard)', () => {
     expect(saveSpy).toHaveBeenCalledWith(testUserId, expect.objectContaining({
       name: 'Deck Rápido Optimistic',
     }));
+  });
+
+  it('should never expose privileged service-role or secret keys in vite.config.ts or client/src/supabase.ts', () => {
+    // Arrange
+    const workspaceRoot = path.resolve(__dirname, '../..');
+    const viteConfigSource = fs.readFileSync(path.join(workspaceRoot, 'vite.config.ts'), 'utf-8');
+    const clientSupabaseSource = fs.readFileSync(
+      path.join(workspaceRoot, 'client/src/supabase.ts'),
+      'utf-8'
+    );
+
+    // Act
+    const viteExposesBroadSupabasePrefix = /envPrefix\s*:\s*\[[^\]]*['"]SUPABASE_['"]/.test(
+      viteConfigSource
+    );
+    const viteReferencesPrivilegedKey =
+      /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|VITE_SUPABASE_SERVICE_ROLE_KEY/.test(
+        viteConfigSource
+      );
+    const clientReferencesPrivilegedKey =
+      /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|VITE_SUPABASE_SERVICE_ROLE_KEY/.test(
+        clientSupabaseSource
+      );
+
+    // Assert
+    expect(viteExposesBroadSupabasePrefix).toBe(false);
+    expect(viteReferencesPrivilegedKey).toBe(false);
+    expect(clientReferencesPrivilegedKey).toBe(false);
   });
 });

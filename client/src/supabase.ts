@@ -23,20 +23,16 @@ const resolvedKey: string =
     (import.meta.env?.VITE_SUPABASE_ANON_KEY ||
       import.meta.env?.SUPABASE_ANON_KEY ||
       import.meta.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
       import.meta.env?.SUPABASE_PUBLISHABLE_KEY ||
-      import.meta.env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      import.meta.env?.SUPABASE_SERVICE_ROLE_KEY ||
-      import.meta.env?.SUPABASE_SECRET_KEY ||
-      import.meta.env?.VITE_SUPABASE_SERVICE_ROLE_KEY)) ||
+      import.meta.env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)) ||
   (typeof process !== 'undefined' &&
     (process.env?.VITE_SUPABASE_ANON_KEY ||
       process.env?.SUPABASE_ANON_KEY ||
       process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      process.env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
       process.env?.SUPABASE_PUBLISHABLE_KEY ||
-      process.env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env?.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env?.SUPABASE_SECRET_KEY ||
-      process.env?.VITE_SUPABASE_SERVICE_ROLE_KEY)) ||
+      process.env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)) ||
   '';
 
 export const SUPABASE_URL = String(resolvedUrl || '').trim();

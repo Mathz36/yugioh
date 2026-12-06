@@ -89,7 +89,6 @@ export function resolveSupabaseKeepAliveConfig(
   const serviceRoleKey = (
     env.SUPABASE_SERVICE_ROLE_KEY ||
     env.SUPABASE_SECRET_KEY ||
-    env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
     ''
   ).trim();
 

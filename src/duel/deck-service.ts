@@ -166,13 +166,19 @@ export class DeckService {
       return;
     }
 
-    const url = options.supabaseUrl || this.readEnv('VITE_SUPABASE_URL') || this.readEnv('SUPABASE_URL');
+    const url =
+      options.supabaseUrl ||
+      this.readEnv('VITE_SUPABASE_URL') ||
+      this.readEnv('SUPABASE_URL') ||
+      this.readEnv('NEXT_PUBLIC_SUPABASE_URL');
     const key =
       options.supabaseKey ||
       this.readEnv('VITE_SUPABASE_ANON_KEY') ||
       this.readEnv('SUPABASE_ANON_KEY') ||
-      this.readEnv('SUPABASE_SERVICE_ROLE_KEY') ||
-      this.readEnv('VITE_SUPABASE_SERVICE_ROLE_KEY');
+      this.readEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY') ||
+      this.readEnv('VITE_SUPABASE_PUBLISHABLE_KEY') ||
+      this.readEnv('SUPABASE_PUBLISHABLE_KEY') ||
+      this.readEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY');
 
     if (url && key) {
       try {

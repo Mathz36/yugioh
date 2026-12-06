@@ -452,4 +452,28 @@ describe('Wave 1 Expanded Catalog Deck Assembly & Duel Simulation Suite', () => 
     expect(session.player1.monsterZones[1]?.data.name).toBe('Red-Eyes Black Dragon');
     expect(session.player1.monsterZones[1]?.hasAttacked).toBe(true);
   });
+
+  it('should never fall back to SUPABASE_SERVICE_ROLE_KEY when initializing DeckService', () => {
+    // Arrange
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_URL', 'https://demo.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
+    vi.stubEnv('SUPABASE_ANON_KEY', '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
+    vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', '');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'sb-service-role-should-never-be-used');
+    vi.stubEnv('VITE_SUPABASE_SERVICE_ROLE_KEY', 'sb-vite-service-role-should-never-be-used');
+
+    try {
+      // Act
+      const envInitializedService = new DeckService({ storage });
+
+      // Assert
+      expect((envInitializedService as unknown as { supabase: unknown }).supabase).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
