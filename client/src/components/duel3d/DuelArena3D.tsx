@@ -5,11 +5,11 @@ import {
   createHybridRenderer,
   disposeSceneResources,
   type RendererBackendType,
-} from './webgpuCore';
+} from '../../shared/webgpu';
 import {
   createCardBackTexture,
   createCardFaceTexture,
-} from './cardTextureGenerator';
+} from '../../shared/card-3d';
 import { computeResponsiveCameraFov } from '../../shared/layout/responsiveLayout';
 import type {
   ActiveFlipAnim,

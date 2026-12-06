@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { WebGPUBackdrop } from '../../components/duel3d/WebGPUBackdrop';
+import { WebGPUBackdrop } from '../../shared/webgpu';
 import { supabase } from '../../supabase';
 import { PASSWORD_MIN_LENGTH } from './password-recovery.types';
 import { formatRemainingCountdown } from './password-recovery.validator';

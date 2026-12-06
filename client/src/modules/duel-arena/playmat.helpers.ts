@@ -2,7 +2,7 @@ import type { CardInstance } from '@duel/duel-types';
 import {
   getCardBackDataUrl,
   resolveCardImageUrl,
-} from '../../components/duel3d/cardTextureGenerator';
+} from '../../shared/card-3d';
 import type { FormattedLogEntry, TacticalActionMeta } from './playmat.types';
 
 /**

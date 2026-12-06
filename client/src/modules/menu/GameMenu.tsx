@@ -7,7 +7,7 @@ import {
   SummonerAvatar,
   type UserProfileModel,
 } from '../profile';
-import { WebGPUBackdrop } from '../../components/duel3d/WebGPUBackdrop';
+import { WebGPUBackdrop } from '../../shared/webgpu';
 import {
   BotIcon,
   ChevronRightIcon,

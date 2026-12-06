@@ -4,6 +4,12 @@ export * from './playmat.helpers';
 export * from './playmat.targeting';
 export * from './effectNotifications';
 export { applyBotSpellTrapActionFeedback } from './handlers/bot-feedback';
+export { runBotSummonStep } from './handlers/bot-summon.handler';
+export {
+  promptPlayerAttackReactions,
+  type BotAttackReactionParams,
+} from './handlers/bot-attack-reactions';
+export { runBotBattlePhase } from './handlers/bot-battle.handler';
 export {
   executeEndTurnAndBotSequence,
   type BotTurnCallbacks,

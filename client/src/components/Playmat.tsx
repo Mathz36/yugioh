@@ -3,19 +3,19 @@ import { DuelMatchSession } from '@duel/duel-match-session';
 import { createKaibaDeck } from '@duel/starter-decks';
 import { CardData, CardInstance } from '@duel/duel-types';
 import { DuelBot, BOT_ACTION_DELAY_MS } from '@duel/duel-bot';
-import type { SpellTrapNotificationPayload } from '../utils/effectNotifications';
-import { soundFX } from '../utils/soundFX';
-import { soundtrackManager } from '../utils/SoundtrackManager';
-import { getUserSettings, UserSettings } from '../utils/settings';
-import { getActiveDeckForDuel } from '../utils/deckStorage';
-import { isCompactLandscapeViewport } from '../utils/responsiveLayout';
+import type { SpellTrapNotificationPayload } from '../modules/duel-arena/effectNotifications';
+import { soundFX } from '../shared/audio';
+import { soundtrackManager } from '../shared/audio';
+import { getUserSettings, UserSettings } from '../shared/settings';
+import { getActiveDeckForDuel } from '../modules/deck-builder';
+import { isCompactLandscapeViewport } from '../shared/layout';
 import {
   KAIBA_BOT_ICON_ID,
   loadSummonerIcons,
   resolveSummonerIconImageUrl,
-} from '../utils/profileService';
+} from '../modules/profile';
 import { supabase, isSupabaseConfigured } from '../supabase';
-import { SettingsModal } from './SettingsModal';
+import { SettingsModal } from '../shared/settings';
 import { DuelArena3D, DestructionZoneHint } from './duel3d/DuelArena3D';
 import type {
   ActionBanner,

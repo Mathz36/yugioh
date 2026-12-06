@@ -8,3 +8,4 @@ export type {
   PasswordRecoveryModalProps,
 } from './PasswordRecoveryModal';
 export { PasswordRecoveryModal } from './PasswordRecoveryModal';
+export { useAuthSession } from './useAuthSession';

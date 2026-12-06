@@ -3,7 +3,7 @@ import type { CardData } from '@duel/duel-types';
 import { type DeckCardEntry, type DeckModel, DeckService } from '@duel/deck-service';
 import { getUserSettings } from '../../shared/settings';
 import { soundFX } from '../../shared/audio';
-import { WebGPUBackdrop } from '../../components/duel3d/WebGPUBackdrop';
+import { WebGPUBackdrop } from '../../shared/webgpu';
 import {
   AlertTriangleIcon,
   CloseIcon,

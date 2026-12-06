@@ -1,5 +1,5 @@
 import React from 'react';
-import { getCardBackDataUrl } from '../../../components/duel3d/cardTextureGenerator';
+import { getCardBackDataUrl } from '../../../shared/card-3d';
 import { soundtrackManager } from '../../../shared/audio';
 import {
   BoltIcon,

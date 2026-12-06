@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { WebGPUBackdrop } from '../../components/duel3d/WebGPUBackdrop';
+import { WebGPUBackdrop } from '../../shared/webgpu';
 import { supabase, isSupabaseConfigured, SUPABASE_URL, SUPABASE_ANON_KEY } from '../../supabase';
 import { PASSWORD_RECOVERY_RESEND_COOLDOWN_SECONDS } from './password-recovery.types';
 import { requestPasswordRecovery } from './password-recovery.service';
 import {
   checkNicknameAvailability,
   validateNickname,
-} from '../../utils/profileService';
+} from '../profile';
 import {
   MillenniumEyeIcon,
   AlertTriangleIcon,

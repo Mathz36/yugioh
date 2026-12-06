@@ -1,7 +1,7 @@
 import React from 'react';
 import type { CardInstance, PlayerDuelState } from '@duel/duel-types';
 import type { DuelMatchSession } from '@duel/duel-match-session';
-import { Card3DShowcase } from '../../../components/duel3d/Card3DShowcase';
+import { Card3DShowcase } from '../../../shared/card-3d';
 import {
   ArrowUpIcon,
   BoltIcon,

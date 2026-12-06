@@ -1,6 +1,6 @@
 import React from 'react';
 import type { BattlePosition, CardInstance } from '@duel/duel-types';
-import { getCardBackDataUrl } from '../../../components/duel3d/cardTextureGenerator';
+import { getCardBackDataUrl } from '../../../shared/card-3d';
 import {
   BoltIcon,
   CloseIcon,

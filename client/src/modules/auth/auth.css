@@ -1,0 +1,6 @@
+/* Compact 2-column Auth inputs on short mobile landscape screens */
+@media (orientation: landscape) and (max-height: 460px) {
+  .auth-fields-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

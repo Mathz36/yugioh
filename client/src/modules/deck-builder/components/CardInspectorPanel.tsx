@@ -1,7 +1,7 @@
 import React from 'react';
 import type { CardData } from '@duel/duel-types';
 import { DeckService } from '@duel/deck-service';
-import { Card3DShowcase } from '../../../components/duel3d/Card3DShowcase';
+import { Card3DShowcase } from '../../../shared/card-3d';
 import { PlusIcon, ShieldIcon, StarIcon, SwordsIcon } from '../../../shared/icons';
 import { isMonsterType, isSpellType, isTrapType } from '../catalog.utils';
 
