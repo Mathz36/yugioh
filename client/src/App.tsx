@@ -570,6 +570,7 @@ export const App: React.FC = () => {
     <ErrorBoundary>
       <OrientationGuard />
       <main className="w-full h-[100dvh] bg-[#0c0a09] overflow-hidden relative">
+        <div key={currentView} className={`ygo-view-scene ygo-view-${currentView.toLowerCase()}`}>
         {/* 1. Tela de Login / Cadastro / Esqueci minha senha */}
         {currentView === 'AUTH' && (
           <AuthModal
@@ -646,6 +647,7 @@ export const App: React.FC = () => {
             }
           />
         )}
+        </div>
       </main>
     </ErrorBoundary>
   );

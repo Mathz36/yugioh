@@ -266,6 +266,107 @@
       .anim-sacred-pulse {
         animation: sacredPulse 1.8s ease-in-out infinite;
       }
+
+
+      /* App-wide scene transitions: opacity-only on the scene root keeps fixed dialogs stable. */
+      @keyframes ygoSceneEnter { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes ygoSceneSweep {
+        0% { transform: translateX(-125%) skewX(-18deg); opacity: 0; }
+        18% { opacity: .22; }
+        100% { transform: translateX(145%) skewX(-18deg); opacity: 0; }
+      }
+      .ygo-view-scene { position: absolute; inset: 0; width: 100%; height: 100%; animation: ygoSceneEnter 520ms cubic-bezier(.2,.75,.25,1) both; }
+      .ygo-view-scene::after { content: ''; position: absolute; inset: 0; z-index: 90; pointer-events: none; background: linear-gradient(105deg, transparent 28%, rgba(255,220,150,.12) 49%, transparent 68%); transform: translateX(-125%) skewX(-18deg); animation: ygoSceneSweep 900ms 80ms ease-out both; }
+
+      /* Main menu: ancient relic reveal, staggered navigation and tactile hover response. */
+      @keyframes ygoPanelUnfurl { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+      @keyframes ygoEmblemOrbit {
+        0%, 100% { transform: rotate(0deg) scale(1); filter: drop-shadow(0 0 7px rgba(245,158,11,.25)); }
+        50% { transform: rotate(-7deg) scale(1.08); filter: drop-shadow(0 0 15px rgba(251,191,36,.75)); }
+      }
+      @keyframes ygoTitleReveal { from { opacity: 0; letter-spacing: .34em; transform: translateY(14px); } to { opacity: 1; letter-spacing: .12em; transform: translateY(0); } }
+      @keyframes ygoMenuActionIn { from { opacity: 0; transform: translateX(-28px) scale(.98); } to { opacity: 1; transform: translateX(0) scale(1); } }
+      @keyframes ygoButtonShine { 0% { transform: translateX(-150%) skewX(-20deg); opacity: 0; } 20% { opacity: .55; } 100% { transform: translateX(260%) skewX(-20deg); opacity: 0; } }
+      .ygo-menu-panel { animation: ygoPanelUnfurl 760ms cubic-bezier(.18,.76,.22,1) backwards; }
+      .ygo-menu-emblem { display: inline-flex; transform-origin: center; animation: ygoEmblemOrbit 5.2s ease-in-out infinite; }
+      .ygo-menu-title { animation: ygoTitleReveal 720ms 140ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-menu-nav > * { animation: ygoMenuActionIn 560ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-menu-nav > *:nth-child(1) { animation-delay: 240ms; }
+      .ygo-menu-nav > *:nth-child(2) { animation-delay: 330ms; }
+      .ygo-menu-nav > *:nth-child(3) { animation-delay: 420ms; }
+      .ygo-menu-action { position: relative; isolation: isolate; overflow: hidden; transform-style: preserve-3d; }
+      .ygo-menu-action::after { content: ''; position: absolute; inset: -20% auto -20% -45%; width: 34%; pointer-events: none; z-index: 0; background: linear-gradient(90deg, transparent, rgba(255,232,180,.18), transparent); transform: translateX(-150%) skewX(-20deg); }
+      .ygo-menu-action:hover::after { animation: ygoButtonShine 720ms ease-out both; }
+      .ygo-menu-action > * { position: relative; z-index: 1; }
+      .ygo-menu-action:hover { transform: translateY(-3px) perspective(700px) rotateX(1.5deg); }
+      .ygo-menu-action:active { transform: translateY(0) scale(.985); }
+
+      /* Deck builder: the inventory arrives like a hand of cards being dealt. */
+      @keyframes ygoSidebarGlide { from { opacity: 0; transform: translateX(-22px); } to { opacity: 1; transform: translateX(0); } }
+      @keyframes ygoCardDeal {
+        0% { opacity: 0; transform: translateY(22px) rotate(2deg) scale(.94); }
+        72% { opacity: 1; transform: translateY(-3px) rotate(-.5deg) scale(1.015); }
+        100% { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+      }
+      @keyframes ygoCardFoil { 0% { transform: translateX(-130%) skewX(-18deg); opacity: 0; } 28% { opacity: .45; } 100% { transform: translateX(150%) skewX(-18deg); opacity: 0; } }
+      .ygo-deck-sidebar { animation: ygoSidebarGlide 620ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-catalog-card { position: relative; animation: ygoCardDeal 480ms cubic-bezier(.16,1,.3,1) backwards; transform-origin: center bottom; }
+      .ygo-catalog-card--static { animation: none !important; }
+      .ygo-catalog-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 30%, rgba(255,229,170,.22) 50%, transparent 70%); opacity: 0; }
+      .ygo-catalog-card:hover { transform: translateY(-5px) scale(1.025); box-shadow: 0 12px 28px rgba(0,0,0,.42), 0 0 18px rgba(245,158,11,.2); z-index: 2; }
+      .ygo-catalog-card:hover::after { opacity: 1; animation: ygoCardFoil 850ms ease-out both; }
+
+      /* Duelist selection: portrait cards cascade into the selection screen. */
+      @keyframes ygoPortraitDrop { from { opacity: 0; transform: translateY(-18px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+      .ygo-picker-header { animation: ygoSidebarGlide 560ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-duelist-picker .ygo-rival-card { animation: ygoCardDeal 620ms 90ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-duelist-tile { animation: ygoPortraitDrop 460ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-duelist-tile:hover { transform: translateY(-4px) scale(1.045); filter: brightness(1.15); }
+
+      /* Forbidden Memories duel HUD and cards. */
+      @keyframes ygoHudDrop { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes ygoHandDeal {
+        0% { opacity: 0; transform: translateY(68px) rotate(8deg) scale(.82); }
+        70% { opacity: 1; transform: translateY(-7px) rotate(-1deg) scale(1.035); }
+        100% { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+      }
+      @keyframes ygoMessageSnap { 0% { opacity: 0; transform: translateY(10px) scale(.96); } 65% { opacity: 1; transform: translateY(-2px) scale(1.015); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+      @keyframes ygoCardAura { 0%, 100% { box-shadow: 0 8px 22px rgba(0,0,0,.6); } 50% { box-shadow: 0 10px 28px rgba(0,0,0,.58), 0 0 16px rgba(245,158,11,.23); } }
+      @keyframes ygoArtGleam { 0% { transform: translateX(-130%) skewX(-22deg); opacity: 0; } 18% { opacity: .28; } 100% { transform: translateX(155%) skewX(-22deg); opacity: 0; } }
+      .ygo-duel-hud { animation: ygoHudDrop 520ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-duel-screen .ygo-hand-card { animation: ygoHandDeal 520ms cubic-bezier(.16,1,.3,1) backwards; transform-origin: center bottom; }
+      .ygo-fm-card { transition: transform 260ms cubic-bezier(.2,.8,.2,1), filter 260ms ease, box-shadow 260ms ease; }
+      .ygo-fm-card:hover { transform: translateY(-5px) rotateY(2deg) scale(1.025); filter: brightness(1.08); z-index: 4; }
+      .ygo-card-art::after { content: ''; position: absolute; inset: -10% auto -10% -45%; width: 38%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255,240,190,.22), transparent); transform: translateX(-130%) skewX(-22deg); }
+      .ygo-fm-card:hover .ygo-card-art::after { animation: ygoArtGleam 780ms ease-out both; }
+      .ygo-duel-message { animation: ygoMessageSnap 280ms cubic-bezier(.16,1,.3,1) both; }
+      .ygo-duel-actions button { transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease; }
+      .ygo-duel-actions button:not(:disabled):hover { transform: translateX(-3px); filter: brightness(1.16); box-shadow: 0 0 14px rgba(245,158,11,.16); }
+      .ygo-duel-actions button:not(:disabled):active { transform: scale(.97); }
+      .ygo-star-chip { transition: filter 220ms ease, transform 220ms ease; }
+      .ygo-star-chip--active { transform-origin: center; animation: ygoStarSpark 1.8s ease-in-out infinite; }
+      .ygo-star-chip--active:hover { filter: brightness(1.25); transform: scale(1.06); }
+
+      /* Combat and fusion get their own dramatic punctuation without adding UI delay. */
+      @keyframes ygoBattleArrive { 0% { opacity: 0; transform: translateY(-18px) scale(.9); } 65% { opacity: 1; transform: translateY(3px) scale(1.025); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+      @keyframes ygoVSPulse { 0%, 100% { text-shadow: 0 0 5px rgba(251,113,133,.35); transform: scale(1); } 50% { text-shadow: 0 0 20px rgba(251,113,133,.9), 0 0 34px rgba(245,158,11,.35); transform: scale(1.18); } }
+      @keyframes ygoFusionRitual { 0% { opacity: 0; transform: scale(.76) rotate(-2deg); filter: brightness(.7); } 45% { opacity: 1; transform: scale(1.045) rotate(1deg); filter: brightness(1.3); } 72% { transform: scale(.985) rotate(-.4deg); filter: brightness(1.08); } 100% { opacity: 1; transform: scale(1) rotate(0); filter: brightness(1); } }
+      @keyframes ygoStarSpark { 0%, 100% { filter: drop-shadow(0 0 2px rgba(251,191,36,.25)); } 50% { filter: drop-shadow(0 0 8px rgba(251,191,36,.9)); } }
+      .ygo-battle-panel { animation: ygoBattleArrive 420ms cubic-bezier(.16,1,.3,1) backwards; }
+      .ygo-battle-vs { animation: ygoVSPulse 1.25s ease-in-out infinite; }
+      .ygo-fusion-result { animation: ygoFusionRitual 720ms cubic-bezier(.16,1,.3,1) both; }
+      .ygo-fusion-result .ygo-fm-card { animation: ygoCardAura 2.2s 750ms ease-in-out infinite; }
+
+      /* Respect platform accessibility settings and keep the arena readable on low-motion setups. */
+      @media (prefers-reduced-motion: reduce) {
+        .ygo-view-scene, .ygo-view-scene::after,
+        .ygo-menu-panel, .ygo-menu-emblem, .ygo-menu-title, .ygo-menu-nav > *,
+        .ygo-deck-sidebar, .ygo-catalog-card, .ygo-picker-header, .ygo-duelist-picker .ygo-rival-card, .ygo-duelist-tile,
+        .ygo-duel-hud, .ygo-duel-screen .ygo-hand-card, .ygo-duel-message, .ygo-battle-panel, .ygo-battle-vs,
+        .ygo-fusion-result, .ygo-fusion-result .ygo-fm-card, .ygo-star-chip--active { animation: none !important; }
+        .ygo-menu-action, .ygo-catalog-card, .ygo-fm-card, .ygo-duel-actions button { transition: none !important; }
+      }
+
     </style>
   </head>
   <body class="bg-[#0c0a09] text-stone-100 font-sans select-none overflow-hidden">
