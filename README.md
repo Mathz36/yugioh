@@ -553,7 +553,7 @@ npm test
 Este projeto é distribuído sob a licença **MIT** (veja [LICENSE](LICENSE)) e foi construído para fins educacionais, de pesquisa em arquitetura de software e tributo aos fãs de Yu-Gi-Oh!.
 - **Artes e Marcas de Cartas:** © Studio Dice / SHUEISHA, TV TOKYO, KONAMI.
 - **Trilhas Sonoras Clássicas:** Yu-Gi-Oh! Forbidden Memories (Konami, 1999).
-- **Metadados de Fusões e Equipamentos (FM):** [sg4e/YGOFM-gamedata](https://github.com/sg4e/YGOFM-gamedata) (licença MIT, veja `src/modules/free-duel/data/LICENSE-YGOFM-gamedata.txt`).
+- **Metadados de Fusões e Equipamentos (FM):** [sg4e/YGOFM-gamedata](https://github.com/sg4e/YGOFM-gamedata) (licença MIT, veja [`src/modules/free-duel/data/README.md`](src/modules/free-duel/data/README.md)).
 
 ---
 
