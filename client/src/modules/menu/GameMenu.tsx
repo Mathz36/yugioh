@@ -91,8 +91,8 @@ export const GameMenu: React.FC<GameMenuProps> = ({
         }}
       />
 
-      {/* 3. Left Menu Column (proportional % for landscape mobile and desktop) */}
-      <aside className="relative z-10 h-full w-[min(48%,448px)] min-w-[270px] flex flex-col justify-between p-[clamp(10px,2.8vh,32px)] safe-pad-left overflow-y-auto bg-[#141210]/95 border-r border-amber-900/60 shadow-[8px_0_35px_rgba(0,0,0,0.85)] backdrop-blur-md">
+      {/* 3. Floating Left Menu Card (proportional % spacing matching Settings button) */}
+      <aside className="fixed top-[clamp(12px,2.6vh,24px)] bottom-[clamp(12px,2.6vh,24px)] left-[max(clamp(12px,2vw,24px),env(safe-area-inset-left,0px))] z-10 w-[min(46%,440px)] min-w-[270px] flex flex-col justify-between p-[clamp(12px,2.6vh,28px)] overflow-y-auto rounded-2xl bg-[#141210]/95 border-2 border-amber-800/75 shadow-[0_8px_35px_rgba(0,0,0,0.9)] backdrop-blur-md">
         {/* Top: SVG emblem and title */}
         <div className="space-y-[clamp(4px,1.4vh,16px)] shrink-0">
           <div className="flex items-center space-x-2.5">
