@@ -16,6 +16,11 @@ export function calculateEffectiveAttack(
 ): number {
   let effectiveAtk = (cardInstance.data.attack ?? 0) + (cardInstance.tempAtkBoost ?? 0);
 
+  if (cardInstance.equippedCards && cardInstance.equippedCards.length > 0) {
+    const equipSum = cardInstance.equippedCards.reduce((sum, eq) => sum + eq.atkBonus, 0);
+    effectiveAtk += owner.reverseTrapActive ? -equipSum : equipSum;
+  }
+
   if (
     cardInstance.data.effectDefinition?.action === 'BOOST_ATK' ||
     cardInstance.data.effectType === 'CONTINUOUS'
@@ -28,14 +33,22 @@ export function calculateEffectiveAttack(
     effectiveAtk += res.bonus;
   }
 
-  return effectiveAtk;
+  return Math.max(0, effectiveAtk);
 }
 
 /**
- * Calculates the dynamic effective DEF of a monster on the field, including temporary end-of-turn boosts.
+ * Calculates the dynamic effective DEF of a monster on the field, including temporary and equip boosts.
  */
-export function calculateEffectiveDefense(cardInstance: CardInstance): number {
-  return (cardInstance.data.defense ?? 0) + (cardInstance.tempDefBoost ?? 0);
+export function calculateEffectiveDefense(
+  cardInstance: CardInstance,
+  owner?: PlayerDuelState
+): number {
+  let effectiveDef = (cardInstance.data.defense ?? 0) + (cardInstance.tempDefBoost ?? 0);
+  if (cardInstance.equippedCards && cardInstance.equippedCards.length > 0) {
+    const equipSum = cardInstance.equippedCards.reduce((sum, eq) => sum + eq.defBonus, 0);
+    effectiveDef += owner?.reverseTrapActive ? -equipSum : equipSum;
+  }
+  return Math.max(0, effectiveDef);
 }
 
 /**

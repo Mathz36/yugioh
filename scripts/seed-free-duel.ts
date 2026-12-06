@@ -1,0 +1,158 @@
+/**
+ * Seed Free Duel metadata (cards, fusion pairs, equip pairs) into Supabase.
+ * Links FM records to public.cards by password/name and upserts missing cards.
+ *
+ * Usage: npx tsx scripts/seed-free-duel.ts
+ */
+
+import { createClient } from '@supabase/supabase-js';
+import * as dotenv from 'dotenv';
+import rawCards from '../src/modules/free-duel/data/fm-cards.json';
+import rawFusions from '../src/modules/free-duel/data/fm-fusions.json';
+import rawEquips from '../src/modules/free-duel/data/fm-equips.json';
+
+dotenv.config();
+
+interface RawFMCard {
+  id: number;
+  name: string;
+  type: string;
+  attack: number;
+  defense: number;
+  level: number | null;
+  password: string | null;
+  description: string;
+  starchipCost: number | null;
+}
+
+const BATCH_SIZE = 500;
+const NON_MONSTER_TYPES = new Set(['Magic', 'Equip', 'Trap', 'Ritual']);
+
+function toPublicCardType(fmType: string): string {
+  if (fmType === 'Magic' || fmType === 'Equip') return 'Spell Card';
+  if (fmType === 'Trap') return 'Trap Card';
+  if (fmType === 'Ritual') return 'Ritual Monster';
+  return 'Normal Monster';
+}
+
+function parsePasswordId(password: string | null): number | null {
+  if (!password) return null;
+  const parsed = Number.parseInt(password.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+async function main(): Promise<void> {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !serviceKey) {
+    throw new Error('SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY must be set in .env');
+  }
+
+  const supabase = createClient(supabaseUrl, serviceKey);
+  const cards = rawCards as RawFMCard[];
+
+  // 1. Fetch existing public.cards IDs so we can link and insert any missing password-backed cards
+  const { data: existingRows, error: existingErr } = await supabase
+    .from('cards')
+    .select('id, name');
+  if (existingErr) throw existingErr;
+
+  const existingIds = new Set<number>((existingRows ?? []).map((r) => Number(r.id)));
+  const existingByName = new Map<string, number>(
+    (existingRows ?? []).map((r) => [String(r.name).toLowerCase(), Number(r.id)])
+  );
+
+  // 2. Upsert any FM cards that have a valid numeric password but are missing from public.cards
+  const missingPublicCards = cards
+    .map((card) => {
+      const cardId = parsePasswordId(card.password);
+      if (!cardId || existingIds.has(cardId)) return null;
+      return {
+        id: cardId,
+        name: card.name,
+        type: toPublicCardType(card.type),
+        frame_type: card.type === 'Magic' || card.type === 'Equip' ? 'spell' : card.type === 'Trap' ? 'trap' : 'normal',
+        description: card.description,
+        atk: NON_MONSTER_TYPES.has(card.type) ? null : card.attack,
+        def: NON_MONSTER_TYPES.has(card.type) ? null : card.defense,
+        level: card.level,
+        race: NON_MONSTER_TYPES.has(card.type) ? card.type : card.type,
+        attribute: null,
+        image_url: `https://images.ygoprodeck.com/images/cards/${cardId}.jpg`,
+        storage_image_path: null,
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null);
+
+  for (let i = 0; i < missingPublicCards.length; i += BATCH_SIZE) {
+    const batch = missingPublicCards.slice(i, i + BATCH_SIZE);
+    const { error } = await supabase.from('cards').upsert(batch, { onConflict: 'id' });
+    if (error) throw error;
+    for (const row of batch) existingIds.add(row.id);
+  }
+  console.log(`Synced ${missingPublicCards.length} missing cards into public.cards.`);
+
+  // 3. Upsert fm_cards
+  const fmCardRows = cards.map((card) => {
+    const pwId = parsePasswordId(card.password);
+    const linkedCardId =
+      pwId && existingIds.has(pwId)
+        ? pwId
+        : existingByName.get(card.name.toLowerCase()) ?? null;
+
+    return {
+      fm_id: card.id,
+      card_id: linkedCardId,
+      name: card.name,
+      card_type: card.type,
+      atk: card.attack,
+      def: card.defense,
+      level: card.level,
+      password: card.password,
+      description: card.description,
+      starchip_cost: card.starchipCost,
+    };
+  });
+
+  for (let i = 0; i < fmCardRows.length; i += BATCH_SIZE) {
+    const batch = fmCardRows.slice(i, i + BATCH_SIZE);
+    const { error } = await supabase.from('fm_cards').upsert(batch, { onConflict: 'fm_id' });
+    if (error) throw error;
+  }
+  console.log(`Upserted ${fmCardRows.length} rows into public.fm_cards.`);
+
+  // 4. Upsert fm_fusions
+  const fusionRows = (rawFusions as [number, number, number][]).map(([a, b, res]) => ({
+    material_a_id: a,
+    material_b_id: b,
+    result_id: res,
+  }));
+  for (let i = 0; i < fusionRows.length; i += BATCH_SIZE) {
+    const batch = fusionRows.slice(i, i + BATCH_SIZE);
+    const { error } = await supabase
+      .from('fm_fusions')
+      .upsert(batch, { onConflict: 'material_a_id,material_b_id' });
+    if (error) throw error;
+  }
+  console.log(`Upserted ${fusionRows.length} rows into public.fm_fusions.`);
+
+  // 5. Upsert fm_equips
+  const equipRows = (rawEquips as [number, number][]).map(([equipId, monsterId]) => ({
+    equip_id: equipId,
+    monster_id: monsterId,
+  }));
+  for (let i = 0; i < equipRows.length; i += BATCH_SIZE) {
+    const batch = equipRows.slice(i, i + BATCH_SIZE);
+    const { error } = await supabase
+      .from('fm_equips')
+      .upsert(batch, { onConflict: 'equip_id,monster_id' });
+    if (error) throw error;
+  }
+  console.log(`Upserted ${equipRows.length} rows into public.fm_equips.`);
+}
+
+main().catch((err) => {
+  console.error('Seed failed:', err);
+  process.exit(1);
+});

@@ -15,6 +15,7 @@ export interface PlayerLpPlatesProps {
   playerAvatarUrl: string | null;
   opponentNickname: string;
   opponentLifePoints: number;
+  opponentSummonerIconId?: string | null;
   opponentAvatarUrl: string | null;
   wabokuActiveForPlayerId: string | null;
   targetHitZone: TargetHitZoneState | null;
@@ -33,6 +34,7 @@ export const PlayerLpPlates: React.FC<PlayerLpPlatesProps> = ({
   playerAvatarUrl,
   opponentNickname,
   opponentLifePoints,
+  opponentSummonerIconId = KAIBA_BOT_ICON_ID,
   opponentAvatarUrl,
   wabokuActiveForPlayerId,
   targetHitZone,
@@ -92,13 +94,25 @@ export const PlayerLpPlates: React.FC<PlayerLpPlatesProps> = ({
         </div>
       </div>
 
-      <SummonerAvatar
-        iconId={KAIBA_BOT_ICON_ID}
-        imageUrl={opponentAvatarUrl}
-        nickname={opponentNickname}
-        sizeClassName="w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
-        borderClassName="border-red-800/85"
-      />
+      {opponentSummonerIconId === null && !opponentAvatarUrl ? (
+        <div
+          title={opponentNickname}
+          className="relative rounded-xl overflow-hidden flex items-center justify-center shrink-0 select-none shadow-inner border-2 border-red-800/85 bg-gradient-to-br from-red-950/90 via-[#261717] to-[#141210] w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
+        >
+          <div className="pointer-events-none absolute inset-[1px] rounded-[9px] border border-amber-300/20 z-10" />
+          <span className="font-serif font-black text-amber-300 text-[clamp(11px,2.1vh,16px)] tracking-wider uppercase">
+            {opponentNickname.trim().slice(0, 2)}
+          </span>
+        </div>
+      ) : (
+        <SummonerAvatar
+          iconId={opponentSummonerIconId}
+          imageUrl={opponentAvatarUrl}
+          nickname={opponentNickname}
+          sizeClassName="w-[clamp(28px,5.4vh,46px)] h-[clamp(28px,5.4vh,46px)]"
+          borderClassName="border-red-800/85"
+        />
+      )}
     </div>
 
     {/* Player LP Plate (Bottom-Left) */}

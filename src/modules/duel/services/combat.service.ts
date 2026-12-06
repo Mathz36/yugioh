@@ -5,6 +5,7 @@ import type {
   MonsterCard,
 } from '../duel.types.js';
 import { DuelRuleEngine } from '../rules.engine.js';
+import { resolveFMAttackTrapOnAttack } from '../../free-duel/fm-traps.js';
 import {
   checkCanActivateMirrorForce,
   executeActivateMirrorForce,
@@ -72,7 +73,18 @@ export function executeDeclareAttack(
     }
   }
 
-  // If attacker was destroyed (e.g. by Mirror Force), abort combat cleanly
+  // Auto-triggered FM attack traps (Adhesive Tape, Eatgaboon, Bear Trap, Invisible Wire, Acid Trap Hole, Widespread Ruin, Fake Trap)
+  if (attackerPlayer.monsterZones.some((m) => m?.uid === attackingCard.uid)) {
+    resolveFMAttackTrapOnAttack(
+      ctx,
+      attackingCard,
+      attackerPlayer,
+      defenderPlayer,
+      attackerEffectiveAtk
+    );
+  }
+
+  // If attacker was destroyed (e.g. by Mirror Force or FM trap), abort combat cleanly
   if (!attackerPlayer.monsterZones.some((m) => m?.uid === attackingCard.uid)) {
     ctx.setPendingDamageShield(null);
     attackingCard.hasAttacked = true;
@@ -263,6 +275,7 @@ export function executeDeclareAttack(
     attackingCard.isFaceDown = false;
     attackingCard.tempAtkBoost = 0;
     attackingCard.tempDefBoost = 0;
+    attackingCard.equippedCards = [];
     attackerPlayer.graveyard.push(attackingCard);
     ctx.log(`💥 ${attackerName} foi destruído e enviado ao Cemitério!`);
   } else if (result.attackerDestroyed && isAttackerWaboku) {
@@ -274,6 +287,7 @@ export function executeDeclareAttack(
     defendingCard.isFaceDown = false;
     defendingCard.tempAtkBoost = 0;
     defendingCard.tempDefBoost = 0;
+    defendingCard.equippedCards = [];
     defenderPlayer.graveyard.push(defendingCard);
     attackingCard.monstersDestroyedCount = (attackingCard.monstersDestroyedCount || 0) + 1;
     ctx.log(

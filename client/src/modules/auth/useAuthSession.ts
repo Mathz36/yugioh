@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../supabase';
+import { clearCachedFMProgress } from '../../utils/fmProgress';
 import type { AppView, UserSession } from '../menu/app.types';
 import {
   DEFAULT_SUMMONER_ICON_ID,
@@ -385,6 +386,7 @@ export function useAuthSession() {
   const handleLogout = useCallback(async () => {
     if (currentUser?.id) {
       clearCachedProfile(currentUser.id);
+      clearCachedFMProgress(currentUser.id);
     }
     if (isSupabaseConfigured && supabase) {
       try {

@@ -7,4 +7,4 @@ export interface UserSession {
   isGuest?: boolean;
 }
 
-export type AppView = 'AUTH' | 'PASSWORD_RECOVERY' | 'MENU' | 'DECK_BUILDER' | 'DUEL_BOT';
+export type AppView = 'AUTH' | 'PASSWORD_RECOVERY' | 'MENU' | 'DECK_BUILDER' | 'SHOP' | 'DUEL_BOT';

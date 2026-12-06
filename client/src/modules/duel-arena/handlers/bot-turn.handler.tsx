@@ -1,4 +1,4 @@
-import { BOT_ACTION_DELAY_MS } from '@duel/duel-bot';
+import { BOT_ACTION_DELAY_MS, DuelBot } from '@duel/duel-bot';
 import { soundFX } from '../../../shared/audio';
 import type { PlaymatControllerContext } from '../playmat.context';
 import { runBotBattlePhase } from './bot-battle.handler';
@@ -109,11 +109,26 @@ export function executeEndTurnAndBotSequence(
 
     const proceedAfterSummon = () => {
       if (session.matchState.isGameOver) return;
+      if (DuelBot.evaluateAndEquip(session)) {
+        soundFX.playPlaceCard();
+        forceUpdate();
+      }
       runBotSpellTrapQueue(() =>
         runBotBattlePhase(ctx, bot, opponent, callbacks, endBotTurnToPlayer)
       );
     };
 
-    runBotSpellTrapQueue(() => runBotSummonStep(ctx, bot, proceedAfterSummon));
+    const runBotFusionThenSummon = () => {
+      if (session.matchState.isGameOver) return;
+      if (DuelBot.evaluateAndFuse(session)) {
+        soundFX.playPlaceCard();
+        forceUpdate();
+        scheduleTimer(() => runBotSummonStep(ctx, bot, proceedAfterSummon), BOT_ACTION_DELAY_MS);
+        return;
+      }
+      runBotSummonStep(ctx, bot, proceedAfterSummon);
+    };
+
+    runBotSpellTrapQueue(runBotFusionThenSummon);
   }, BOT_ACTION_DELAY_MS);
 }

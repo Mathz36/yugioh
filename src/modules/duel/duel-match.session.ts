@@ -1,4 +1,11 @@
 import { getRandomInt, shuffleWithEntropy } from '../../shared/utils/crypto-random.js';
+import {
+  getFMEquipBonus,
+  isFMEquipCompatible,
+  resolveFMCard,
+} from '../free-duel/fm-database.js';
+import { consumeReadyFMReactiveTrap } from '../free-duel/fm-traps.js';
+import { resolveFusionChain } from '../free-duel/fusion.js';
 import type {
   BattlePosition,
   CardData,
@@ -96,6 +103,7 @@ export class DuelMatchSession {
         turnSet: 0,
         tempAtkBoost: 0,
         tempDefBoost: 0,
+        equippedCards: [],
       }))
     );
 
@@ -109,6 +117,8 @@ export class DuelMatchSession {
       spellTrapZones: [null, null, null, null, null],
       graveyard: [],
       hasNormalSummonedThisTurn: false,
+      reverseTrapActive: false,
+      fusionCount: 0,
     };
   }
 
@@ -284,7 +294,12 @@ export class DuelMatchSession {
   }
 
   public getEffectiveDefense(cardInstance: CardInstance): number {
-    return calculateEffectiveDefense(cardInstance);
+    const owner = this.player1.monsterZones.some((m) => m?.uid === cardInstance.uid)
+      ? this.player1
+      : this.player2.monsterZones.some((m) => m?.uid === cardInstance.uid)
+        ? this.player2
+        : undefined;
+    return calculateEffectiveDefense(cardInstance, owner);
   }
 
   public canActivateKuriboh(playerId: string): boolean {
@@ -319,6 +334,158 @@ export class DuelMatchSession {
     );
   }
 
+  /**
+   * Attempts a Forbidden Memories-style fusion of 2+ cards from the active player's hand.
+   * No prior hint is exposed; respects the user's turn-summoned no-attack rule.
+   */
+  public fuseCards(
+    handIndices: number[],
+    targetZoneIndex?: number
+  ): { success: boolean; resultCard?: CardInstance; message: string } {
+    if (this.matchState.isGameOver) {
+      return { success: false, message: 'O duelo já terminou.' };
+    }
+    if (this.matchState.phase !== 'MAIN1' && this.matchState.phase !== 'MAIN2') {
+      return { success: false, message: 'Fusões só podem ser realizadas na Fase Principal.' };
+    }
+
+    const player = this.getActivePlayer();
+    const uniqueIndices = [...new Set(handIndices)];
+    if (
+      uniqueIndices.length < 2 ||
+      uniqueIndices.some((i) => i < 0 || i >= player.hand.length)
+    ) {
+      return { success: false, message: 'Selecione ao menos 2 cartas válidas da mão para fundir.' };
+    }
+
+    const zoneIdx =
+      typeof targetZoneIndex === 'number' &&
+      targetZoneIndex >= 0 &&
+      targetZoneIndex < 5 &&
+      player.monsterZones[targetZoneIndex] === null
+        ? targetZoneIndex
+        : player.monsterZones.findIndex((z) => z === null);
+
+    if (zoneIdx === -1) {
+      return { success: false, message: 'Não há zona de monstro livre para invocar a fusão.' };
+    }
+
+    const orderedCards = handIndices.map((i) => player.hand[i]);
+    const outcome = resolveFusionChain(orderedCards.map((c) => c.data));
+
+    if (!outcome.succeeded || !outcome.resultCard) {
+      // Failed fusion in FM style: earlier materials go to graveyard, last card remains in hand
+      const toDiscard = new Set(handIndices.slice(0, -1));
+      const sortedDiscard = [...toDiscard].sort((a, b) => b - a);
+      for (const idx of sortedDiscard) {
+        const [discarded] = player.hand.splice(idx, 1);
+        if (discarded) player.graveyard.push(discarded);
+      }
+      const msg = '💥 A tentativa de fusão falhou! Os materiais anteriores foram para o Cemitério.';
+      this.log(msg);
+      return { success: false, message: msg };
+    }
+
+    // Remove all consumed material cards from hand (descending order)
+    const sortedRemove = [...uniqueIndices].sort((a, b) => b - a);
+    for (const idx of sortedRemove) {
+      const [material] = player.hand.splice(idx, 1);
+      if (material) player.graveyard.push(material);
+    }
+
+    const resultInstance: CardInstance = {
+      uid: `${player.id}_card_${++this.instanceCounter}`,
+      data: outcome.resultCard,
+      position: 'ATTACK',
+      hasAttacked: false,
+      hasChangedPositionThisTurn: false,
+      turnSummoned: this.matchState.currentTurn,
+      monstersDestroyedCount: 0,
+      hasAttackedDirectly: false,
+      hasUsedEffectThisTurn: false,
+      isFaceDown: false,
+      turnSet: 0,
+      tempAtkBoost: 0,
+      tempDefBoost: 0,
+      equippedCards: [],
+    };
+
+    player.monsterZones[zoneIdx] = resultInstance;
+    player.fusionCount = (player.fusionCount ?? 0) + 1;
+
+    const resultName = resultInstance.data.namePt || resultInstance.data.name;
+    const msg = `⚡ FUSÃO! ${player.nickname} fundiu ${orderedCards.length} cartas e invocou ${resultName} (${resultInstance.data.attack}/${resultInstance.data.defense})!`;
+    this.log(msg);
+    return { success: true, resultCard: resultInstance, message: msg };
+  }
+
+  /**
+   * Equips an Equip Spell directly onto a monster on the field without occupying a Spell/Trap zone.
+   */
+  public equipMonster(
+    handIndex: number,
+    targetMonsterUid: string
+  ): { success: boolean; message: string } {
+    if (this.matchState.isGameOver) {
+      return { success: false, message: 'O duelo já terminou.' };
+    }
+    if (this.matchState.phase !== 'MAIN1' && this.matchState.phase !== 'MAIN2') {
+      return { success: false, message: 'Equipamentos só podem ser usados na Fase Principal.' };
+    }
+
+    const player = this.getActivePlayer();
+    const opponent = this.getOpponentPlayer();
+    if (handIndex < 0 || handIndex >= player.hand.length) {
+      return { success: false, message: 'Carta de equipamento inválida.' };
+    }
+
+    const equipCard = player.hand[handIndex];
+    const targetMonster = player.monsterZones.find((m) => m?.uid === targetMonsterUid && !m.isFaceDown);
+    if (!targetMonster) {
+      return { success: false, message: 'Escolha um monstro seu com a face para cima para equipar.' };
+    }
+
+    const equipFm = resolveFMCard(equipCard.data);
+    const monsterFm = resolveFMCard(targetMonster.data);
+    if (equipFm && monsterFm && !isFMEquipCompatible(equipFm.id, monsterFm.id)) {
+      return {
+        success: false,
+        message: `${equipCard.data.namePt || equipCard.data.name} não é compatível com ${targetMonster.data.namePt || targetMonster.data.name}.`,
+      };
+    }
+
+    const bonus = Number(
+      equipCard.data.effectDefinition?.value ?? getFMEquipBonus(equipCard.data.name)
+    );
+
+    player.hand.splice(handIndex, 1);
+    targetMonster.equippedCards = targetMonster.equippedCards ?? [];
+    targetMonster.equippedCards.push({
+      uid: equipCard.uid,
+      id: equipCard.data.id,
+      name: equipCard.data.name,
+      namePt: equipCard.data.namePt,
+      atkBonus: bonus,
+      defBonus: bonus,
+    });
+
+    const reverseTrap = consumeReadyFMReactiveTrap(
+      this.createContext(),
+      opponent,
+      'FM_REVERSE_EQUIP_TRAP'
+    );
+    if (reverseTrap) {
+      player.reverseTrapActive = true;
+      this.log(
+        `🔄 ${reverseTrap.data.namePt || reverseTrap.data.name} disparou! Os bônus de equipamento de ${player.nickname} foram invertidos neste turno!`
+      );
+    }
+
+    const msg = `🛡️ ${equipCard.data.namePt || equipCard.data.name} equipado em ${targetMonster.data.namePt || targetMonster.data.name} (+${bonus} ATK/DEF)!`;
+    this.log(msg);
+    return { success: true, message: msg };
+  }
+
   public surrender(surrenderingPlayerId: string): void {
     const winnerId =
       surrenderingPlayerId === this.player1.id ? this.player2.id : this.player1.id;
@@ -336,6 +503,7 @@ export class DuelMatchSession {
 
     const player = this.getActivePlayer();
     player.hasNormalSummonedThisTurn = false;
+    player.reverseTrapActive = false;
     player.monsterZones.forEach((m) => {
       if (m) {
         m.hasAttacked = false;

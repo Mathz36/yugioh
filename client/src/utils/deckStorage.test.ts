@@ -41,16 +41,18 @@ describe('deckStorage helper (Deck Builder persistence)', () => {
     });
   });
 
-  it('should return the 2 prebuilt decks by default with Yugi as active', () => {
+  it('should return the 3 prebuilt decks by default with Yugi as active', () => {
     // Arrange & Act
     const decks = getAllUserDecks('Yugi');
 
     // Assert
-    expect(decks).toHaveLength(2);
+    expect(decks).toHaveLength(3);
     expect(decks[0].id).toBe('prebuilt-yugi-classic');
     expect(decks[0].isActive).toBe(true);
     expect(decks[1].id).toBe('prebuilt-kaiba-classic');
     expect(decks[1].isActive).toBe(false);
+    expect(decks[2].id).toBe('prebuilt-fm-starter');
+    expect(decks[2].isActive).toBe(false);
   });
 
   it('should allow creating up to 3 custom decks and block the 4th', () => {

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { soundFX, soundtrackManager } from '../../shared/audio';
 import { getUserSettings, SettingsModal, type UserSettings } from '../../shared/settings';
 import {
-  KAIBA_BOT_ICON_ID,
   ProfileModal,
   SummonerAvatar,
   type UserProfileModel,
@@ -18,7 +17,11 @@ import {
   PvPIcon,
   SettingsIcon,
   StarIcon,
+  SwordsIcon,
 } from '../../shared/icons';
+import type { FMDuelistDefinition } from '../../../../src/modules/free-duel/index.js';
+import { syncFMProgressFromSupabase } from '../../utils/fmProgress';
+import { FreeDuelModal } from './FreeDuelModal';
 
 export interface GameMenuProps {
   userId?: string;
@@ -28,7 +31,9 @@ export interface GameMenuProps {
   avatarUrl?: string | null;
   isGuest?: boolean;
   onProfileUpdated?: (profile: UserProfileModel) => void;
-  onPlayVsBot: () => void;
+  onPlayVsBot?: () => void;
+  onPlayFreeDuel?: (duelist: FMDuelistDefinition) => void;
+  onOpenShop?: () => void;
   onOpenDeckBuilder: () => void;
   onLogout: () => void;
 }
@@ -42,12 +47,15 @@ export const GameMenu: React.FC<GameMenuProps> = ({
   isGuest = false,
   onProfileUpdated,
   onPlayVsBot,
+  onPlayFreeDuel,
+  onOpenShop,
   onOpenDeckBuilder,
   onLogout,
 }) => {
   const [settings, setSettings] = useState<UserSettings>(() => getUserSettings(userNickname));
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isFreeDuelOpen, setIsFreeDuelOpen] = useState(false);
 
   useEffect(() => {
     const currentSettings = getUserSettings(userNickname);
@@ -55,11 +63,14 @@ export const GameMenu: React.FC<GameMenuProps> = ({
     soundtrackManager.setMuted(currentSettings.soundMuted);
     soundFX.setMuted(currentSettings.soundMuted);
     soundtrackManager.playMenuMusic();
-  }, [userNickname]);
+    if (!isGuest && userId && userId !== 'guest') {
+      void syncFMProgressFromSupabase(userId, false);
+    }
+  }, [userId, userNickname, isGuest]);
 
   const handleStartDuel = () => {
     soundtrackManager.unlockAudioContext();
-    onPlayVsBot();
+    onPlayVsBot?.();
   };
 
   const handleOpenDeckBuilder = () => {
@@ -116,32 +127,36 @@ export const GameMenu: React.FC<GameMenuProps> = ({
 
         {/* Center: Vertical tactical menu options */}
         <nav aria-label="Menu Principal" className="w-full space-y-[clamp(6px,1.4vh,14px)] my-[clamp(8px,2vh,28px)]">
-          {/* Option 1: Solo Duel (vs Bot - Seto Kaiba) */}
+          {/* Option 1: Free Duel (Primary Mode - 8 Duelists including Seto Kaiba) */}
           <button
-            onClick={handleStartDuel}
+            onClick={() => {
+              soundtrackManager.unlockAudioContext();
+              if (onPlayFreeDuel) {
+                setIsFreeDuelOpen(true);
+              } else {
+                handleStartDuel();
+              }
+            }}
             className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-gradient-to-r from-amber-950/40 via-[#1c1917] to-[#141210] border-2 border-amber-600/80 hover:border-amber-400 shadow-[0_4px_25px_rgba(0,0,0,0.85)] hover:shadow-[0_4px_30px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5 active:scale-[0.99]"
           >
             <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
-              <SummonerAvatar
-                iconId={KAIBA_BOT_ICON_ID}
-                nickname="Seto Kaiba"
-                sizeClassName="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)]"
-                className="group-hover:scale-105 transition-transform"
-              />
+              <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-gradient-to-br from-amber-900/70 via-[#292524] to-[#141210] border-2 border-amber-500/80 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
+                <SwordsIcon className="w-[clamp(18px,3.2vh,26px)] h-[clamp(18px,3.2vh,26px)]" />
+              </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h2 className="text-[clamp(11px,2.1vh,16px)] font-black text-amber-300 group-hover:text-amber-200 font-serif tracking-wide truncate">
-                    {isPt ? 'Duelo Solo (vs Bot)' : 'Solo Duel (vs Bot)'}
+                    Free Duel
                   </h2>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider rounded bg-amber-500 text-stone-950 shrink-0">
                     <BotIcon className="w-2.5 h-2.5" />
-                    <span>KAIBA</span>
+                    <span>{isPt ? '8 DUELISTAS' : '8 DUELISTS'}</span>
                   </span>
                 </div>
                 <p className="text-[clamp(9px,1.45vh,12px)] text-stone-300/80 mt-0.5 leading-snug line-clamp-1">
                   {isPt
-                    ? 'Desafie a IA de Seto Kaiba com seu deck principal ativo.'
-                    : 'Challenge Seto Kaiba AI with your active main deck.'}
+                    ? 'Desafie 8 oponentes clássicos (incluindo Seto Kaiba) e ganhe Star Chips.'
+                    : 'Challenge 8 classic opponents (including Seto Kaiba) and earn Star Chips.'}
                 </p>
               </div>
             </div>
@@ -180,7 +195,42 @@ export const GameMenu: React.FC<GameMenuProps> = ({
             </span>
           </div>
 
-          {/* Option 3: Deck Builder */}
+          {/* Option 3: Card Shop (Star Chips) */}
+          {onOpenShop && (
+            <button
+              onClick={() => {
+                soundtrackManager.unlockAudioContext();
+                onOpenShop();
+              }}
+              className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/90 border border-amber-800/70 hover:border-amber-500 shadow-md hover:shadow-[0_4px_20px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
+            >
+              <div className="flex items-center space-x-[clamp(8px,1.4vw,14px)] min-w-0">
+                <div className="w-[clamp(32px,6.2vh,54px)] h-[clamp(32px,6.2vh,54px)] rounded-xl bg-[#292524] border border-amber-700/60 flex items-center justify-center text-amber-300 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
+                  <StarIcon className="w-[clamp(16px,3vh,24px)] h-[clamp(16px,3vh,24px)]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
+                      {isPt ? 'Loja de Cartas' : 'Card Shop'}
+                    </h2>
+                    <span className="px-1.5 py-0.5 rounded text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider bg-amber-950/90 text-amber-300 border border-amber-700/60 shrink-0">
+                      STAR CHIPS
+                    </span>
+                  </div>
+                  <p className="text-[clamp(9px,1.45vh,12px)] text-stone-300/80 mt-0.5 leading-snug line-clamp-1">
+                    {isPt
+                      ? 'Compre novas cartas com seus Star Chips para liberar no Baú.'
+                      : 'Buy new cards with Star Chips to unlock them in your Chest.'}
+                  </p>
+                </div>
+              </div>
+              <span className="text-amber-400 group-hover:translate-x-1.5 transition-transform pr-0.5 shrink-0">
+                <ChevronRightIcon className="w-[clamp(14px,2.4vh,20px)] h-[clamp(14px,2.4vh,20px)]" />
+              </span>
+            </button>
+          )}
+
+          {/* Option 4: Deck Builder & Chest */}
           <button
             onClick={handleOpenDeckBuilder}
             className="w-full p-[clamp(7px,1.6vh,16px)] rounded-xl sm:rounded-2xl bg-[#1c1917]/90 border border-amber-800/70 hover:border-amber-500 shadow-md hover:shadow-[0_4px_20px_rgba(245,158,11,0.25)] transition-all duration-200 group flex items-center justify-between gap-2 text-left cursor-pointer transform hover:-translate-y-0.5"
@@ -192,7 +242,7 @@ export const GameMenu: React.FC<GameMenuProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h2 className="text-[clamp(11px,2.1vh,16px)] font-bold text-stone-100 group-hover:text-amber-300 font-serif tracking-wide transition-colors truncate">
-                    {isPt ? 'Construtor de Decks' : 'Deck Builder'}
+                    {isPt ? 'Construtor & Baú' : 'Deck Builder & Chest'}
                   </h2>
                   <span className="px-1.5 py-0.5 rounded text-[clamp(7.5px,1.25vh,9px)] font-mono font-black uppercase tracking-wider bg-amber-950/90 text-amber-300 border border-amber-700/60 shrink-0">
                     {isPt ? '3 DECKS' : '3 SLOTS'}
@@ -287,6 +337,29 @@ export const GameMenu: React.FC<GameMenuProps> = ({
           onProfileUpdated?.(updatedProfile);
         }}
       />
+      {/* Free Duel Opponent Selection Modal */}
+      {onPlayFreeDuel && (
+        <FreeDuelModal
+          isOpen={isFreeDuelOpen}
+          userId={userId}
+          userNickname={userNickname}
+          isGuest={isGuest}
+          isPt={isPt}
+          onClose={() => setIsFreeDuelOpen(false)}
+          onStartFreeDuel={(duelist) => {
+            setIsFreeDuelOpen(false);
+            onPlayFreeDuel(duelist);
+          }}
+          onOpenShop={
+            onOpenShop
+              ? () => {
+                  setIsFreeDuelOpen(false);
+                  onOpenShop();
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 };

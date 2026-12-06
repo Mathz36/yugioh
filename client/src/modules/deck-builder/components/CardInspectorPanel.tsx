@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CardData } from '@duel/duel-types';
 import { DeckService } from '@duel/deck-service';
+import { getFusionMaterialsForCard } from '../../../../../src/modules/free-duel/index.js';
 import { Card3DShowcase } from '../../../shared/card-3d';
 import { PlusIcon, ShieldIcon, StarIcon, SwordsIcon } from '../../../shared/icons';
 import { isMonsterType, isSpellType, isTrapType } from '../catalog.utils';
@@ -8,20 +9,39 @@ import { isMonsterType, isSpellType, isTrapType } from '../catalog.utils';
 export interface CardInspectorPanelProps {
   card: CardData;
   isPt: boolean;
-  isPrebuiltDeck: boolean;
-  quantityInDeck: number;
-  totalDeckCards: number;
-  onAddCard: (card: CardData) => void;
+  isPrebuiltDeck?: boolean;
+  quantityInDeck?: number;
+  totalDeckCards?: number;
+  onAddCard?: (card: CardData) => void;
+  /** Optional custom top-right badge (e.g. "Baú: 2" in CardShop). Defaults to "${quantityInDeck}/3". */
+  badgeText?: string;
+  /** Optional custom CTA button (used by CardShop for Buy action). */
+  actionLabel?: string;
+  actionDisabled?: boolean;
+  onAction?: () => void;
+  /** Optional override for the 3D card preview width/max-width classes. */
+  previewSizeClassName?: string;
+  /** Optional override for the description container max-height. */
+  descriptionMaxHeightClassName?: string;
 }
 
 export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
   card,
   isPt,
-  isPrebuiltDeck,
-  quantityInDeck,
-  totalDeckCards,
+  isPrebuiltDeck = false,
+  quantityInDeck = 0,
+  totalDeckCards = 0,
   onAddCard,
-}) => (
+  badgeText,
+  actionLabel,
+  actionDisabled = false,
+  onAction,
+  previewSizeClassName = 'w-[62%] max-w-[176px]',
+  descriptionMaxHeightClassName = 'max-h-24',
+}) => {
+  const fusionMaterials = getFusionMaterialsForCard(card);
+
+  return (
   <div className="mt-3 pt-3 border-t border-amber-900/50 bg-[#141210]/95 rounded-2xl p-3.5 border border-amber-900/60 shadow-2xl flex flex-col gap-2.5">
     <div className="flex items-center justify-between pb-1 border-b border-amber-900/40">
       <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-black flex items-center gap-1">
@@ -34,10 +54,10 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
       )}
     </div>
 
-    <div className="relative group mx-auto w-[62%] max-w-[176px] aspect-[2/2.8] rounded-xl border-2 border-amber-600/80 shadow-[0_4px_25px_rgba(0,0,0,0.9)] overflow-hidden bg-[#1c1917]">
+    <div className={`relative group mx-auto ${previewSizeClassName} aspect-[2/2.8] rounded-xl border-2 border-amber-600/80 shadow-[0_4px_25px_rgba(0,0,0,0.9)] overflow-hidden bg-[#1c1917]`}>
       <Card3DShowcase card={card} languagePt={isPt} className="w-full h-full" />
       <div className="pointer-events-none absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#141210]/95 border border-amber-500 text-amber-300 font-mono font-black text-[9px] shadow">
-        {quantityInDeck}/3
+        {badgeText ?? `${quantityInDeck}/3`}
       </div>
     </div>
 
@@ -105,33 +125,71 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
       </div>
     )}
 
-    <div className="bg-[#1c1917] rounded-xl p-2.5 border border-amber-950/60 max-h-24 overflow-y-auto">
+    {fusionMaterials && fusionMaterials.canonicalMaterials.length > 0 && (
+      <div className="bg-purple-950/65 rounded-xl p-2 border border-purple-600/70 space-y-1">
+        <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-purple-300">
+          {isPt ? 'Materiais de Fusão' : 'Fusion Materials'}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {fusionMaterials.canonicalMaterials.map((mat, idx) => (
+            <React.Fragment key={`${mat}-${idx}`}>
+              {idx > 0 && (
+                <span className="text-[10px] font-mono font-black text-purple-400">+</span>
+              )}
+              <span className="px-1.5 py-0.5 rounded bg-[#141210]/90 border border-purple-700/70 text-[10px] font-mono font-bold text-purple-100">
+                {mat}
+              </span>
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+    )}
+
+    <div className={`bg-[#1c1917] rounded-xl p-2.5 border border-amber-950/60 ${descriptionMaxHeightClassName} overflow-y-auto`}>
       <p className="text-[10px] sm:text-[11px] text-stone-300 leading-relaxed font-sans">
         {isPt ? card.descriptionPt || card.description : card.description}
       </p>
     </div>
 
-    {!isPrebuiltDeck && (
+    {actionLabel && onAction ? (
       <button
-        onClick={() => onAddCard(card)}
-        disabled={quantityInDeck >= DeckService.MAX_COPIES_PER_CARD || totalDeckCards >= 60}
-        className={`py-1.5 rounded-xl font-mono font-black text-xs uppercase tracking-wider border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-          quantityInDeck >= DeckService.MAX_COPIES_PER_CARD || totalDeckCards >= 60
+        type="button"
+        onClick={onAction}
+        disabled={actionDisabled}
+        className={`py-1.5 rounded-xl font-mono font-black text-xs uppercase tracking-wider border flex items-center justify-center gap-1.5 transition-all ${
+          actionDisabled
             ? 'bg-[#1c1917] border-stone-800 text-stone-600 cursor-not-allowed'
-            : 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 border-amber-300 shadow-md'
+            : 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 border-amber-300 shadow-md cursor-pointer'
         }`}
       >
-        <PlusIcon className="w-3.5 h-3.5" />
-        <span>
-          {quantityInDeck >= DeckService.MAX_COPIES_PER_CARD
-            ? isPt
-              ? 'LIMITE 3/3 ATINGIDO'
-              : 'MAX 3/3 REACHED'
-            : isPt
-            ? 'ADICIONAR AO DECK (+1)'
-            : 'ADD TO DECK (+1)'}
-        </span>
+        <StarIcon className="w-3.5 h-3.5" />
+        <span>{actionLabel}</span>
       </button>
+    ) : (
+      !isPrebuiltDeck &&
+      onAddCard && (
+        <button
+          onClick={() => onAddCard(card)}
+          disabled={quantityInDeck >= DeckService.MAX_COPIES_PER_CARD || totalDeckCards >= 60}
+          className={`py-1.5 rounded-xl font-mono font-black text-xs uppercase tracking-wider border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            quantityInDeck >= DeckService.MAX_COPIES_PER_CARD || totalDeckCards >= 60
+              ? 'bg-[#1c1917] border-stone-800 text-stone-600 cursor-not-allowed'
+              : 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 border-amber-300 shadow-md'
+          }`}
+        >
+          <PlusIcon className="w-3.5 h-3.5" />
+          <span>
+            {quantityInDeck >= DeckService.MAX_COPIES_PER_CARD
+              ? isPt
+                ? 'LIMITE 3/3 ATINGIDO'
+                : 'MAX 3/3 REACHED'
+              : isPt
+              ? 'ADICIONAR AO DECK (+1)'
+              : 'ADD TO DECK (+1)'}
+          </span>
+        </button>
+      )
     )}
   </div>
-);
+  );
+};

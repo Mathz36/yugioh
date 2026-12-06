@@ -32,6 +32,7 @@ export function resetFieldTransientState(card: CardInstance): void {
   card.isFaceDown = false;
   card.tempAtkBoost = 0;
   card.tempDefBoost = 0;
+  card.equippedCards = [];
 }
 
 /**

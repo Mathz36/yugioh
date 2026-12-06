@@ -10,4 +10,4 @@ bin/
 *.pem
 *.key
 *.cert
-
+client/public/fm-portraits/

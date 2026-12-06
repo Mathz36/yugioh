@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRightIcon, SwordsIcon } from '../../../shared/icons';
+import { BoltIcon, ChevronRightIcon, SwordsIcon } from '../../../shared/icons';
 import { formatPhaseName } from '../playmat.helpers';
 
 export interface TacticalPhasePanelProps {
@@ -9,6 +9,12 @@ export interface TacticalPhasePanelProps {
   isPlayerTurn: boolean;
   isBotReacting: boolean;
   languagePt: boolean;
+  canFuse?: boolean;
+  isFusionMode?: boolean;
+  fusionSelectedCount?: number;
+  onToggleFusionMode?: () => void;
+  onConfirmFusion?: () => void;
+  onCancelFusion?: () => void;
   onNextPhase: () => void;
   onEndTurn: () => void;
 }
@@ -20,6 +26,12 @@ export const TacticalPhasePanel: React.FC<TacticalPhasePanelProps> = ({
   isPlayerTurn,
   isBotReacting,
   languagePt,
+  canFuse = false,
+  isFusionMode = false,
+  fusionSelectedCount = 0,
+  onToggleFusionMode,
+  onConfirmFusion,
+  onCancelFusion,
   onNextPhase,
   onEndTurn,
 }) => (
@@ -59,6 +71,38 @@ export const TacticalPhasePanel: React.FC<TacticalPhasePanelProps> = ({
     </div>
 
     <div className="flex flex-col gap-[clamp(4px,0.9vh,8px)]">
+      {isFusionMode ? (
+        <>
+          <button
+            onClick={onConfirmFusion}
+            disabled={fusionSelectedCount < 2}
+            className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-purple-700 hover:bg-purple-600 disabled:opacity-40 text-white font-serif font-bold text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-purple-400/80 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
+          >
+            <BoltIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] shrink-0" />
+            <span className="truncate">
+              {languagePt ? `Fundir (${fusionSelectedCount})` : `Fuse (${fusionSelectedCount})`}
+            </span>
+          </button>
+          <button
+            onClick={onCancelFusion}
+            className="w-full py-[clamp(4px,0.9vh,6px)] px-2 rounded-lg bg-[#292524] hover:bg-[#38322e] text-stone-300 font-mono font-bold text-[clamp(8px,1.3vh,10.5px)] uppercase border border-stone-700 transition-colors cursor-pointer"
+          >
+            {languagePt ? 'Cancelar' : 'Cancel'}
+          </button>
+        </>
+      ) : (
+        onToggleFusionMode && (
+          <button
+            onClick={onToggleFusionMode}
+            disabled={!isPlayerTurn || isGameOver || !canFuse}
+            className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-[#292524] hover:bg-purple-950/80 disabled:opacity-35 text-purple-200 font-serif font-bold text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-purple-700/70 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
+          >
+            <BoltIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] text-purple-400 shrink-0" />
+            <span className="truncate">{languagePt ? 'Fundir' : 'Fuse'}</span>
+          </button>
+        )
+      )}
+
       <button
         onClick={onNextPhase}
         disabled={!isPlayerTurn || isGameOver || phase === 'BATTLE'}

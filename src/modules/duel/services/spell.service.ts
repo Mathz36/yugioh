@@ -1,4 +1,5 @@
 import { ACTION_HANDLERS } from '../../effects/index.js';
+import { consumeReadyFMReactiveTrap } from '../../free-duel/fm-traps.js';
 import type { CardInstance, DuelSessionContext } from '../duel.types.js';
 
 /**
@@ -81,6 +82,29 @@ export function executeActivateSpell(
       ctx.log('O oponente não controla monstros com a face para cima para destruir.');
       return false;
     }
+  } else if (action === 'DESTROY_ALL_OPPONENT_SPELL_TRAPS') {
+    if (!opponent.spellTrapZones.some((st) => st !== null)) {
+      ctx.log('O oponente não possui Cartas Mágicas ou Armadilhas no campo.');
+      return false;
+    }
+  } else if (action === 'DESTROY_OPPONENT_MONSTERS_ATK_MIN') {
+    const minAtk = Number(effectDef?.minAtk ?? 1500);
+    const hasMatch = opponent.monsterZones.some(
+      (m) => m !== null && ctx.getEffectiveAttack(m, opponent, player) >= minAtk
+    );
+    if (!hasMatch) {
+      ctx.log(`O oponente não controla monstros com ATK >= ${minAtk}.`);
+      return false;
+    }
+  } else if (action === 'DESTROY_MONSTERS_BY_RACE') {
+    const race = String(effectDef?.race ?? '').toLowerCase();
+    const hasRace =
+      player.monsterZones.some((m) => (m?.data.race ?? '').toLowerCase() === race) ||
+      opponent.monsterZones.some((m) => (m?.data.race ?? '').toLowerCase() === race);
+    if (!hasRace) {
+      ctx.log(`Não há monstros do tipo ${effectDef?.race} no campo.`);
+      return false;
+    }
   } else if (action === 'DESTROY_SPELL_TRAP') {
     const oppSpellTraps = opponent.spellTrapZones.filter(
       (st): st is CardInstance => st !== null
@@ -154,25 +178,79 @@ export function executeActivateSpell(
       (c, own, opp) => ctx.getEffectiveAttack(c, own, opp)
     );
   } else if (action === 'GAIN_LP') {
-    ACTION_HANDLERS.GAIN_LP({
-      cardInstance,
-      player,
-      opponent,
-      logFn: (msg) => ctx.log(msg),
-    });
-  } else if (action === 'INFLICT_DAMAGE') {
-    ACTION_HANDLERS.INFLICT_DAMAGE({
-      cardInstance,
-      player,
-      opponent,
-      logFn: (msg) => ctx.log(msg),
-    });
-    if (opponent.lifePoints <= 0) {
-      ctx.declareGameOver(
-        player.id,
-        `Os Pontos de Vida de ${opponent.nickname} chegaram a 0!`
+    const simochi = consumeReadyFMReactiveTrap(ctx, opponent, 'FM_REVERSE_HEAL_TRAP');
+    if (simochi) {
+      const amount = Math.max(0, Number(effectDef?.value ?? 0));
+      player.lifePoints = Math.max(0, player.lifePoints - amount);
+      ctx.log(
+        `😈 ${simochi.data.namePt || simochi.data.name} disparou! A cura de ${amount} LP virou ${amount} de dano contra ${player.nickname}!`
       );
+      if (player.lifePoints <= 0) {
+        ctx.declareGameOver(
+          opponent.id,
+          `Os Pontos de Vida de ${player.nickname} chegaram a 0!`
+        );
+      }
+    } else {
+      ACTION_HANDLERS.GAIN_LP({
+        cardInstance,
+        player,
+        opponent,
+        logFn: (msg) => ctx.log(msg),
+      });
     }
+  } else if (action === 'INFLICT_DAMAGE') {
+    const goblinFan = consumeReadyFMReactiveTrap(ctx, opponent, 'FM_REFLECT_BURN_TRAP');
+    if (goblinFan) {
+      const amount = Math.max(0, Number(effectDef?.value ?? 0));
+      player.lifePoints = Math.max(0, player.lifePoints - amount);
+      ctx.log(
+        `🌀 ${goblinFan.data.namePt || goblinFan.data.name} disparou! O dano de ${amount} foi refletido para ${player.nickname}!`
+      );
+      if (player.lifePoints <= 0) {
+        ctx.declareGameOver(
+          opponent.id,
+          `Os Pontos de Vida de ${player.nickname} chegaram a 0!`
+        );
+      }
+    } else {
+      ACTION_HANDLERS.INFLICT_DAMAGE({
+        cardInstance,
+        player,
+        opponent,
+        logFn: (msg) => ctx.log(msg),
+      });
+      if (opponent.lifePoints <= 0) {
+        ctx.declareGameOver(
+          player.id,
+          `Os Pontos de Vida de ${opponent.nickname} chegaram a 0!`
+        );
+      }
+    }
+  } else if (action === 'DESTROY_ALL_OPPONENT_SPELL_TRAPS') {
+    ACTION_HANDLERS.DESTROY_ALL_OPPONENT_SPELL_TRAPS({
+      cardInstance,
+      player,
+      opponent,
+      logFn: (msg) => ctx.log(msg),
+    });
+  } else if (action === 'DESTROY_OPPONENT_MONSTERS_ATK_MIN') {
+    ACTION_HANDLERS.DESTROY_OPPONENT_MONSTERS_ATK_MIN(
+      {
+        cardInstance,
+        player,
+        opponent,
+        logFn: (msg) => ctx.log(msg),
+      },
+      (c, own, opp) => ctx.getEffectiveAttack(c, own, opp)
+    );
+  } else if (action === 'DESTROY_MONSTERS_BY_RACE') {
+    ACTION_HANDLERS.DESTROY_MONSTERS_BY_RACE({
+      cardInstance,
+      player,
+      opponent,
+      logFn: (msg) => ctx.log(msg),
+    });
   } else if (action === 'DESTROY_SPELL_TRAP') {
     ACTION_HANDLERS.DESTROY_SPELL_TRAP({
       cardInstance,

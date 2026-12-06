@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import {
+  generateDuelistDeck,
+  type FMDuelistDefinition,
+} from '../../src/modules/free-duel/index.js';
 import { AuthModal, PasswordRecoveryModal, useAuthSession } from './modules/auth';
-import { DeckBuilder, getActiveDeckForDuel } from './modules/deck-builder';
+import {
+  DeckBuilder,
+  getActiveDeckForDuel,
+  getCatalogWithChestCards,
+} from './modules/deck-builder';
+import { CardShop } from './modules/shop';
 import { Playmat } from './modules/duel-arena';
 import {
   ErrorBoundary,
@@ -19,6 +28,10 @@ export type { UserSession, AppView };
 
 export const App: React.FC = () => {
   const [hwStatus, setHwStatus] = useState<HardwareAccelerationStatus | null>(null);
+  const [freeDuelConfig, setFreeDuelConfig] = useState<{
+    duelist: FMDuelistDefinition;
+    deck: ReturnType<typeof generateDuelistDeck>;
+  } | null>(null);
   const {
     currentUser,
     currentView,
@@ -89,9 +102,30 @@ export const App: React.FC = () => {
             avatarUrl={currentUser.avatarUrl}
             isGuest={currentUser.isGuest}
             onProfileUpdated={handleProfileUpdated}
-            onPlayVsBot={() => setCurrentView('DUEL_BOT')}
+            onPlayVsBot={() => {
+              setFreeDuelConfig(null);
+              setCurrentView('DUEL_BOT');
+            }}
+            onPlayFreeDuel={(duelist) => {
+              const progressScope = !currentUser.isGuest ? currentUser.id : undefined;
+              const catalog = getCatalogWithChestCards(progressScope, currentUser.isGuest);
+              const deck = generateDuelistDeck(duelist, Date.now(), 40, catalog);
+              setFreeDuelConfig({ duelist, deck });
+              setCurrentView('DUEL_BOT');
+            }}
+            onOpenShop={() => setCurrentView('SHOP')}
             onOpenDeckBuilder={() => setCurrentView('DECK_BUILDER')}
             onLogout={handleLogout}
+          />
+        )}
+
+        {currentView === 'SHOP' && currentUser && (
+          <CardShop
+            userId={currentUser.id}
+            userNickname={currentUser.nickname}
+            isGuest={currentUser.isGuest}
+            onBackToMenu={() => setCurrentView('MENU')}
+            onOpenDeckBuilder={() => setCurrentView('DECK_BUILDER')}
           />
         )}
 
@@ -99,18 +133,28 @@ export const App: React.FC = () => {
           <DeckBuilder
             userNickname={currentUser.nickname}
             userId={currentUser.id}
+            isGuest={currentUser.isGuest}
             onBackToMenu={() => setCurrentView('MENU')}
+            onOpenShop={() => setCurrentView('SHOP')}
           />
         )}
 
         {currentView === 'DUEL_BOT' && currentUser && (
           <Playmat
+            playerUserId={currentUser.id}
             playerNickname={currentUser.nickname}
+            isGuest={currentUser.isGuest}
             playerSummonerIconId={currentUser.summonerIconId}
             playerAvatarUrl={currentUser.avatarUrl}
             playerDeck={activeDeckData?.cards}
             playerDeckName={activeDeckData?.deckName}
-            onExitToMenu={() => setCurrentView('MENU')}
+            opponentName={freeDuelConfig?.duelist.name}
+            opponentDeck={freeDuelConfig?.deck}
+            freeDuelOpponentId={freeDuelConfig?.duelist.id}
+            onExitToMenu={() => {
+              setFreeDuelConfig(null);
+              setCurrentView('MENU');
+            }}
             onHardwareError={(reason) =>
               setHwStatus({ supported: false, backend: 'NONE', reason })
             }

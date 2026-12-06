@@ -307,6 +307,25 @@ export const PlaymatCardInspector: React.FC<PlaymatCardInspectorProps> = ({
                   </div>
                 )}
 
+                {!isSpellOrTrap && inspectedCard.equippedCards && inspectedCard.equippedCards.length > 0 && (
+                  <div className="px-2 py-1.5 rounded-lg bg-cyan-950/75 border border-cyan-600/70 text-cyan-200 text-[10px] font-mono space-y-0.5 shrink-0">
+                    <div className="font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1">
+                      <ShieldIcon className="w-3 h-3 text-cyan-400" />
+                      <span>
+                        {languagePt
+                          ? `Equipado (${inspectedCard.equippedCards.length})`
+                          : `Equipped (${inspectedCard.equippedCards.length})`}
+                      </span>
+                    </div>
+                    {inspectedCard.equippedCards.map((eq) => (
+                      <div key={eq.uid} className="flex items-center justify-between text-[9.5px] text-cyan-100/90">
+                        <span className="truncate">{eq.namePt || eq.name}</span>
+                        <span className="text-emerald-300 font-bold shrink-0">+{eq.atkBonus}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="bg-[#0f0d0b]/95 p-[clamp(8px,1.4vh,12px)] rounded-lg border border-amber-950/80 text-left flex flex-col justify-between gap-2 shadow-inner">
                   <div>
                     <div className="text-[clamp(9.5px,1.5vh,12px)] font-bold text-amber-300 mb-1 font-mono">

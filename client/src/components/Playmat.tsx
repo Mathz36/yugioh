@@ -3,6 +3,12 @@ import { DuelMatchSession } from '@duel/duel-match-session';
 import { createKaibaDeck } from '@duel/starter-decks';
 import { CardData, CardInstance } from '@duel/duel-types';
 import { DuelBot, BOT_ACTION_DELAY_MS } from '@duel/duel-bot';
+import {
+  computeDuelRank,
+  type FMRankResult,
+} from '../../../src/modules/free-duel/index.js';
+import { recordFreeDuelOutcome } from '../utils/fmProgress';
+import { getFreeDuelSignatureArtUrl } from '../modules/menu/FMDuelistPortrait';
 import type { SpellTrapNotificationPayload } from '../modules/duel-arena/effectNotifications';
 import { soundFX } from '../shared/audio';
 import { soundtrackManager } from '../shared/audio';
@@ -46,10 +52,15 @@ import { createCombatHandlers } from '../modules/duel-arena/handlers/combat.hand
 export type { PlaymatProps, ActionBanner, PriorityPrompt };
 
 export const Playmat: React.FC<PlaymatProps> = ({
+  playerUserId,
   playerNickname = 'Yugi Muto',
+  isGuest = false,
   playerSummonerIconId = null,
   playerAvatarUrl = null,
   playerDeck,
+  opponentName,
+  opponentDeck,
+  freeDuelOpponentId,
   onExitToMenu,
   onHardwareError,
 }) => {
@@ -60,14 +71,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
     return getActiveDeckForDuel(playerNickname).cards;
   };
 
+  const resolveOpponentDeck = (): CardData[] =>
+    opponentDeck && opponentDeck.length >= 5 ? opponentDeck : createKaibaDeck();
+
   const [session, setSession] = useState<DuelMatchSession>(() => {
     return new DuelMatchSession(
       playerNickname,
       resolvePlayerDeck(),
-      'Seto Kaiba (Bot)',
-      createKaibaDeck()
+      opponentName || 'Seto Kaiba (Bot)',
+      resolveOpponentDeck()
     );
   });
+
+  const [isFusionMode, setIsFusionMode] = useState(false);
+  const [fusionHandIndices, setFusionHandIndices] = useState<number[]>([]);
+  const [pendingEquipHandIdx, setPendingEquipHandIdx] = useState<number | null>(null);
+  const [freeDuelRankResult, setFreeDuelRankResult] = useState<FMRankResult | null>(null);
+  const freeDuelRecordedRef = useRef(false);
 
   // Referências DOM para cálculo do vetor direcional de ataque (Lunge)
   const playerZoneRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -529,6 +549,16 @@ export const Playmat: React.FC<PlaymatProps> = ({
     setIsBotReacting(false);
     setActionBanner(null);
     session.surrender(p1.id);
+    if (
+      freeDuelOpponentId &&
+      !freeDuelRecordedRef.current &&
+      !isGuest &&
+      playerUserId &&
+      playerUserId !== 'guest'
+    ) {
+      freeDuelRecordedRef.current = true;
+      recordFreeDuelOutcome(playerUserId, freeDuelOpponentId, false, undefined, { isGuest: false });
+    }
     setShowSurrenderModal(false);
     forceUpdate();
     if (onExitToMenu) {
@@ -545,10 +575,15 @@ export const Playmat: React.FC<PlaymatProps> = ({
       new DuelMatchSession(
         playerNickname,
         resolvePlayerDeck(),
-        'Seto Kaiba (Bot)',
-        createKaibaDeck()
+        opponentName || 'Seto Kaiba (Bot)',
+        resolveOpponentDeck()
       )
     );
+    setIsFusionMode(false);
+    setFusionHandIndices([]);
+    setPendingEquipHandIdx(null);
+    setFreeDuelRankResult(null);
+    freeDuelRecordedRef.current = false;
     setSelectedHandCardUid(null);
     setSelectedAttackerZone(null);
     setPendingSummonZone(null);
@@ -603,6 +638,17 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const handleArena3DZoneClick = (isPlayer: boolean, zoneType: 'MONSTER' | 'SPELL_TRAP', index: number) => {
     if (isPlayer) {
       if (zoneType === 'MONSTER') {
+        if (pendingEquipHandIdx !== null) {
+          const target = p1.monsterZones[index];
+          if (target && !target.isFaceDown) {
+            const res = session.equipMonster(pendingEquipHandIdx, target.uid);
+            setToastMessage(res.message);
+            setPendingEquipHandIdx(null);
+            forceUpdate();
+            return;
+          }
+          setPendingEquipHandIdx(null);
+        }
         handlePlayerMonsterZoneClick(index);
       } else {
         handlePlayerSpellTrapZoneClick(index);
@@ -625,6 +671,82 @@ export const Playmat: React.FC<PlaymatProps> = ({
       setInspectedCard(card);
     }
   };
+
+  const handleHandCardClickWithFusionAndEquip = (card: CardInstance) => {
+    setInspectedCard(card);
+    if (isFusionMode) {
+      const idx = p1.hand.findIndex((c) => c.uid === card.uid);
+      if (idx === -1) return;
+      setFusionHandIndices((prev) =>
+        prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+      );
+      return;
+    }
+
+    if (
+      isPlayerTurn &&
+      (match.phase === 'MAIN1' || match.phase === 'MAIN2') &&
+      card.data.effectDefinition?.action === 'EQUIP_MONSTER'
+    ) {
+      const idx = p1.hand.findIndex((c) => c.uid === card.uid);
+      if (idx !== -1 && p1.monsterZones.some((m) => m !== null && !m.isFaceDown)) {
+        setPendingEquipHandIdx(idx);
+        setToastMessage(
+          languagePt
+            ? 'Clique em um monstro seu no campo para equipar!'
+            : 'Click one of your face-up monsters to equip!'
+        );
+        return;
+      }
+    }
+
+    handleSelectHandCard(card);
+  };
+
+  const handleConfirmFusion = () => {
+    const res = session.fuseCards(fusionHandIndices);
+    setToastMessage(res.message);
+    setIsFusionMode(false);
+    setFusionHandIndices([]);
+    forceUpdate();
+  };
+
+  useEffect(() => {
+    if (!freeDuelOpponentId || !match.isGameOver || freeDuelRecordedRef.current) return;
+    freeDuelRecordedRef.current = true;
+    const isGuestAccount = isGuest || !playerUserId || playerUserId === 'guest';
+    if (isGuestAccount) {
+      setFreeDuelRankResult(null);
+      return;
+    }
+    const won = match.winnerPlayerId === p1.id;
+    const rank = won
+      ? computeDuelRank({
+          turns: match.currentTurn,
+          effectiveAttacks: Math.max(1, p1.monsterZones.filter(Boolean).length),
+          defensiveWins: 0,
+          faceDownPlays: 0,
+          fusions: p1.fusionCount ?? 0,
+          equips: p1.monsterZones.reduce((sum, m) => sum + (m?.equippedCards?.length ?? 0), 0),
+          pureMagics: 0,
+          triggeredTraps: 0,
+          remainingCards: p1.deck.length,
+          remainingLifePoints: p1.lifePoints,
+          victory: /deck\s*out/i.test(match.winReason || '') ? 'DECK_OUT' : 'LIFE_POINTS',
+        })
+      : undefined;
+    recordFreeDuelOutcome(playerUserId, freeDuelOpponentId, won, rank, { isGuest: false });
+    if (rank) setFreeDuelRankResult(rank);
+  }, [
+    freeDuelOpponentId,
+    match.isGameOver,
+    match.winnerPlayerId,
+    match.currentTurn,
+    match.winReason,
+    p1,
+    playerUserId,
+    isGuest,
+  ]);
 
   const resolvedFieldVfx =
     transientFieldVfx ||
@@ -657,7 +779,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
           playerHand={[...p1.hand]}
           opponentHandCount={p2.hand.length}
           selectedHandCardUid={selectedHandCardUid}
-          onHandCardClick={handleSelectHandCard}
+          onHandCardClick={handleHandCardClickWithFusionAndEquip}
           playerDeckCount={p1.deck.length}
           playerGraveyardCount={p1.graveyard.length}
           opponentDeckCount={p2.deck.length}
@@ -697,7 +819,14 @@ export const Playmat: React.FC<PlaymatProps> = ({
         playerAvatarUrl={playerAvatarUrl}
         opponentNickname={p2.nickname}
         opponentLifePoints={p2.lifePoints}
-        opponentAvatarUrl={opponentAvatarUrl}
+        opponentSummonerIconId={
+          freeDuelOpponentId && freeDuelOpponentId !== 'seto' ? null : KAIBA_BOT_ICON_ID
+        }
+        opponentAvatarUrl={
+          freeDuelOpponentId && freeDuelOpponentId !== 'seto'
+            ? getFreeDuelSignatureArtUrl(freeDuelOpponentId)
+            : opponentAvatarUrl
+        }
         wabokuActiveForPlayerId={session.isWabokuActiveForPlayerId ?? null}
         targetHitZone={targetHitZone}
         floatingHeal={floatingHeal}
@@ -729,6 +858,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
         isPlayerTurn={isPlayerTurn}
         isBotReacting={isBotReacting}
         languagePt={languagePt}
+        canFuse={
+          (match.phase === 'MAIN1' || match.phase === 'MAIN2') &&
+          p1.hand.length >= 2 &&
+          p1.monsterZones.some((z) => z === null)
+        }
+        isFusionMode={isFusionMode}
+        fusionSelectedCount={fusionHandIndices.length}
+        onToggleFusionMode={() => {
+          setIsFusionMode(true);
+          setFusionHandIndices([]);
+          setSelectedHandCardUid(null);
+        }}
+        onConfirmFusion={handleConfirmFusion}
+        onCancelFusion={() => {
+          setIsFusionMode(false);
+          setFusionHandIndices([]);
+        }}
         onNextPhase={handleNextPhase}
         onEndTurn={handleEndTurn}
       />
@@ -782,6 +928,9 @@ export const Playmat: React.FC<PlaymatProps> = ({
         player1Id={p1.id}
         winReason={match.winReason ?? null}
         languagePt={languagePt}
+        opponentNickname={p2.nickname}
+        freeDuelRankResult={freeDuelRankResult}
+        isGuestFreeDuel={Boolean(freeDuelOpponentId && (isGuest || !playerUserId || playerUserId === 'guest'))}
         onCloseSummonModal={() => setSummonChoiceModal(null)}
         onExecuteSummon={executeSummon}
         onCloseSpellModal={() => setSpellChoiceModal(null)}

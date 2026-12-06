@@ -1,4 +1,4 @@
-import type { CardInstance } from '../../../duel/duel-types.js';
+import type { CardInstance, PlayerDuelState } from '../../duel/duel.types.js';
 import type {
   ActionExecutionContext,
   CoinTossClearResult,
@@ -402,6 +402,103 @@ export function handleTriggerMirrorForce(
   } else {
     logFn?.(`🪤 ${cardName} foi ativado, mas não havia monstros em Posição de Ataque para destruir.`);
   }
+
+  return { destroyedCardUids, destroyedNames };
+}
+
+/**
+ * DESTROY_ALL_OPPONENT_SPELL_TRAPS: Destroys all Spell/Trap cards on the opponent's field (e.g. Harpie's Feather Duster).
+ */
+export function handleDestroyAllOpponentSpellTraps(
+  context: ActionExecutionContext
+): { destroyedCardUids: string[]; destroyedNames: string[] } {
+  const { cardInstance, opponent, logFn } = context;
+  const cardName = cardInstance.data.namePt || cardInstance.data.name;
+  const destroyedCardUids: string[] = [];
+  const destroyedNames: string[] = [];
+
+  for (let i = 0; i < opponent.spellTrapZones.length; i++) {
+    const st = opponent.spellTrapZones[i];
+    if (!st) continue;
+    opponent.spellTrapZones[i] = null;
+    st.isFaceDown = false;
+    opponent.graveyard.push(st);
+    const targetName = st.data.namePt || st.data.name;
+    destroyedCardUids.push(st.uid);
+    destroyedNames.push(targetName);
+  }
+
+  if (destroyedCardUids.length > 0) {
+    logFn?.(`🌪️ ${cardName} varreu todas as Magias e Armadilhas do oponente (${destroyedNames.join(', ')})!`);
+  } else {
+    logFn?.(`🌪️ ${cardName} foi ativada, mas o oponente não tinha Magias ou Armadilhas no campo.`);
+  }
+
+  return { destroyedCardUids, destroyedNames };
+}
+
+/**
+ * DESTROY_OPPONENT_MONSTERS_ATK_MIN: Destroys all opponent monsters with effective ATK >= minAtk (e.g. Crush Card).
+ */
+export function handleDestroyOpponentMonstersAtkMin(
+  context: ActionExecutionContext,
+  getEffectiveAtk: (card: CardInstance, owner: PlayerDuelState, opponent: PlayerDuelState) => number
+): { destroyedCardUids: string[]; destroyedNames: string[] } {
+  const { cardInstance, player, opponent, logFn } = context;
+  const cardName = cardInstance.data.namePt || cardInstance.data.name;
+  const minAtk = Number(cardInstance.data.effectDefinition?.minAtk ?? 1500);
+  const destroyedCardUids: string[] = [];
+  const destroyedNames: string[] = [];
+
+  for (let i = 0; i < opponent.monsterZones.length; i++) {
+    const monster = opponent.monsterZones[i];
+    if (!monster) continue;
+    if (getEffectiveAtk(monster, opponent, player) >= minAtk) {
+      opponent.monsterZones[i] = null;
+      resetFieldTransientState(monster);
+      opponent.graveyard.push(monster);
+      const targetName = monster.data.namePt || monster.data.name;
+      destroyedCardUids.push(monster.uid);
+      destroyedNames.push(targetName);
+      logFn?.(`💀 ${cardName} destruiu ${targetName} (ATK >= ${minAtk})!`);
+    }
+  }
+
+  return { destroyedCardUids, destroyedNames };
+}
+
+/**
+ * DESTROY_MONSTERS_BY_RACE: Destroys all monsters of a specific race on both fields (e.g. Dragon Capture Jar, Warrior Elimination).
+ */
+export function handleDestroyMonstersByRace(
+  context: ActionExecutionContext
+): { destroyedCardUids: string[]; destroyedNames: string[] } {
+  const { cardInstance, player, opponent, logFn } = context;
+  const cardName = cardInstance.data.namePt || cardInstance.data.name;
+  const targetRace = String(cardInstance.data.effectDefinition?.race ?? '').toLowerCase();
+  const destroyedCardUids: string[] = [];
+  const destroyedNames: string[] = [];
+
+  if (!targetRace) return { destroyedCardUids, destroyedNames };
+
+  const sweepField = (owner: PlayerDuelState) => {
+    for (let i = 0; i < owner.monsterZones.length; i++) {
+      const monster = owner.monsterZones[i];
+      if (!monster) continue;
+      if ((monster.data.race ?? '').toLowerCase() === targetRace) {
+        owner.monsterZones[i] = null;
+        resetFieldTransientState(monster);
+        owner.graveyard.push(monster);
+        const targetName = monster.data.namePt || monster.data.name;
+        destroyedCardUids.push(monster.uid);
+        destroyedNames.push(targetName);
+        logFn?.(`💥 ${cardName} destruiu ${targetName} (${monster.data.race})!`);
+      }
+    }
+  };
+
+  sweepField(opponent);
+  sweepField(player);
 
   return { destroyedCardUids, destroyedNames };
 }

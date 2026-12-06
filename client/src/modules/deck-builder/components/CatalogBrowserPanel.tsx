@@ -10,14 +10,20 @@ import {
 } from '../../../shared/icons';
 import {
   type CardFilterType,
+  type CardLevelFilter,
+  type CardSortOption,
+  isFusionCard,
   isMonsterType,
   isSpellType,
 } from '../catalog.utils';
+import { getCardBackDataUrl } from '../../../shared/card-3d';
 
 export interface CatalogStatsSummary {
   total: number;
   monsters: number;
+  fusions: number;
   spells: number;
+  equips: number;
   traps: number;
 }
 
@@ -28,15 +34,26 @@ export interface CatalogBrowserPanelProps {
   catalogStats: CatalogStatsSummary;
   searchQuery: string;
   filterType: CardFilterType;
+  levelFilter: CardLevelFilter;
+  raceFilter: string;
+  availableRaces: string[];
+  sortBy: CardSortOption;
   inspectedCardId?: string;
   isPrebuiltDeck: boolean;
   getCardQuantityInDeck: (cardId: string) => number;
   onSearchChange: (q: string) => void;
   onFilterChange: (filter: CardFilterType) => void;
+  onLevelFilterChange: (level: CardLevelFilter) => void;
+  onRaceFilterChange: (race: string) => void;
+  onSortChange: (sort: CardSortOption) => void;
+  onResetFilters: () => void;
+  onOpenShop?: () => void;
   onInspectCard: (card: CardData) => void;
   onAddCard: (card: CardData) => void;
   onRemoveCard: (card: CardData, e?: React.MouseEvent) => void;
 }
+
+const LEVEL_OPTIONS: CardLevelFilter[] = ['ALL', '1', '2', '3', '4', '5', '6', '7', '8', '9+'];
 
 export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
   isPt,
@@ -45,11 +62,20 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
   catalogStats,
   searchQuery,
   filterType,
+  levelFilter,
+  raceFilter,
+  availableRaces,
+  sortBy,
   inspectedCardId,
   isPrebuiltDeck,
   getCardQuantityInDeck,
   onSearchChange,
   onFilterChange,
+  onLevelFilterChange,
+  onRaceFilterChange,
+  onSortChange,
+  onResetFilters,
+  onOpenShop,
   onInspectCard,
   onAddCard,
   onRemoveCard,
@@ -60,17 +86,27 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
         <div className="flex items-center gap-1.5">
           <MillenniumEyeIcon className="w-5 h-4 text-amber-400 shrink-0" />
           <h2 className="text-[clamp(11px,2vh,16px)] font-black font-serif text-amber-300 uppercase tracking-wider">
-            {isPt ? 'Catálogo de Cartas' : 'Card Catalog'}
+            {isPt ? 'Baú / Inventário' : 'Chest / Inventory'}
           </h2>
         </div>
 
         <div className="px-2 py-0.5 rounded-full bg-[#1c1917] border border-amber-800/60 shadow flex items-center gap-1.5">
           <span className="text-[clamp(8.5px,1.35vh,10px)] font-mono font-black text-amber-200">
             {isPt
-              ? `${totalCatalogCount > 200 ? '200+ cartas' : `${totalCatalogCount} cartas`} • ${filteredCatalog.length} exibidas`
-              : `${totalCatalogCount > 200 ? '200+ cards' : `${totalCatalogCount} cards`} • ${filteredCatalog.length} shown`}
+              ? `${totalCatalogCount} cartas • ${filteredCatalog.length} exibidas`
+              : `${totalCatalogCount} cards • ${filteredCatalog.length} shown`}
           </span>
         </div>
+
+        {onOpenShop && (
+          <button
+            type="button"
+            onClick={onOpenShop}
+            className="px-2.5 py-0.5 rounded-full bg-amber-950/80 hover:bg-amber-900/80 border border-amber-600/70 text-[10px] font-mono font-black text-amber-300 transition-colors cursor-pointer"
+          >
+            {isPt ? '★ Abrir Loja' : '★ Open Shop'}
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-2 flex-1 max-w-sm min-w-[160px]">
@@ -99,36 +135,81 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {(
-          [
-            { id: 'ALL', labelPt: 'Todas', labelEn: 'All', count: catalogStats.total },
-            { id: 'MONSTER', labelPt: 'Monstros', labelEn: 'Monsters', count: catalogStats.monsters },
-            { id: 'SPELL', labelPt: 'Magias', labelEn: 'Spells', count: catalogStats.spells },
-            { id: 'TRAP', labelPt: 'Armadilhas', labelEn: 'Traps', count: catalogStats.traps },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => onFilterChange(tab.id)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
-              filterType === tab.id
-                ? 'bg-amber-400 text-stone-950 border-amber-300 shadow font-black scale-[1.02]'
-                : 'bg-[#1c1917] hover:bg-[#292524] text-stone-300 border border-amber-900/60'
-            }`}
-          >
-            <span>{isPt ? tab.labelPt : tab.labelEn}</span>
-            <span
-              className={`text-[9.5px] font-mono px-1 rounded ${
+      <div className="w-full flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {(
+            [
+              { id: 'ALL', labelPt: 'Todas', labelEn: 'All', count: catalogStats.total },
+              { id: 'MONSTER', labelPt: 'Monstros', labelEn: 'Monsters', count: catalogStats.monsters },
+              { id: 'FUSION', labelPt: 'Fusão', labelEn: 'Fusion', count: catalogStats.fusions },
+              { id: 'SPELL', labelPt: 'Magias', labelEn: 'Spells', count: catalogStats.spells },
+              { id: 'EQUIP', labelPt: 'Equipamentos', labelEn: 'Equips', count: catalogStats.equips },
+              { id: 'TRAP', labelPt: 'Armadilhas', labelEn: 'Traps', count: catalogStats.traps },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => onFilterChange(tab.id)}
+              className={`px-2 py-1 rounded-xl text-[11px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer border ${
                 filterType === tab.id
-                  ? 'bg-black/30 text-stone-950 font-bold'
-                  : 'bg-[#292524] text-amber-300'
+                  ? 'bg-amber-400 text-stone-950 border-amber-300 shadow font-black scale-[1.02]'
+                  : 'bg-[#1c1917] hover:bg-[#292524] text-stone-300 border border-amber-900/60'
               }`}
             >
-              {tab.count}
-            </span>
-          </button>
-        ))}
+              <span>{isPt ? tab.labelPt : tab.labelEn}</span>
+              <span
+                className={`text-[9.5px] font-mono px-1 rounded ${
+                  filterType === tab.id
+                    ? 'bg-black/30 text-stone-950 font-bold'
+                    : 'bg-[#292524] text-amber-300'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+          <select
+            aria-label={isPt ? 'Filtrar por estrelas' : 'Filter by stars'}
+            value={levelFilter}
+            onChange={(e) => onLevelFilterChange(e.target.value as CardLevelFilter)}
+            className="px-2 py-1 rounded-lg bg-[#1c1917] border border-amber-900/60 text-amber-200 focus:border-amber-400 outline-none"
+          >
+            {LEVEL_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt === 'ALL' ? (isPt ? 'Estrelas: Todas' : 'Stars: All') : `${opt} ★`}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label={isPt ? 'Filtrar por raça' : 'Filter by race'}
+            value={raceFilter}
+            onChange={(e) => onRaceFilterChange(e.target.value)}
+            className="px-2 py-1 rounded-lg bg-[#1c1917] border border-amber-900/60 text-stone-200 focus:border-amber-400 outline-none"
+          >
+            <option value="ALL">{isPt ? 'Raça: Todas' : 'Race: All'}</option>
+            {availableRaces.map((race) => (
+              <option key={race} value={race}>
+                {race}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label={isPt ? 'Ordenar cartas' : 'Sort cards'}
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value as CardSortOption)}
+            className="px-2 py-1 rounded-lg bg-[#1c1917] border border-amber-900/60 text-stone-200 focus:border-amber-400 outline-none"
+          >
+            <option value="NAME_ASC">{isPt ? 'Nome (A-Z)' : 'Name (A-Z)'}</option>
+            <option value="ATK_DESC">{isPt ? 'Maior ATK' : 'Highest ATK'}</option>
+            <option value="DEF_DESC">{isPt ? 'Maior DEF' : 'Highest DEF'}</option>
+            <option value="LEVEL_DESC">{isPt ? 'Mais Estrelas ★' : 'Highest Stars'}</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -141,10 +222,7 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
               : '[No cards found matching your search and filter criteria.]'}
           </p>
           <button
-            onClick={() => {
-              onSearchChange('');
-              onFilterChange('ALL');
-            }}
+            onClick={onResetFilters}
             className="px-3 py-1 bg-[#1c1917] hover:bg-[#292524] text-amber-300 rounded-lg text-xs font-mono font-bold border border-amber-800/60 cursor-pointer"
           >
             {isPt ? '[Limpar Filtros]' : '[Clear Filters]'}
@@ -174,12 +252,30 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
               >
                 <div className="relative">
                   <img
-                    src={card.imageUrl}
+                    src={card.imageUrl || getCardBackDataUrl()}
                     alt={displayName}
                     loading="lazy"
                     decoding="async"
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (target.dataset.fallbackApplied) return;
+                      target.dataset.fallbackApplied = '1';
+                      target.src = getCardBackDataUrl();
+                    }}
                     className="w-full aspect-[2/2.8] object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                   />
+
+                  {card.level > 0 && (
+                    <div className="absolute top-1 left-1 px-1 py-0.5 rounded bg-[#141210]/90 border border-amber-800/70 text-amber-300 font-mono text-[8.5px] font-bold leading-none">
+                      {card.level}★
+                    </div>
+                  )}
+
+                  {isFusionCard(card) && (
+                    <div className="absolute top-1 right-1 px-1 py-0.5 rounded bg-purple-950/90 border border-purple-500/80 text-purple-200 font-mono text-[8px] font-bold uppercase leading-none">
+                      {isPt ? 'Fusão' : 'Fusion'}
+                    </div>
+                  )}
 
                   <div
                     className={`absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full font-mono font-black text-[clamp(7.5px,1.25vh,9.5px)] border shadow-md leading-none ${

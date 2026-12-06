@@ -17,6 +17,7 @@ import {
   tryActivateTrapHoleOnSummon,
 } from './strategies/reaction.strategy.js';
 import { evaluateAndSummon } from './strategies/summon.strategy.js';
+import { evaluateAndEquip, evaluateAndFuse } from './strategies/fusion-equip.strategy.js';
 import { executeAttacks } from './strategies/combat.strategy.js';
 
 /**
@@ -35,9 +36,13 @@ export class DuelBot {
     this.evaluateAndPlaySpellsAndTraps(session);
     if (session.matchState.isGameOver) return;
 
+    evaluateAndFuse(session);
+
     if (!bot.hasNormalSummonedThisTurn) {
       this.evaluateAndSummon(session);
     }
+
+    evaluateAndEquip(session);
 
     this.evaluateAndPlaySpellsAndTraps(session);
     if (session.matchState.isGameOver) return;
@@ -107,6 +112,14 @@ export class DuelBot {
     session: DuelMatchSession
   ): { summonedCard: CardInstance; zoneIndex: number } | null {
     return evaluateAndSummon(session);
+  }
+
+  public static evaluateAndFuse(session: DuelMatchSession): boolean {
+    return evaluateAndFuse(session);
+  }
+
+  public static evaluateAndEquip(session: DuelMatchSession): boolean {
+    return evaluateAndEquip(session);
   }
 
   public static executeAttacks(session: DuelMatchSession): void {

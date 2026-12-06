@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BattlePosition, CardInstance } from '@duel/duel-types';
+import type { FMRankResult } from '../../../../../src/modules/free-duel/index.js';
 import { getCardBackDataUrl } from '../../../shared/card-3d';
 import {
   BoltIcon,
@@ -28,6 +29,9 @@ export interface PlaymatModalsProps {
   player1Id: string;
   winReason: string | null;
   languagePt: boolean;
+  opponentNickname?: string;
+  freeDuelRankResult?: FMRankResult | null;
+  isGuestFreeDuel?: boolean;
   onCloseSummonModal: () => void;
   onExecuteSummon: (
     zoneIndex: number,
@@ -53,6 +57,9 @@ export const PlaymatModals: React.FC<PlaymatModalsProps> = ({
   player1Id,
   winReason,
   languagePt,
+  opponentNickname = 'Seto Kaiba',
+  freeDuelRankResult,
+  isGuestFreeDuel = false,
   onCloseSummonModal,
   onExecuteSummon,
   onCloseSpellModal,
@@ -231,8 +238,8 @@ export const PlaymatModals: React.FC<PlaymatModalsProps> = ({
           </h3>
           <p className="text-xs text-stone-300 mb-4">
             {languagePt
-              ? 'Ao sair agora, você concederá a vitória a Seto Kaiba por rendição.'
-              : 'Leaving now will concede victory to Seto Kaiba by surrender.'}
+              ? `Ao sair agora, você concederá a vitória a ${opponentNickname} por rendição.`
+              : `Leaving now will concede victory to ${opponentNickname} by surrender.`}
           </p>
 
           <div className="flex gap-2.5 justify-center">
@@ -288,9 +295,33 @@ export const PlaymatModals: React.FC<PlaymatModalsProps> = ({
               ? 'DERROTA!'
               : 'DEFEAT!'}
           </h1>
-          <p className="text-stone-200 font-semibold mb-5 text-[clamp(11px,1.9vh,14px)]">
+          <p className="text-stone-200 font-semibold mb-4 text-[clamp(11px,1.9vh,14px)]">
             {winReason}
           </p>
+          {freeDuelRankResult && winnerPlayerId === player1Id && (
+            <div className="mb-4 p-3 rounded-xl bg-amber-950/50 border border-amber-600/60 flex items-center justify-around text-xs font-mono">
+              <div>
+                <span className="text-stone-400 block text-[10px] uppercase">Rank</span>
+                <span className="text-amber-300 font-black text-base">
+                  {freeDuelRankResult.letter}-{freeDuelRankResult.style}
+                </span>
+              </div>
+              <div className="h-8 w-[1px] bg-amber-800/60" />
+              <div>
+                <span className="text-stone-400 block text-[10px] uppercase">Star Chips</span>
+                <span className="text-emerald-300 font-black text-base">
+                  +{freeDuelRankResult.starchips} ★
+                </span>
+              </div>
+            </div>
+          )}
+          {isGuestFreeDuel && (
+            <div className="mb-4 p-3 rounded-xl bg-amber-950/40 border border-amber-700/60 text-xs font-mono text-amber-200 leading-relaxed">
+              {languagePt
+                ? 'Modo Convidado: Star Chips, vitórias e derrotas não são salvos. Faça login em uma conta para acumular pontos e desbloquear cartas.'
+                : 'Guest Mode: Star Chips and win/loss stats are not saved. Sign in to earn points and unlock cards.'}
+            </div>
+          )}
           <div className="flex flex-row gap-2.5 justify-center items-center">
             <button
               onClick={onResetMatch}

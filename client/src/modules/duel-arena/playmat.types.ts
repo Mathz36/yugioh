@@ -2,11 +2,16 @@ import type React from 'react';
 import type { CardData, CardInstance } from '@duel/duel-types';
 
 export interface PlaymatProps {
+  playerUserId?: string;
   playerNickname?: string;
+  isGuest?: boolean;
   playerSummonerIconId?: string | null;
   playerAvatarUrl?: string | null;
   playerDeck?: CardData[];
   playerDeckName?: string;
+  opponentName?: string;
+  opponentDeck?: CardData[];
+  freeDuelOpponentId?: string;
   onExitToMenu?: () => void;
   onHardwareError?: (reason: string) => void;
 }

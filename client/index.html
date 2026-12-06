@@ -37,6 +37,20 @@
         },
       };
     </script>
+    <style>
+      @keyframes fdFadeIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .animate-fadeIn {
+        animation: fdFadeIn 220ms ease-out both;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .animate-fadeIn {
+          animation: none !important;
+        }
+      }
+    </style>
   </head>
   <body class="bg-[#0c0a09] text-stone-100 font-sans select-none overflow-hidden">
     <div id="root"></div>

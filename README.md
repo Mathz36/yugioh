@@ -5,12 +5,12 @@
 [![React](https://img.shields.io/badge/React-18.3-61dafb.svg?logo=react)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-r186%20(WebGPU%20%2F%20WebGL2)-black.svg?logo=three.js)](https://threejs.org/)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF.svg?logo=vite)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-2.1%20(281%20passed)-729B1B.svg?logo=vitest)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-2.1%20(298%20passed)-729B1B.svg?logo=vitest)](https://vitest.dev/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20RLS-3ECF8E.svg?logo=supabase)](https://supabase.com/)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow.svg)](https://conventionalcommits.org)
 
-Simulador tático completo de duelos retrô inspirado no arco clássico do **Reino dos Duelistas (*Yu-Gi-Oh! Duelist Kingdom*)** e no aclamado jogo **Yu-Gi-Oh! Forbidden Memories (PS1)**. Desenvolvido com **Vertical Slice Architecture (VSA)** em **TypeScript** estrito, **React 18**, renderização 3D em tempo real com **Three.js (WebGPU / WebGL2)**, suporte a **PWA Mobile**, **Supabase (PostgreSQL + Auth + Storage + RLS)**, áudio adaptativo com **Howler.js** e suíte contínua de testes unitários com **Vitest** (**281/281 testes aprovados** no padrão AAA).
+Simulador tático completo de duelos retrô inspirado no arco clássico do **Reino dos Duelistas (*Yu-Gi-Oh! Duelist Kingdom*)** e no aclamado jogo **Yu-Gi-Oh! Forbidden Memories (PS1)**. Desenvolvido com **Vertical Slice Architecture (VSA)** em **TypeScript** estrito, **React 18**, renderização 3D em tempo real com **Three.js (WebGPU / WebGL2)**, suporte a **PWA Mobile**, **Supabase (PostgreSQL + Auth + Storage + RLS)**, áudio adaptativo com **Howler.js** e suíte contínua de testes unitários com **Vitest** (**298/298 testes aprovados** no padrão AAA).
 
 ---
 
@@ -37,7 +37,8 @@ Simulador tático completo de duelos retrô inspirado no arco clássico do **Rei
 7. [Modelagem de Dados e Banco de Dados (Supabase)](#-modelagem-de-dados-e-banco-de-dados-supabase)
 8. [Catálogo da Onda 1 e Starter Decks](#-catálogo-da-onda-1-e-starter-decks)
 9. [Como Executar o Projeto](#-como-executar-o-projeto)
-10. [Suíte de Testes Automatizados (281/281 Aprovados)](#-suíte-de-testes-automatizados-281281-aprovados)
+10. [Suíte de Testes Automatizados (298/298 Aprovados)](#-suíte-de-testes-automatizados-298298-aprovados)
+11. [Licença, Créditos e Contribuidores](#-licença-e-créditos)
 
 ---
 
@@ -114,7 +115,7 @@ graph LR
 - **Câmara 1 (`planner`):** Arquitetura geral, decomposição de épicos, alinhamento técnico e prompts orquestradores.
 - **Câmara 2 (`engineer-backend`):** Fatias de domínio puro (`src/modules/duel/`, `bot/`, `effects/`, `decks/`, `catalog/`, `health/`) e utilitários compartilhados (`src/shared/`).
 - **Câmara 3 (`engineer-frontend`):** Interface gamer sóbria (*Dark Stone & Aged Gold*), HUD ergonômico e componentes React.
-- **Câmara 4 (`tester`):** Cultura AAA (*Arrange, Act, Assert*) com política estrita de zero regressão em 281 testes automatizados distribuídos em 29 suítes co-locadas.
+- **Câmara 4 (`tester`):** Cultura AAA (*Arrange, Act, Assert*) com política estrita de zero regressão em 298 testes automatizados distribuídos em 31 suítes co-locadas.
 - **Câmara 5 (`gamer`):** Arena 3D Three.js/WebGPU, cálculos de lunge, animações de câmera, loop de áudio Howler.js e IA de duelo.
 
 ---
@@ -499,7 +500,7 @@ npm run keep-alive:supabase # Executa ping somente leitura no Supabase
 
 ---
 
-## 🧪 Suíte de Testes Automatizados (281/281 Aprovados)
+## 🧪 Suíte de Testes Automatizados (298/298 Aprovados)
 
 O projeto mantém uma política inegociável de **Zero Regressão**, com todos os testes escritos no padrão **AAA (Arrange, Act, Assert)**.
 
@@ -508,7 +509,7 @@ Para executar todas as suítes de teste via **Vitest**:
 npm test
 ```
 
-### Cobertura das 29 Suítes de Teste (Backend & Frontend):
+### Cobertura das 31 Suítes de Teste (Backend & Frontend):
 
 #### Backend / Domínio (`src/`) — 134 testes
 1. `src/duel/duel-rule-engine.test.ts` (12 testes): Matemática pura de batalha, posições de combate, cálculo de dano refletido e regras de sacrifício (Nível 5-6 $\rightarrow$ 1 sacrifício, Nível 7+ $\rightarrow$ 2 sacrifícios).
@@ -542,11 +543,39 @@ npm test
 27. `client/src/components/duel3d/webgpuCore.test.ts` (10 testes): Sondagem de adaptadores WebGPU, fallback seguro para WebGL2 nativo e descarte de recursos de cena (*disposeSceneResources*).
 28. `client/src/components/FrontendWebGPU.test.ts` (15 testes): Integração dos componentes React 3D (`App`, `AuthModal`, `GameMenu`, `DeckBuilder`, `Playmat`, `DuelArena3D`, `Card3DShowcase`, `WebGPUBackdrop`), suporte ao verso 3D e sincronização do fluxo mão-para-campo.
 29. `client/src/components/icons/HudIcons.test.ts` (9 testes): Renderização e contratos dos ícones vetoriais SVG nativos da interface.
+30. `src/modules/free-duel/free-duel.test.ts` (10 testes): Fusões em cadeia, equipamentos, 10 armadilhas FM, magias de remoção, ranking S–D POW/TEC e decks dos 8 duelistas.
+31. `client/src/utils/fmProgress.test.ts` (7 testes): Progressão de Star Chips, bloqueio de modo convidado, codificação sem perdas no Supabase (`BIGINT[]`), filtros da Loja/Baú e preservação de 100% das 220 cartas Duelist Kingdom.
 
 ---
 
 ## 📜 Licença e Créditos
 
-Este projeto foi construído para fins educacionais, de pesquisa em arquitetura de software e tributo aos fãs de Yu-Gi-Oh!.
+Este projeto é distribuído sob a licença **MIT** (veja [LICENSE](LICENSE)) e foi construído para fins educacionais, de pesquisa em arquitetura de software e tributo aos fãs de Yu-Gi-Oh!.
 - **Artes e Marcas de Cartas:** © Studio Dice / SHUEISHA, TV TOKYO, KONAMI.
 - **Trilhas Sonoras Clássicas:** Yu-Gi-Oh! Forbidden Memories (Konami, 1999).
+- **Metadados de Fusões e Equipamentos (FM):** [sg4e/YGOFM-gamedata](https://github.com/sg4e/YGOFM-gamedata) (licença MIT, veja `src/modules/free-duel/data/LICENSE-YGOFM-gamedata.txt`).
+
+---
+
+## 🤝 Contribuidores
+
+Agradecimentos a todos que contribuíram para a evolução deste projeto:
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/Mathz36">
+        <img src="https://github.com/Mathz36.png?size=100" width="90px;" alt="Foto de perfil de Mathz36" style="border-radius:50%;" /><br />
+        <sub><b>Matheus (@Mathz36)</b></sub>
+      </a><br />
+      <sub>Criador &amp; Mantenedor</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/leodascripto">
+        <img src="https://github.com/leodascripto.png?size=100" width="90px;" alt="Foto de perfil de leodascripto" style="border-radius:50%;" /><br />
+        <sub><b>@leodascripto</b></sub>
+      </a><br />
+      <sub>Contribuidor (Free Duel, Fusões, Star Chips &amp; Loja)</sub>
+    </td>
+  </tr>
+</table>

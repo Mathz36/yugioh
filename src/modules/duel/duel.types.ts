@@ -32,6 +32,15 @@ export interface BattleResult {
 
 export type DuelPhase = 'DRAW' | 'STANDBY' | 'MAIN1' | 'BATTLE' | 'MAIN2' | 'END';
 
+export interface EquippedCardInfo {
+  uid: string;
+  id: string;
+  name: string;
+  namePt?: string;
+  atkBonus: number;
+  defBonus: number;
+}
+
 export interface CardInstance {
   uid: string; // Unique instance identifier in match
   data: CardData;
@@ -46,6 +55,7 @@ export interface CardInstance {
   turnSet?: number;
   tempAtkBoost?: number;
   tempDefBoost?: number;
+  equippedCards?: EquippedCardInfo[];
 }
 
 export interface PlayerDuelState {
@@ -58,6 +68,8 @@ export interface PlayerDuelState {
   spellTrapZones: (CardInstance | null)[]; // 5 zones
   graveyard: CardInstance[];
   hasNormalSummonedThisTurn: boolean;
+  reverseTrapActive?: boolean;
+  fusionCount?: number;
 }
 
 export interface MatchTurnState {

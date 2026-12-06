@@ -15,10 +15,16 @@ import {
 } from '../../shared/icons';
 import {
   type CardFilterType,
-  getAllCatalogCards,
+  type CardLevelFilter,
+  type CardSortOption,
+  getUnlockedDeckBuilderCards,
+  isEquipCard,
+  isFusionCard,
   isMonsterType,
   isSpellType,
   isTrapType,
+  matchesLevelFilter,
+  sortCatalogCards,
 } from './catalog.utils';
 import {
   createNewCustomDeck,
@@ -28,6 +34,7 @@ import {
   syncUserDecksWithCloud,
   updateCustomDeck,
 } from './deck-storage.service';
+import { syncFMProgressFromSupabase } from '../../utils/fmProgress';
 import { DeckListSidebar } from './components/DeckListSidebar';
 import { CardInspectorPanel } from './components/CardInspectorPanel';
 import { DeckEditorPanel } from './components/DeckEditorPanel';
@@ -43,7 +50,9 @@ interface DeckToast {
 export interface DeckBuilderProps {
   userNickname: string;
   userId?: string;
+  isGuest?: boolean;
   onBackToMenu: () => void;
+  onOpenShop?: () => void;
 }
 
 const renderToastIcon = (tone: ToastTone) => {
@@ -65,11 +74,22 @@ const renderToastIcon = (tone: ToastTone) => {
   }
 };
 
-export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, onBackToMenu }) => {
+export const DeckBuilder: React.FC<DeckBuilderProps> = ({
+  userNickname,
+  userId,
+  isGuest = false,
+  onBackToMenu,
+  onOpenShop,
+}) => {
   const settings = getUserSettings(userNickname);
   const isPt = settings.language === 'pt';
+  const progressScope = !isGuest ? userId || userNickname : undefined;
 
-  const catalogCards = useMemo(() => getAllCatalogCards(), []);
+  const [progressRevision, setProgressRevision] = useState(0);
+  const catalogCards = useMemo(
+    () => getUnlockedDeckBuilderCards(progressScope, isGuest),
+    [progressScope, isGuest, progressRevision]
+  );
   const [decks, setDecks] = useState<DeckModel[]>(() => getAllUserDecks(userNickname));
 
   useEffect(() => {
@@ -77,14 +97,17 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
   }, [settings.soundMuted]);
 
   useEffect(() => {
-    if (userId && userId !== 'guest') {
+    if (!isGuest && userId && userId !== 'guest') {
       syncUserDecksWithCloud(userId, userNickname).then((synced) => {
         if (Array.isArray(synced) && synced.length > 0) {
           setDecks(synced);
         }
       });
+      syncFMProgressFromSupabase(userId, false).then(() => {
+        setProgressRevision((r) => r + 1);
+      });
     }
-  }, [userId, userNickname]);
+  }, [userId, userNickname, isGuest]);
 
   const initialSelected = useMemo(() => {
     const all = getAllUserDecks(userNickname);
@@ -99,6 +122,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterType, setFilterType] = useState<CardFilterType>('ALL');
+  const [levelFilter, setLevelFilter] = useState<CardLevelFilter>('ALL');
+  const [raceFilter, setRaceFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<CardSortOption>('NAME_ASC');
   const [inspectedCard, setInspectedCard] = useState<CardData | null>(() => catalogCards[0] || null);
   const [toastMessage, setToastMessage] = useState<DeckToast | null>(null);
 
@@ -118,14 +144,28 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
 
   const catalogStats = useMemo(() => {
     let monsters = 0;
+    let fusions = 0;
     let spells = 0;
+    let equips = 0;
     let traps = 0;
     for (const card of catalogCards) {
       if (isMonsterType(card.type)) monsters += 1;
-      else if (isSpellType(card.type)) spells += 1;
-      else if (isTrapType(card.type)) traps += 1;
+      if (isFusionCard(card)) fusions += 1;
+      if (isSpellType(card.type)) spells += 1;
+      if (isEquipCard(card)) equips += 1;
+      if (isTrapType(card.type)) traps += 1;
     }
-    return { total: catalogCards.length, monsters, spells, traps };
+    return { total: catalogCards.length, monsters, fusions, spells, equips, traps };
+  }, [catalogCards]);
+
+  const availableRaces = useMemo(() => {
+    const set = new Set<string>();
+    for (const card of catalogCards) {
+      if (isMonsterType(card.type) && card.race) {
+        set.add(card.race);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [catalogCards]);
 
   const handleSelectDeck = (deck: DeckModel) => {
@@ -344,10 +384,15 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return catalogCards.filter((card) => {
+    const filtered = catalogCards.filter((card) => {
       if (filterType === 'MONSTER' && !isMonsterType(card.type)) return false;
+      if (filterType === 'FUSION' && !isFusionCard(card)) return false;
       if (filterType === 'SPELL' && !isSpellType(card.type)) return false;
+      if (filterType === 'EQUIP' && !isEquipCard(card)) return false;
       if (filterType === 'TRAP' && !isTrapType(card.type)) return false;
+
+      if (!matchesLevelFilter(card.level, levelFilter)) return false;
+      if (raceFilter !== 'ALL' && card.race !== raceFilter) return false;
 
       if (!q) return true;
       return (
@@ -356,10 +401,20 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
         (card.description || '').toLowerCase().includes(q) ||
         (card.descriptionPt || '').toLowerCase().includes(q) ||
         (card.race || '').toLowerCase().includes(q) ||
-        (card.attribute || '').toLowerCase().includes(q)
+        (card.attribute || '').toLowerCase().includes(q) ||
+        String(card.id).includes(q)
       );
     });
-  }, [catalogCards, searchQuery, filterType]);
+    return sortCatalogCards(filtered, sortBy);
+  }, [catalogCards, searchQuery, filterType, levelFilter, raceFilter, sortBy]);
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setFilterType('ALL');
+    setLevelFilter('ALL');
+    setRaceFilter('ALL');
+    setSortBy('NAME_ASC');
+  };
 
   return (
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans relative">
@@ -425,11 +480,20 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({ userNickname, userId, 
           catalogStats={catalogStats}
           searchQuery={searchQuery}
           filterType={filterType}
+          levelFilter={levelFilter}
+          raceFilter={raceFilter}
+          availableRaces={availableRaces}
+          sortBy={sortBy}
           inspectedCardId={inspectedCard?.id}
           isPrebuiltDeck={selectedDeck.isPrebuilt}
           getCardQuantityInDeck={getCardQuantityInDeck}
           onSearchChange={setSearchQuery}
           onFilterChange={setFilterType}
+          onLevelFilterChange={setLevelFilter}
+          onRaceFilterChange={setRaceFilter}
+          onSortChange={setSortBy}
+          onResetFilters={handleResetFilters}
+          onOpenShop={onOpenShop}
           onInspectCard={setInspectedCard}
           onAddCard={handleAddCardToDeck}
           onRemoveCard={handleRemoveCardFromDeck}

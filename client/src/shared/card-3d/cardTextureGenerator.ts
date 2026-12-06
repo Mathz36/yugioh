@@ -182,7 +182,7 @@ export function createCardFaceTexture(
     ctx.font = 'bold 10px monospace';
     ctx.fillText(languagePt ? '[CARTA ARMADILHA]' : '[TRAP CARD]', 236, 56);
   } else {
-    const level = Math.max(1, Math.min(12, cardData.level ?? 4));
+    const level = cardData.level && cardData.level > 0 ? Math.min(12, cardData.level) : 0;
     ctx.fillStyle = '#fbbf24';
     const starStep = 13;
     const starOuter = 5.2;
