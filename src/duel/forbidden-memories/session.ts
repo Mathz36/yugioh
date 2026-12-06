@@ -1,7 +1,7 @@
 import type { CardData, CardInstance } from '../duel-types.js';
 import { createInstance, createSeededRandom, expandUserDeck, generateDuelistDeck, getCardKind, isFMMonster } from './deck-generator.js';
 import { getFMDuelist, type FMCardKind } from './duelist-decks.js';
-import { findFMCardByName, fmRecordToCardData, isFMRecordMonster, type FMCardRecord } from './fm-database.js';
+import { canEquip, findFMCardByName, findFMCardFor, fmRecordToCardData, getEquipBonus, isFMRecordMonster, type FMCardRecord } from './fm-database.js';
 import { resolveFusion, type FusionResolution } from './fusion.js';
 import { getGuardianStarBonus, type GuardianStar } from './guardian-stars.js';
 import { computeDuelRank, createDuelStats, type FMDuelStats, type FMRankResult } from './rank.js';
@@ -51,6 +51,8 @@ export interface FMActionResult {
   state: FMMatchState;
   success: boolean;
   message: string;
+  /** Trap the defender sprang on this attack, if any (Fake Trap: the attack went on). */
+  trap?: CardInstance;
 }
 
 const EMPTY_ZONES = (): (CardInstance | null)[] => Array.from({ length: 5 }, () => null);
@@ -209,27 +211,116 @@ export const createForbiddenMemoriesMatch = (args: {
 
 const firstEmptyZone = (zones: (CardInstance | null)[]): number => zones.findIndex((card) => card === null);
 
+/**
+ * Burn and recovery magic, with the original game's amounts (per-card
+ * parameters of effect groups 2 and 3, community decompilation notes §5.5).
+ */
 const IMMEDIATE_MAGIC_EFFECTS: Readonly<Record<string, { kind: 'damage' | 'heal'; value: number }>> = {
-  hinotama: { kind: 'damage', value: 500 },
+  sparks: { kind: 'damage', value: 50 },
+  hinotama: { kind: 'damage', value: 100 },
+  'final flame': { kind: 'damage', value: 200 },
+  ookazi: { kind: 'damage', value: 500 },
+  'tremendous fire': { kind: 'damage', value: 1000 },
   'mooyan curry': { kind: 'heal', value: 200 },
   'red medicine': { kind: 'heal', value: 500 },
-  sparks: { kind: 'damage', value: 50 },
-  'final flame': { kind: 'damage', value: 600 },
-  ookazi: { kind: 'damage', value: 800 },
-  'soul of the pure': { kind: 'heal', value: 800 },
+  "goblin's secret remedy": { kind: 'heal', value: 1000 },
+  'soul of the pure': { kind: 'heal', value: 2000 },
+  'dian keto the cure master': { kind: 'heal', value: 5000 },
 };
 
 /** Burn/heal effect of a known immediate magic card, or null. */
 export const getImmediateMagicEffect = (name: string): { kind: 'damage' | 'heal'; value: number } | null =>
   IMMEDIATE_MAGIC_EFFECTS[name.toLowerCase()] ?? null;
 
+/** Magic that destroys the opponent's monsters of one type (effect group 5). */
+const TYPE_REMOVAL: Readonly<Record<string, string>> = {
+  'warrior elimination': 'warrior',
+  'eternal rest': 'zombie',
+  'stain storm': 'machine',
+  'eradicating aerosol': 'insect',
+  'breath of light': 'rock',
+  'eternal draught': 'fish',
+};
+
+/** Removal magic the engine resolves, for the CPU planner. */
+export const REMOVAL_MAGIC: readonly string[] = ['raigeki', 'dark hole', "harpie's feather duster", 'dragon capture jar', 'crush card', ...Object.keys(TYPE_REMOVAL)];
+
+/* ------------------------------------------------------------------ */
+/* Traps (ids 681-690): set face-down, they fire by themselves          */
+/* ------------------------------------------------------------------ */
+
+/** Attack traps: the attacker is destroyed when its ATK is at most the limit. */
+export const ATTACK_TRAP_LIMITS: Readonly<Record<string, number>> = {
+  'house of adhesive tape': 500,
+  eatgaboon: 1000,
+  'bear trap': 1500,
+  'invisible wire': 2000,
+  'acid trap hole': 3000,
+  'widespread ruin': Number.POSITIVE_INFINITY,
+};
+
+const trapName = (card: CardInstance | null): string => (card ? card.data.name.toLowerCase() : '');
+
+/** Zone of the first set trap with this name, or -1. */
+const findSetTrap = (owner: FMPlayerState, name: string): number =>
+  owner.spellTrapZones.findIndex((card) => trapName(card) === name);
+
+/** Sends a fired trap to the graveyard; the player's own fired traps count for the rank. */
+const spendTrap = (state: FMMatchState, side: FMSide, zoneIndex: number): CardInstance => {
+  const owner = sidePlayer(state, side);
+  const card = owner.spellTrapZones[zoneIndex]!;
+  owner.spellTrapZones[zoneIndex] = null;
+  owner.graveyard.push({ ...card, isFaceDown: false });
+  if (side === 'PLAYER') state.stats.triggeredTraps += 1;
+  pushLog(state, `Armadilha de ${owner.nickname}: ${card.data.name}!`);
+  return card;
+};
+
+/**
+ * Trap the defender springs on an attack: the set attack trap with the lowest
+ * limit that still covers the attacker's ATK (the later slot on ties); with none,
+ * a set Fake Trap is spent and the attack goes on.
+ */
+const springAttackTrap = (state: FMMatchState, defenderSide: FMSide, attackerAttack: number): { card: CardInstance; destroysAttacker: boolean } | null => {
+  const defender = sidePlayer(state, defenderSide);
+  let best = -1;
+  defender.spellTrapZones.forEach((card, index) => {
+    const limit = ATTACK_TRAP_LIMITS[trapName(card)];
+    if (limit === undefined || attackerAttack > limit) return;
+    if (best < 0 || limit <= ATTACK_TRAP_LIMITS[trapName(defender.spellTrapZones[best])]) best = index;
+  });
+  if (best >= 0) return { card: spendTrap(state, defenderSide, best), destroysAttacker: true };
+  const fake = findSetTrap(defender, 'fake trap');
+  if (fake >= 0) return { card: spendTrap(state, defenderSide, fake), destroysAttacker: false };
+  return null;
+};
+
+const destroyMonsters = (state: FMMatchState, side: FMSide, predicate: (card: FMCardInstance) => boolean): number => {
+  const owner = sidePlayer(state, side);
+  let count = 0;
+  owner.monsterZones.forEach((card, index) => {
+    if (!card || !predicate(card)) return;
+    owner.graveyard.push({ ...card, isFaceDown: false });
+    owner.monsterZones[index] = null;
+    count += 1;
+  });
+  return count;
+};
+
 const resolveImmediateMagic = (state: FMMatchState, side: FMSide, card: CardInstance): boolean => {
   const name = card.data.name.toLowerCase();
   const actor = sidePlayer(state, side);
-  const rival = sidePlayer(state, otherSide(side));
+  const rivalSide = otherSide(side);
+  const rival = sidePlayer(state, rivalSide);
   const effect = IMMEDIATE_MAGIC_EFFECTS[name];
   if (effect) {
-    if (effect.kind === 'damage') {
+    // Goblin Fan reflects burn; Bad Reaction to Simochi turns recovery into damage.
+    const reflector = findSetTrap(rival, effect.kind === 'damage' ? 'goblin fan' : 'bad reaction to simochi');
+    if (reflector >= 0) {
+      spendTrap(state, rivalSide, reflector);
+      actor.lifePoints = Math.max(0, actor.lifePoints - effect.value);
+      pushLog(state, `${card.data.name} voltou contra ${actor.nickname}: ${effect.value} de dano.`);
+    } else if (effect.kind === 'damage') {
       rival.lifePoints = Math.max(0, rival.lifePoints - effect.value);
       pushLog(state, `${card.data.name}: ${rival.nickname} recebeu ${effect.value} de dano.`);
     } else {
@@ -240,14 +331,39 @@ const resolveImmediateMagic = (state: FMMatchState, side: FMSide, card: CardInst
   }
 
   if (name === 'dark hole') {
-    for (const currentSide of ['PLAYER', 'OPPONENT'] as FMSide[]) {
-      const target = sidePlayer(state, currentSide);
-      target.monsterZones.forEach((monster, index) => {
-        if (monster) target.graveyard.push(monster);
-        target.monsterZones[index] = null;
-      });
-    }
+    destroyMonsters(state, 'PLAYER', () => true);
+    destroyMonsters(state, 'OPPONENT', () => true);
     pushLog(state, 'Dark Hole destruiu todos os monstros no campo.');
+    return true;
+  }
+  if (name === 'raigeki') {
+    destroyMonsters(state, rivalSide, () => true);
+    pushLog(state, `Raigeki destruiu os monstros de ${rival.nickname}.`);
+    return true;
+  }
+  if (name === "harpie's feather duster") {
+    rival.spellTrapZones.forEach((zoneCard, index) => {
+      if (!zoneCard) return;
+      rival.graveyard.push({ ...zoneCard, isFaceDown: false });
+      rival.spellTrapZones[index] = null;
+    });
+    pushLog(state, `Harpie's Feather Duster destruiu as magias e armadilhas de ${rival.nickname}.`);
+    return true;
+  }
+  if (name === 'dragon capture jar') {
+    const count = destroyMonsters(state, rivalSide, (monster) => (monster.data.race ?? '').toLowerCase() === 'dragon');
+    pushLog(state, `Dragon Capture Jar levou ${count} dragão(ões) de ${rival.nickname}.`);
+    return true;
+  }
+  if (name === 'crush card') {
+    const count = destroyMonsters(state, rivalSide, (monster) => monster.data.attack >= 1500);
+    pushLog(state, `Crush Card destruiu ${count} monstro(s) com ATK 1500 ou mais.`);
+    return true;
+  }
+  const removedType = TYPE_REMOVAL[name];
+  if (removedType) {
+    const count = destroyMonsters(state, rivalSide, (monster) => (monster.data.race ?? '').toLowerCase() === removedType);
+    pushLog(state, `${card.data.name} destruiu ${count} monstro(s) de ${rival.nickname}.`);
     return true;
   }
 
@@ -259,6 +375,30 @@ const resolveImmediateMagic = (state: FMMatchState, side: FMSide, card: CardInst
   }
 
   return false;
+};
+
+/**
+ * Applies an equip raise to a monster in place. A set Reverse Trap on the other
+ * side turns the power-up into a power-down. Returns the applied change.
+ */
+const applyEquipBonus = (state: FMMatchState, side: FMSide, monster: FMCardInstance, bonus: number): number => {
+  const rivalSide = otherSide(side);
+  const reverse = findSetTrap(sidePlayer(state, rivalSide), 'reverse trap');
+  const change = reverse >= 0 ? -bonus : bonus;
+  if (reverse >= 0) spendTrap(state, rivalSide, reverse);
+  monster.tempAtkBoost = (monster.tempAtkBoost ?? 0) + change;
+  monster.tempDefBoost = (monster.tempDefBoost ?? 0) + change;
+  return change;
+};
+
+/** First own monster an equip fits (the CPU's rule; also the default for the player). */
+export const findEquipTarget = (monsters: (CardInstance | null)[], equip: CardInstance): number => {
+  const equipRecord = findFMCardFor(equip.data);
+  if (!equipRecord) return -1;
+  return monsters.findIndex((monster) => {
+    const record = monster ? findFMCardFor(monster.data) : undefined;
+    return Boolean(record && canEquip(equipRecord.id, record.id));
+  });
 };
 
 /** Guardian Stars a card may use: the two printed stars of its FM record, or none if unknown/non-monster. */
@@ -442,6 +582,7 @@ export const playFusion = (current: FMMatchState, args: FMFusionArgs): FMActionR
     actor.graveyard.push(createInstance(fmRecordToCardData(record, args.imageCatalog), `${lastMaterial.uid}-discarded-${index}`));
   });
   for (const index of resolution.fusedMaterialIndices) actor.graveyard.push({ ...materials[index].card, isFaceDown: false });
+  for (const index of resolution.equipMaterialIndices) actor.graveyard.push({ ...materials[index].card, isFaceDown: false });
 
   const placed: FMCardInstance = {
     ...baseCard,
@@ -453,28 +594,63 @@ export const playFusion = (current: FMMatchState, args: FMFusionArgs): FMActionR
     hasChangedPositionThisTurn: false,
     ...(star.star ? { guardianStar: star.star } : {}),
   };
+  if (resolution.equipBonus !== 0) {
+    const change = applyEquipBonus(state, args.side, placed, resolution.equipBonus);
+    pushLog(state, `${placed.data.name} ${change >= 0 ? 'ganhou' : 'perdeu'} ${Math.abs(change)} de ATK/DEF.`);
+  }
   actor.monsterZones[args.zoneIndex] = placed;
   actor.hasPlayedThisTurn = true;
-  if (args.side === 'PLAYER') state.stats.fusions += resolution.steps.filter((step) => step.kind === 'FUSED').length;
+  if (args.side === 'PLAYER') state.stats.equips += resolution.steps.filter((step) => step.kind === 'EQUIPPED').length;
+  // Rank "INITIATE FUSION": successful fusions started from the hand. Playing onto a
+  // field monster is a field fusion in the original game and does not count.
+  if (args.side === 'PLAYER' && !fieldMaterial) state.stats.fusions += resolution.steps.filter((step) => step.kind === 'FUSED').length;
 
   for (const step of resolution.steps) {
     const second = materials[step.secondIndex].card.data.name;
     if (step.kind === 'FUSED') pushLog(state, `Fusão: ${step.first.card.name} + ${second} = ${step.result.name}.`);
-    else pushLog(state, `Fusão falhou: ${step.discarded.card.name} + ${second}. ${step.discarded.card.name} foi para o cemitério.`);
+    else if (step.kind === 'EQUIPPED') pushLog(state, `Equipamento: ${materials[step.equipIndex].card.data.name} em ${step.target.card.name} (+${step.bonus}).`);
+    else pushLog(state, `Combinação falhou: ${step.discarded.card.name} foi para o cemitério e ${step.kept.card.name} continua.`);
   }
   pushLog(state, `${actor.nickname} colocou ${placed.data.name}${star.star ? ` (${star.star})` : ''}.`);
   checkWinner(state);
   return {
     state,
     success: true,
-    message: resolution.fused ? `Fusão concluída: ${placed.data.name}.` : `Nenhuma fusão possível; ${placed.data.name} foi colocada no campo.`,
+    message: resolution.fused
+      ? `Fusão concluída: ${placed.data.name}.`
+      : resolution.equipMaterialIndices.length > 0
+      ? `${placed.data.name} foi equipado.`
+      : `Nenhuma fusão possível; ${placed.data.name} foi colocada no campo.`,
   };
+};
+
+/** Equips a set equip card onto an own monster, in place. Returns an error message or null. */
+const equipFromZoneInPlace = (state: FMMatchState, side: FMSide, zoneIndex: number, targetZone?: number): string | null => {
+  const actor = sidePlayer(state, side);
+  const card = actor.spellTrapZones[zoneIndex]!;
+  const target = targetZone ?? findEquipTarget(actor.monsterZones, card);
+  const monster = target >= 0 ? actor.monsterZones[target] : null;
+  const equipRecord = findFMCardFor(card.data);
+  const monsterRecord = monster ? findFMCardFor(monster.data) : undefined;
+  if (!monster || !equipRecord || !monsterRecord || !canEquip(equipRecord.id, monsterRecord.id)) {
+    return `${card.data.name} não serve em nenhum dos seus monstros.`;
+  }
+  actor.spellTrapZones[zoneIndex] = null;
+  actor.graveyard.push({ ...card, isFaceDown: false });
+  const equipped: FMCardInstance = { ...monster };
+  const change = applyEquipBonus(state, side, equipped, getEquipBonus(equipRecord));
+  actor.monsterZones[target] = equipped;
+  if (side === 'PLAYER') state.stats.equips += 1;
+  pushLog(state, `${actor.nickname} equipou ${card.data.name} em ${monster.data.name} (${change >= 0 ? '+' : ''}${change}).`);
+  return null;
 };
 
 export const activateMagicFromZone = (
   current: FMMatchState,
   side: FMSide,
-  zoneIndex: number
+  zoneIndex: number,
+  /** For an equip: the own monster zone to equip; defaults to the first monster it fits. */
+  targetZone?: number
 ): FMActionResult => {
   const state = cloneState(current);
   if (state.isGameOver || state.activeSide !== side) {
@@ -486,6 +662,11 @@ export const activateMagicFromZone = (
 
   const actor = sidePlayer(state, side);
   const card = actor.spellTrapZones[zoneIndex];
+  if (card && getCardKind(card) === 'EQUIP') {
+    const error = equipFromZoneInPlace(state, side, zoneIndex, targetZone);
+    if (error) return { state, success: false, message: error };
+    return { state, success: true, message: `${card.data.name} foi equipado.` };
+  }
   if (!card || !['MAGIC', 'FIELD'].includes(getCardKind(card))) {
     return { state, success: false, message: 'Não há uma Magia ativável nessa zona.' };
   }
@@ -613,12 +794,20 @@ export const declareAttack = (
   const basePower = effectiveAttack(attacker, state.terrain);
   state.player.monsterZones[attackerZone] = { ...attacker, hasAttacked: true };
 
+  const trap = springAttackTrap(state, 'OPPONENT', basePower);
+  if (trap?.destroysAttacker) {
+    state.player.monsterZones[attackerZone] = null;
+    state.player.graveyard.push(attacker);
+    pushLog(state, `${trap.card.data.name} destruiu ${attacker.data.name}.`);
+    return { state, success: true, message: `Armadilha! ${trap.card.data.name} destruiu ${attacker.data.name}.`, trap: trap.card };
+  }
+
   if (!target || defenderZone === undefined) {
     const attackerPower = basePower;
     state.opponent.lifePoints = Math.max(0, state.opponent.lifePoints - attackerPower);
     pushLog(state, `${attacker.data.name} atacou diretamente: ${attackerPower} de dano.`);
     checkWinner(state);
-    return { state, success: true, message: `Ataque direto: ${attackerPower} de dano.` };
+    return { state, success: true, message: `Ataque direto: ${attackerPower} de dano.`, ...(trap ? { trap: trap.card } : {}) };
   }
 
   const revealedTarget = { ...target, isFaceDown: false };
@@ -661,7 +850,7 @@ export const declareAttack = (
   }
 
   checkWinner(state);
-  return { state, success: true, message: 'Combate resolvido.' };
+  return { state, success: true, message: 'Combate resolvido.', ...(trap ? { trap: trap.card } : {}) };
 };
 
 export const endPlayerTurn = (current: FMMatchState): FMActionResult => {
@@ -682,6 +871,8 @@ export interface FMAttackInfo {
   defenderPower: number;
   attackerStarBonus: number;
   defenderStarBonus: number;
+  /** Player trap sprung on this attack; when it destroyed the attacker, no battle happened. */
+  trap?: CardInstance;
 }
 
 /** Moves the CPU's chosen deck-window cards into its hand (card swap of the retail AI). */
@@ -806,7 +997,7 @@ export type FMCpuActionInfo =
   | { kind: 'ATTACK'; attack: FMAttackInfo }
   | { kind: 'DEFENSE'; zoneIndex: number; cardName: string }
   | { kind: 'PASS'; zoneIndex: number; cardName: string }
-  | { kind: 'ACTIVATE'; zoneIndex: number; cardName: string };
+  | { kind: 'ACTIVATE'; zoneIndex: number; cardName: string; targetZone?: number };
 
 /** Resolves one CPU attack in place. */
 const resolveOpponentAttack = (state: FMMatchState, plan: { attackerZone: number; targetZone: number | null }): FMAttackInfo => {
@@ -817,13 +1008,20 @@ const resolveOpponentAttack = (state: FMMatchState, plan: { attackerZone: number
   const attacker: FMCardInstance = { ...current, position: 'ATTACK', isFaceDown: false };
   if (current.position !== 'ATTACK') pushLog(state, `${attacker.data.name} mudou para Ataque.`);
   const baseAttackPower = effectiveAttack(attacker, state.terrain);
+  const trap = springAttackTrap(state, 'PLAYER', baseAttackPower);
+  if (trap?.destroysAttacker) {
+    opponent.monsterZones[attackerIndex] = null;
+    opponent.graveyard.push(attacker);
+    pushLog(state, `${trap.card.data.name} destruiu ${attacker.data.name}.`);
+    return { attackerZone: attackerIndex, targetZone: plan.targetZone, attackerPower: baseAttackPower, defenderPower: 0, attackerStarBonus: 0, defenderStarBonus: 0, trap: trap.card };
+  }
   if (plan.targetZone === null) {
     const attackPower = baseAttackPower;
     state.player.lifePoints = Math.max(0, state.player.lifePoints - attackPower);
     opponent.monsterZones[attackerIndex] = { ...attacker, hasAttacked: true };
     pushLog(state, `${attacker.data.name} atacou diretamente: ${attackPower} de dano.`);
     checkWinner(state);
-    return { attackerZone: attackerIndex, targetZone: null, attackerPower: attackPower, defenderPower: 0, attackerStarBonus: 0, defenderStarBonus: 0 };
+    return { attackerZone: attackerIndex, targetZone: null, attackerPower: attackPower, defenderPower: 0, attackerStarBonus: 0, defenderStarBonus: 0, ...(trap ? { trap: trap.card } : {}) };
   }
   const target = { card: state.player.monsterZones[plan.targetZone]!, index: plan.targetZone };
   const defender: FMCardInstance = { ...target.card, isFaceDown: false };
@@ -859,7 +1057,7 @@ const resolveOpponentAttack = (state: FMMatchState, plan: { attackerZone: number
   }
   pushLog(state, `${attacker.data.name} atacou ${defender.data.name}.`);
   checkWinner(state);
-  return { attackerZone: attackerIndex, targetZone: target.index, attackerPower: attackPower, defenderPower, attackerStarBonus, defenderStarBonus };
+  return { attackerZone: attackerIndex, targetZone: target.index, attackerPower: attackPower, defenderPower, attackerStarBonus, defenderStarBonus, ...(trap ? { trap: trap.card } : {}) };
 };
 
 /** Executes the next CPU field action (cpu-ai.ts) in place; returns null when the CPU is done. */
@@ -871,6 +1069,10 @@ const opponentActionOnceInPlace = (state: FMMatchState): FMCpuActionInfo | null 
   if (action.kind === 'ATTACK') return { kind: 'ATTACK', attack: resolveOpponentAttack(state, action) };
   if (action.kind === 'ACTIVATE') {
     const card = opponent.spellTrapZones[action.zoneIndex]!;
+    if (getCardKind(card) === 'EQUIP') {
+      if (equipFromZoneInPlace(state, 'OPPONENT', action.zoneIndex, action.targetZone)) return null;
+      return { kind: 'ACTIVATE', zoneIndex: action.zoneIndex, cardName: card.data.name, targetZone: action.targetZone };
+    }
     if (!resolveImmediateMagic(state, 'OPPONENT', card)) return null;
     opponent.spellTrapZones[action.zoneIndex] = null;
     opponent.graveyard.push({ ...card, isFaceDown: false });

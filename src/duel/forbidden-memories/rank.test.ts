@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bracketPoints, computeDuelRank, createDuelStats, rankFromPoints, type FMRankInput } from './rank.js';
-import { createForbiddenMemoriesMatch, declareAttack, getMatchRank, type FMMatchState } from './session.js';
+import { createForbiddenMemoriesMatch, declareAttack, getMatchRank, playFusion, type FMMatchState } from './session.js';
+import { createInstance } from './deck-generator.js';
+import { fmRecordToCardData, getFMCardById } from './fm-database.js';
 import { FM_DUELISTS } from './duelist-decks.js';
 import { generateDuelistDeck } from './deck-generator.js';
 import { getCpuProfile, CPU_PROFILES } from './cpu-ai.js';
@@ -96,6 +98,34 @@ describe('getMatchRank', () => {
     // Assert
     expect(result.success).toBe(true);
     expect(result.state.stats.effectiveAttacks).toBe(1);
+  });
+});
+
+describe('INITIATE FUSION counter', () => {
+  // Card 2 + card 8 fuse in the FM table (first pair of the fusion data).
+  const instance = (id: number, uid: string) => createInstance(fmRecordToCardData(getFMCardById(id)!), uid);
+
+  it('counts a successful fusion started from the hand', () => {
+    // Arrange
+    const state = createForbiddenMemoriesMatch({ playerNickname: 'P', opponentId: 'teana', seed: 3 });
+    const board: FMMatchState = { ...state, player: { ...state.player, hand: [instance(2, 'a'), instance(8, 'b'), ...state.player.hand.slice(2)] } };
+    // Act
+    const result = playFusion(board, { side: 'PLAYER', handIndices: [0, 1], zoneIndex: 0 });
+    // Assert
+    expect(result.success).toBe(true);
+    expect(result.state.stats.fusions).toBe(1);
+  });
+
+  it('does not count a fusion played onto a field monster', () => {
+    const state = createForbiddenMemoriesMatch({ playerNickname: 'P', opponentId: 'teana', seed: 3 });
+    const field = { ...instance(2, 'f'), position: 'ATTACK' as const, isFaceDown: false };
+    const board: FMMatchState = {
+      ...state,
+      player: { ...state.player, hand: [instance(8, 'b'), ...state.player.hand.slice(1)], monsterZones: [field, null, null, null, null] },
+    };
+    const result = playFusion(board, { side: 'PLAYER', handIndices: [0], zoneIndex: 0 });
+    expect(result.success).toBe(true);
+    expect(result.state.stats.fusions).toBe(0);
   });
 });
 

@@ -1,20 +1,16 @@
 /**
- * Pure Forbidden Memories fusion-sequence resolver.
+ * Pure Forbidden Memories card-combination resolver (fusion, equip, failure).
  *
- * Proven rules implemented here:
- * - A pair fuses only if it is in the original fusion table (sg4e/YGOFM-gamedata).
- *   The lookup is commutative (sg4e FMDB.fuseImpl checks both orders).
- * - Materials are combined left to right: the running card fuses with the next one.
- * - When a pair cannot fuse, the first card goes to the graveyard and the second
- *   continues (sg4e FMDB.fuse "returns the second card ... mirrors the in-game
- *   mechanic"; FM Castell Mods /pt/guia/fusoes/: "a segunda carta fica no campo e
- *   a primeira vai para o cemitério").
- *
- * Not implemented (no source confirmed in this task; returned as UNSUPPORTED_NON_MONSTER):
- * a failed pair that involves a non-monster card (equip / magic / trap / ritual
- * behaviour). Non-monster pairs that are listed in the fusion table do resolve.
+ * For each pair, in order (community decompilation notes, the-game.md §5.4):
+ * 1. Fusion: the pair is in the fusion table (sg4e/YGOFM-gamedata, commutative).
+ * 2. Equip: one card is an equip that fits the monster (the game's equip table):
+ *    the monster stays and gains +500 ATK/DEF (Megamorph +1000); the equip is used up.
+ * 3. Failure: when only one card is a monster, the monster stays and the other
+ *    card is discarded; when both are monsters (or neither), the first card is
+ *    discarded and the second continues.
+ * Materials are combined left to right: the running card meets the next one.
  */
-import { findFMCardByName, isFMRecordMonster, lookupFusion, type FMCardRecord } from './fm-database.js';
+import { canEquip, findFMCardByName, getEquipBonus, getFMRecordKind, isFMRecordMonster, lookupFusion, type FMCardRecord } from './fm-database.js';
 
 export interface FusionMaterial {
   data: { name: string };
@@ -27,9 +23,11 @@ export type FusionCurrent =
 
 export type FusionStep =
   | { kind: 'FUSED'; first: FusionCurrent; secondIndex: number; result: FMCardRecord }
-  | { kind: 'FAILED'; discarded: FusionCurrent; secondIndex: number };
+  /** target: the monster that stays; equipIndex: material index of the equip card used up. */
+  | { kind: 'EQUIPPED'; target: FusionCurrent; equipIndex: number; secondIndex: number; bonus: number }
+  | { kind: 'FAILED'; discarded: FusionCurrent; kept: FusionCurrent; secondIndex: number };
 
-export type FusionFailureReason = 'NOT_ENOUGH_MATERIALS' | 'UNKNOWN_CARD' | 'UNSUPPORTED_NON_MONSTER';
+export type FusionFailureReason = 'NOT_ENOUGH_MATERIALS' | 'UNKNOWN_CARD';
 
 export interface FusionSuccess {
   ok: true;
@@ -43,6 +41,10 @@ export interface FusionSuccess {
   discardedMaterialIndices: number[];
   /** Intermediate fusion results sent to the graveyard by a later failed pair. */
   discardedResults: FMCardRecord[];
+  /** Indices of equip cards used up on a monster. */
+  equipMaterialIndices: number[];
+  /** ATK/DEF raise the final card gained from equips during this sequence. */
+  equipBonus: number;
   steps: FusionStep[];
 }
 
@@ -75,35 +77,61 @@ export const resolveFusion = (materials: readonly FusionMaterial[]): FusionResol
   }
 
   let current: FusionCurrent = { source: 'MATERIAL', materialIndex: 0, card: records[0] };
+  let currentBonus = 0;
   const steps: FusionStep[] = [];
   const fusedMaterialIndices: number[] = [];
   const discardedMaterialIndices: number[] = [];
   const discardedResults: FMCardRecord[] = [];
+  const equipMaterialIndices: number[] = [];
+  const discard = (item: FusionCurrent) => {
+    if (item.source === 'MATERIAL') discardedMaterialIndices.push(item.materialIndex);
+    else discardedResults.push(item.card);
+  };
 
   for (let index = 1; index < records.length; index++) {
     const next = records[index];
+    const nextItem: FusionCurrent = { source: 'MATERIAL', materialIndex: index, card: next };
+
+    // 1. Fusion.
     const result = lookupFusion(current.card.id, next.id);
     if (result) {
       steps.push({ kind: 'FUSED', first: current, secondIndex: index, result });
       if (current.source === 'MATERIAL') fusedMaterialIndices.push(current.materialIndex);
       fusedMaterialIndices.push(index);
       current = { source: 'RESULT', card: result };
+      currentBonus = 0;
       continue;
     }
 
-    if (!isFMRecordMonster(current.card) || !isFMRecordMonster(next)) {
-      return {
-        ok: false,
-        reason: 'UNSUPPORTED_NON_MONSTER',
-        message: `${current.card.name} + ${next.name} não está na tabela de fusões e envolve carta não-monstro; esse comportamento ainda não foi implementado.`,
-        materialIndex: index,
-      };
+    // 2. Equip (either order).
+    const currentIsEquip = getFMRecordKind(current.card) === 'EQUIP';
+    const nextIsEquip = getFMRecordKind(next) === 'EQUIP';
+    if (nextIsEquip && isFMRecordMonster(current.card) && canEquip(next.id, current.card.id)) {
+      const bonus = getEquipBonus(next);
+      steps.push({ kind: 'EQUIPPED', target: current, equipIndex: index, secondIndex: index, bonus });
+      equipMaterialIndices.push(index);
+      currentBonus += bonus;
+      continue;
+    }
+    if (currentIsEquip && current.source === 'MATERIAL' && isFMRecordMonster(next) && canEquip(current.card.id, next.id)) {
+      const bonus = getEquipBonus(current.card);
+      steps.push({ kind: 'EQUIPPED', target: nextItem, equipIndex: current.materialIndex, secondIndex: index, bonus });
+      equipMaterialIndices.push(current.materialIndex);
+      current = nextItem;
+      currentBonus = bonus;
+      continue;
     }
 
-    steps.push({ kind: 'FAILED', discarded: current, secondIndex: index });
-    if (current.source === 'MATERIAL') discardedMaterialIndices.push(current.materialIndex);
-    else discardedResults.push(current.card);
-    current = { source: 'MATERIAL', materialIndex: index, card: next };
+    // 3. Failure: a lone monster survives; otherwise the first card is discarded.
+    if (isFMRecordMonster(current.card) && !isFMRecordMonster(next)) {
+      steps.push({ kind: 'FAILED', discarded: nextItem, kept: current, secondIndex: index });
+      discard(nextItem);
+      continue;
+    }
+    steps.push({ kind: 'FAILED', discarded: current, kept: nextItem, secondIndex: index });
+    discard(current);
+    current = nextItem;
+    currentBonus = 0;
   }
 
   return {
@@ -113,6 +141,8 @@ export const resolveFusion = (materials: readonly FusionMaterial[]): FusionResol
     fusedMaterialIndices,
     discardedMaterialIndices,
     discardedResults,
+    equipMaterialIndices,
+    equipBonus: currentBonus,
     steps,
   };
 };

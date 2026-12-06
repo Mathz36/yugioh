@@ -26,7 +26,7 @@ Adicionar um modo Free Duel separado do motor de Yu-Gi-Oh! tradicional que já e
 - O construtor de deck original contém 220 cartas e não é um banco completo das 722 cartas do Forbidden Memories. O deck do jogador usa o deck ativo do construtor atual quando disponível; caso haja menos de 40 cartas, o restante é preenchido com monstros dos pools dos duelistas como deck provisório.
 - Os pools dos oponentes contêm as entradas e probabilidades percentuais publicadas para Teana, Jono e Seto. As probabilidades publicadas são arredondadas; o gerador as normaliza e amostra cada posição de forma ponderada, rejeitando seleções que ultrapassariam três cópias. Isto respeita as restrições de deck documentadas, mas não reproduz o RNG binário nem o fluxo de chamadas do PS1.
 - As tabelas de composição consultadas não incluem o nível de cada carta. Por isso, `level: 0` é usado como marcador explícito de dado ainda não importado. Não use esse valor como regra de jogo.
-- Efeitos básicos de algumas magias estão implementados; efeitos completos de todas as magias/armadilhas, rituais, equipamentos, efeitos especiais e regras de interação avançadas ainda não foram implementados.
+- Equipamentos, as dez armadilhas do FM, queimas/curas e as magias de remoção estão implementados (ver sexta etapa); rituais, efeitos especiais de monstros e algumas magias (Swords of Revealing Light, Spellbinding Circle) ainda não.
 - Guardian Stars e fusões foram implementados depois desta base; ver a seção "Fusion e Guardian Stars" abaixo.
 - A IA reproduz o fluxo de decisões da IA original nas partes que dependem de cartas já implementadas; ver "IA da CPU".
 
@@ -72,7 +72,7 @@ Referência de apoio para o conjunto completo de dados e simulação:
 
 ### Pendências (sem fonte confirmada; não implementado de forma arbitrária)
 
-- Par sem fusão que envolve carta não-monstro (equipar, magia, armadilha dentro da sequência): a jogada é recusada (`UNSUPPORTED_NON_MONSTER`). Pares não-monstro que estão na tabela resolvem normalmente.
+- (Resolvido na sexta etapa) Par sem fusão com carta não-monstro: agora segue a regra do FM (equipar se servir; senão o monstro fica e a outra carta vai para o cemitério).
 - Resultado final não-monstro (ex.: Flame Swordsman + Umi = Legendary Sword): recusado até a regra de destino ser confirmada.
 - Destino dos materiais fundidos com sucesso: hoje vão para o cemitério (só o caso de falha tem fonte explícita).
 - Fusão sobre monstro que já atacou: o resultado herda `hasAttacked` para não gerar ataque extra; confirmar regra original.
@@ -93,21 +93,38 @@ Fonte: `notes/ai-hard-mode-research.md` de krystalgamer/Yu-Gi-Oh-Forbidden-Memor
 - Monstros virados (regra do projeto, a nota não define): a CPU baixa para cima em Ataque só quando o monstro vence algum monstro visível do jogador (estrelas incluídas) ou o campo do jogador está vazio; senão baixa virado em Defesa, sem revelar no registro. Os 8 chefes sempre entram para cima. `shouldCpuSetFaceDown` em `cpu-ai.ts`.
 - Ritmo na tela: `startOpponentTurn` devolve `play` (o que a CPU jogou, sem identidade se virada) e `drawn` (estado antes da jogada); a tela mostra "escolhendo uma carta", revela a carta jogada para cima (`FMCardReveal`), anima a fusão da CPU e anuncia cada ataque. Tempos em `CPU_*_MS` no `ForbiddenMemoriesFreeDuel.tsx`.
 - Legibilidade: `client/src/utils/uiScale.ts` aplica `zoom` de CSS só nas camadas de interface (HUD do duelo e escolha de rival a 120%), nunca nos canvases 3D. Dentro dessas camadas, evitar `vh`/`dvh` (crescem junto com o zoom); usar `%` ou `h-full`.
-- Fora por falta de efeito no motor ou de dado: Harpie's Feather Duster, Swords of Revealing Light, Spellbinding Circle, armadilhas de remoção, equipamentos, rituais, Raigeki, Tremendous Fire, terreno natal dos magos, limite de profundidade com deck baixo (byte 2 desconhecido por duelista) e a política de monstros virados da IA (a nota não define); a CPU usa sempre a primeira estrela.
+- Fora por falta de efeito no motor ou de dado: Swords of Revealing Light, Spellbinding Circle, rituais, terreno natal dos magos, limite de profundidade com deck baixo (byte 2 desconhecido por duelista) e a política de monstros virados da IA (a nota não define); a CPU usa sempre a primeira estrela.
 
 ### Star Chips, novos duelistas e seleção (quarta etapa)
 
 - **Rank do duelo** (`src/duel/forbidden-memories/rank.ts`): mesma pontuação documentada do FM. Começa em 50; vitória por LP +2, por deck esgotado −40, por Exodia +40; dez critérios por faixa (turnos, ataques efetivos, vitórias em defesa, cartas para baixo, fusões, equipamentos, magias, armadilhas disparadas, cartas no deck, LP restantes). 90+ S-POW, 80 A, 70 B, 60 C, 50 D-POW; 40-49 D-TEC até 0-9 S-TEC. Star Chips: S=5, A=4, B=3, C=2, D=1 (POW e TEC iguais); derrota não rende.
 - O contador de turnos segue o original: começa um turno atrasado (vencer no 2º turno do jogador conta 1).
-- Contadores ficam em `FMMatchState.stats` (só do jogador). Equipamentos e armadilhas ainda não têm efeito no motor, então esses dois contadores ficam em 0 e dão o bônus de "nenhum".
+- Contadores ficam em `FMMatchState.stats` (só do jogador). Desde a sexta etapa, equipamentos usados e armadilhas do jogador disparadas contam.
 - **Ranking local** (`client/src/utils/fmProgress.ts`): Star Chips, vitórias/derrotas e melhor rank por oponente, no `localStorage` por apelido. Ainda não há loja; as Star Chips só pontuam.
 - **Duelistas**: Simon Muran, Rex Raptor, Weevil Underwood, Mai Valentine e Pegasus, com pools "Deck" do sg4e/yugioh-fm-database (MIT) e perfis de IA da tabela de pesquisa (Pegasus enxerga cartas viradas, como no original).
 - **Desvio intencional da IA**: o original faz ataque às cegas com o monstro mais forte mesmo com 0 ATK; aqui o atacante precisa de pelo menos 1000 (`CPU_BLIND_ATTACK_MIN_POWER`).
 - **Seleção de oponente**: grade de retratos com painel do oponente em destaque, setas + Enter. O retrato é a arte recortada da carta-assinatura (ygoprodeck). Um arquivo próprio em `client/public/fm-portraits/<id>.png` substitui a arte, mas essa pasta não deve ir para o repositório (retratos do jogo são arte da Konami).
 - **Seletor de posição**: a prévia da carta vira de costas quando "Para baixo" e deita em "Defesa".
 
+### Loja de Star Chips, baú e deck inicial (quinta etapa)
+
+- **Rank conferido no código decompilado** (krystalgamer, `notes/research/the-game.md` §6.1, só fatos): a tabela de dez linhas, a base 50, +2/−40/+40 e as Star Chips (tier + 1) batem com `rank.ts`. "Cartas usadas" é o cursor de compra do baralho (o equivalente a 40 − cartas restantes num deck de 40). Ajuste: "INITIATE FUSION" conta só fusões iniciadas da mão; jogar em cima de um monstro do campo é fusão de campo e não conta.
+- **Preços**: `starchipCost` vem de sg4e/YGOFM-gamedata (MIT), agora exportado por `scripts/import-fm-gamedata.ts`. 600 das 722 cartas estão à venda (10 a 50000); o resto (999999 no disco) não é vendido.
+- **Loja** (`shop.ts`, `FMShop.tsx`): senha de 8 dígitos como no FM, mais catálogo com busca, ordenação e filtro "posso comprar". Cada compra põe 1 cópia no baú (máx. 250 por carta). O saldo tem teto de 999999. O ranking usa as Star Chips ganhas (`earnedStarchips`), que gastar não reduz.
+- **Baú e construtor**: o construtor de decks continua com o próprio catálogo e sem restrição; as cartas de FM do baú que esse catálogo ainda não tem são acrescentadas a ele (`getCatalogWithChestCards` em `client/src/utils/deckStorage.ts`), então uma carta comprada pode entrar no deck pelo construtor.
+- **Deck inicial** (`starter-deck.ts`): 16+16+4+1 monstros por faixa de ATK+DEF, Dark Hole ou Raigeki, 1 terreno e 1 equipamento, sem 4ª cópia. **Aproximação**: os pesos exatos por carta não são publicados, então cada faixa usa os monstros que a loja vende (319 contra 309 no original) com pesos iguais, e os equipamentos usam os 31 que a loja vende. Os pesos dos terrenos e dos 4 equipamentos mais prováveis são os originais. É sorteado uma vez por apelido e aparece como deck pronto "Deck Inicial (Forbidden Memories)".
+- **Baú inicial**: o deck inicial mais as cartas FM dos decks do Yugi e do Kaiba.
+
+### Equipamentos, armadilhas e magias (sexta etapa)
+
+- **Combinação** (`fusion.ts`), ordem do FM: fusão pela tabela; senão equipamento pela tabela de equipamentos do jogo (`data/fm-equips.json`, 4041 pares, sg4e/YGOFM-gamedata) dá +500 ATK/DEF (Megamorph +1000) e o equipamento é gasto; senão falha (monstro sozinho fica e a outra carta vai para o cemitério; dois monstros: o primeiro vai). Uma fusão depois de um equipamento zera o bônus (a carta é nova).
+- **Equipar**: da mão, por cima de um monstro do campo (fluxo de fusão); da fileira de trás, selecionando o equipamento e clicando no monstro (ou "Ativar magia" para o primeiro que servir). O bônus é permanente.
+- **Armadilhas** (ids 681-690), disparam sozinhas: House of Adhesive Tape (ATK até 500), Eatgaboon (1000), Bear Trap (1500), Invisible Wire (2000), Acid Trap Hole (3000) e Widespread Ruin (qualquer) destroem o atacante, usando a de menor limite que ainda cobre o ATK. Fake Trap é um blefe: dispara, não faz nada, e o ataque continua (como no FM). Goblin Fan devolve a queima a quem lançou; Bad Reaction to Simochi transforma a cura do rival em dano; Reverse Trap transforma o bônus de equipamento do rival em perda.
+- **Magias**: valores do FM (Sparks 50, Hinotama 100, Final Flame 200, Ookazi 500, Tremendous Fire 1000; Mooyan Curry 200, Red Medicine 500, Goblin's Secret Remedy 1000, Soul of the Pure 2000, Dian Keto 5000), Raigeki, Dark Hole, Harpie's Feather Duster, Dragon Capture Jar, Crush Card (ATK impresso 1500+) e as remoções por tipo (Warrior Elimination, Eternal Rest, Stain Storm, Eradicating Aerosol, Breath of Light, Eternal Draught).
+- **IA**: a busca de fusões considera equipamentos; a estratégia C equipa direto quando a fileira de trás está cheia; na fase de campo um equipamento baixado vai para o primeiro monstro em que serve; atrás no placar a ordem é remoção por tipo, Crush Card, Raigeki, armadilha (Widespread Ruin primeiro, Fake Trap por último), Dark Hole; Raigeki quando há ameaça e o jogador tem pelo menos tantos monstros; Feather Duster quando o jogador tem fileira de trás, com a porcentagem de segurar do duelista.
+
 ## Próximos passos sugeridos
 
-- Efeitos que faltam no motor (Harpie's Feather Duster, Swords of Revealing Light, equipamentos, rituais, armadilhas de remoção), que também destravam os ramos correspondentes da IA.
+- Efeitos que faltam no motor (Swords of Revealing Light, Spellbinding Circle, rituais).
 - Construtor de deck dedicado às 722 cartas de FM.
 - Confirmar as regras listadas em "Pendências".

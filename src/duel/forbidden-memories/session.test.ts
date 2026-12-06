@@ -142,7 +142,8 @@ describe('Forbidden Memories Free Duel base', () => {
 
     const activation = activateMagicFromZone(setResult.state, 'PLAYER', 0);
     expect(activation.success).toBe(true);
-    expect(activation.state.opponent.lifePoints).toBe(7500);
+    // Hinotama deals 100, as in Forbidden Memories.
+    expect(activation.state.opponent.lifePoints).toBe(7900);
     expect(activation.state.player.spellTrapZones[0]).toBeNull();
     expect(activation.state.player.graveyard[0]?.data.name).toBe('Hinotama');
   });
@@ -302,7 +303,7 @@ describe('Forbidden Memories Guardian Stars in the session', () => {
 
   it('CPU places monsters with their first printed star and gets the bonus when attacking', () => {
     // Kuriboh (300 ATK, first star Mercury) attacks a 600 ATK Sun monster: 300 + 500 wins by 200.
-    const trap = (uid: string) => createInstance(toFMCardData({ name: 'Fake Trap', kind: 'TRAP', attack: 0, defense: 0, weight: 1 }), uid);
+    const trap = (uid: string) => createInstance(toFMCardData({ name: 'Filler Ritual', kind: 'RITUAL', attack: 0, defense: 0, weight: 1 }), uid);
     const state = makeBattleState(withStar(makeMonster('p', 'P', 600, 600), 'Sun'));
     state.opponent.hand = [handCard('k', 'Kuriboh', 300, 200), trap('t1'), trap('t2'), trap('t3'), trap('t4')];
     state.opponent.deck = [trap('t5')];
@@ -379,16 +380,17 @@ describe('Forbidden Memories fusion in the session', () => {
     expect(result.state.player.monsterZones[0]?.hasAttacked).toBe(true);
   });
 
-  it('previews without changing state and leaves state unchanged on unsupported sequences', () => {
+  it('previews without changing state; a failed monster + magic pair keeps the monster', () => {
     const state = fusionState([handCard('h0', 'Kuriboh', 300, 200), handCard('h1', 'Hinotama', 0, 0, 'MAGIC')]);
 
     const preview = previewFusion(state, { side: 'PLAYER', handIndices: [0, 1], zoneIndex: 1 });
     const result = playFusion(state, { side: 'PLAYER', handIndices: [0, 1], zoneIndex: 1 });
 
-    expect(preview).toMatchObject({ ok: false, reason: 'UNSUPPORTED_NON_MONSTER' });
-    expect(result.success).toBe(false);
-    expect(result.state.player.hand).toHaveLength(2);
-    expect(result.state.player.hasPlayedThisTurn).toBe(false);
+    expect(preview).toMatchObject({ ok: true, fused: false, discardedMaterialIndices: [1] });
+    expect(state.player.hand).toHaveLength(2);
+    expect(result.success).toBe(true);
+    expect(result.state.player.monsterZones[1]?.data.name).toBe('Kuriboh');
+    expect(result.state.player.graveyard.map((card) => card.data.name)).toContain('Hinotama');
   });
 
   it('refuses a sequence whose final card is not a monster', () => {

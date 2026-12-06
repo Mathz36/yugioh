@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CardInstance } from '@duel/duel-types';
-import type { FusionSuccess } from '@duel/forbidden-memories/fusion';
+import type { FusionCurrent, FusionSuccess } from '@duel/forbidden-memories/fusion';
 import { fmRecordToCardData, type FMCardRecord } from '@duel/forbidden-memories/fm-database';
 import { createInstance } from '@duel/forbidden-memories/deck-generator';
 import { getGuardianStarRelations, type GuardianStar } from '@duel/forbidden-memories/guardian-stars';
@@ -157,9 +157,19 @@ export const FMFusionAnimation: React.FC<{
 
   const finished = stepIndex >= resolution.steps.length;
   const step = resolution.steps[Math.min(stepIndex, resolution.steps.length - 1)];
-  const firstCard = step.kind === 'FUSED'
-    ? (step.first.source === 'MATERIAL' ? materials[step.first.materialIndex] : recordToInstance(step.first.card, `anim-r-${stepIndex}`))
-    : (step.discarded.source === 'MATERIAL' ? materials[step.discarded.materialIndex] : recordToInstance(step.discarded.card, `anim-d-${stepIndex}`));
+  const toCard = (item: FusionCurrent, key: string) =>
+    item.source === 'MATERIAL' ? materials[item.materialIndex] : recordToInstance(item.card, key);
+  const isSecond = (item: FusionCurrent) => item.source === 'MATERIAL' && item.materialIndex === step.secondIndex;
+  // Left: the running card that meets the next material on the right.
+  const firstItem: FusionCurrent = step.kind === 'FUSED'
+    ? step.first
+    : step.kind === 'EQUIPPED'
+    ? (isSecond(step.target) ? { source: 'MATERIAL', materialIndex: step.equipIndex, card: step.target.card } : step.target)
+    : (isSecond(step.discarded) ? step.kept : step.discarded);
+  const firstCard = toCard(firstItem, `anim-r-${stepIndex}`);
+  // The card that goes away in this step (equip used up, or failed card discarded).
+  const leavingIsFirst = step.kind === 'EQUIPPED' ? step.equipIndex !== step.secondIndex : step.kind === 'FAILED' && !isSecond(step.discarded);
+  const leavingCard = step.kind === 'FAILED' ? toCard(step.discarded, `anim-d-${stepIndex}`) : null;
   const secondCard = materials[step.secondIndex];
   const finalCard = resolution.final.source === 'MATERIAL'
     ? materials[resolution.final.materialIndex]
@@ -167,30 +177,35 @@ export const FMFusionAnimation: React.FC<{
   const queueLeft = materials.slice(step.secondIndex + 1);
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-[55] flex flex-col items-center justify-center bg-black/70 backdrop-blur-[2px] fm-fade">
+    <div className="ygo-fusion-overlay pointer-events-auto absolute inset-0 z-[55] flex flex-col items-center justify-center bg-black/70 backdrop-blur-[2px] fm-fade">
       <p className="mb-4 text-[10px] font-black uppercase tracking-[0.4em] text-amber-400">{title}</p>
       {!finished ? (
         <div key={stepIndex} className="relative flex items-center gap-6">
-          <div className={step.kind === 'FUSED' ? 'fm-merge-left' : 'fm-sink'} style={{ animationDelay: '420ms' }}>
+          <div className={step.kind === 'FUSED' ? 'fm-merge-left' : leavingIsFirst ? 'fm-sink' : ''} style={{ animationDelay: '420ms' }}>
             <FMCardFace card={firstCard} width={150} />
           </div>
           <span className="font-serif text-3xl font-black text-amber-300">+</span>
-          <div className={step.kind === 'FUSED' ? 'fm-merge-right' : ''} style={{ animationDelay: '420ms' }}>
+          <div className={step.kind === 'FUSED' ? 'fm-merge-right' : leavingIsFirst ? '' : 'fm-sink'} style={{ animationDelay: '420ms' }}>
             <FMCardFace card={secondCard} width={150} />
           </div>
-          {step.kind === 'FUSED' && (
+          {step.kind !== 'FAILED' && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="fm-flash h-40 w-40 rounded-full bg-amber-200/80 blur-xl" style={{ animationDelay: '820ms' }} />
             </div>
           )}
           <p className="absolute -bottom-10 left-0 right-0 text-center text-sm font-bold text-amber-100">
-            {step.kind === 'FUSED' ? 'Combinando...' : `Sem fusão: ${firstCard.data.name} vai para o cemitério`}
+            {step.kind === 'FUSED'
+              ? 'Combinando...'
+              : step.kind === 'EQUIPPED'
+              ? `Equipamento: +${step.bonus} ATK/DEF`
+              : `Sem combinação: ${leavingCard?.data.name} vai para o cemitério`}
           </p>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-3">
+        <div className="ygo-fusion-result flex flex-col items-center gap-3">
           <div className="fm-pop"><FMCardFace card={finalCard} width={190} stars={resolution.final.card.guardianStars} /></div>
-          <p className="text-sm font-bold text-amber-100">{resolution.fused ? `Resultado: ${finalCard.data.name}` : `${finalCard.data.name} permanece`}</p>
+          <p className="text-sm font-bold text-amber-100">{resolution.fused ? `Resultado: ${finalCard.data.name}` : `${finalCard.data.name} permanece`}
+            {resolution.equipBonus > 0 && ` (+${resolution.equipBonus})`}</p>
         </div>
       )}
       {!finished && queueLeft.length > 0 && (
@@ -261,10 +276,10 @@ export const FMBattleOverlay: React.FC<{ data: BattleOverlayData }> = ({ data })
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[18%] z-[50] flex justify-center fm-fade">
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-800/70 bg-[#120d08]/90 px-6 py-4 shadow-2xl backdrop-blur">
+      <div className="ygo-battle-panel flex flex-col items-center gap-3 rounded-2xl border border-amber-800/70 bg-[#120d08]/90 px-6 py-4 shadow-2xl backdrop-blur">
         <div className="flex items-end gap-6">
           {side(attacker, data.attackerStar, data.attackerPower, data.attackerStarBonus, data.attackerIsPlayer ? 'Seu ataque' : 'Ataque rival', false)}
-          <span className="mb-10 font-serif text-2xl font-black text-rose-300">VS</span>
+          <span className="ygo-battle-vs mb-10 font-serif text-2xl font-black text-rose-300">VS</span>
           {defender
             ? side(defender, data.defenderStar, data.defenderPower, data.defenderStarBonus, data.defenderPosition === 'DEFENSE' ? 'Defesa' : 'Ataque', true)
             : <div className="mb-10 w-32 text-center font-serif text-lg font-black text-rose-200">{data.attackerIsPlayer ? 'LP rival' : 'Seu LP'}</div>}

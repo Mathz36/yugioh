@@ -8,19 +8,31 @@
  * each action). Only the behaviour is reproduced here; no code was copied (that
  * repository has no license).
  *
- * Parts of the retail flow that depend on cards whose effects this engine does not
- * implement (Harpie's Feather Duster, Swords of Revealing Light, removal traps,
- * equips, rituals, Tremendous Fire, Raigeki) are skipped; see
- * docs/FORBIDDEN_MEMORIES_BASELINE.md.
+ * Equips (in the fusion search, onto the first monster they fit, or directly when
+ * the back row is full), traps, Raigeki, Dark Hole, Harpie's Feather Duster, Crush
+ * Card and the type-removal magics are used as the retail AI uses them. Cards whose
+ * effects this engine does not implement (Swords of Revealing Light, rituals) are
+ * skipped; see docs/FORBIDDEN_MEMORIES_BASELINE.md.
  *
  * All functions here are pure planners: they read the state and return a decision.
  * session.ts executes the decisions through the normal game actions.
  */
 import type { CardInstance } from '../duel-types.js';
 import { createInstance, createSeededRandom, getCardKind, isFMMonster } from './deck-generator.js';
-import { findFMCardFor, fmRecordToCardData, isFMRecordMonster, lookupFusion, normalizeFMName, type FMCardRecord } from './fm-database.js';
+import {
+  canEquip,
+  findFMCardFor,
+  fmRecordToCardData,
+  getEquipBonus,
+  getFMRecordKind,
+  isFMRecordMonster,
+  lookupFusion,
+  normalizeFMName,
+  type FMCardRecord,
+} from './fm-database.js';
 import { getGuardianStarBonus } from './guardian-stars.js';
 import {
+  findEquipTarget,
   getEffectiveStats,
   getGuardianStarOptions,
   getImmediateMagicEffect,
@@ -89,8 +101,22 @@ export const CPU_KEEP_POSITION_MONSTERS: readonly string[] = [
   'B. Skull Dragon', 'Black Luster Soldier', 'Blue-eyes White Dragon', 'Metalzoa',
 ];
 
-/** Lethal burn order of the hand program (005E). Tremendous Fire is not implemented and is left out. */
-const LETHAL_BURN_ORDER = ['sparks', 'hinotama', 'final flame', 'ookazi'];
+/** Lethal burn order of the hand program (005E). */
+const LETHAL_BURN_ORDER = ['sparks', 'hinotama', 'final flame', 'ookazi', 'tremendous fire'];
+/** Traps the behind path sets, strongest first (hand program, removal step). */
+const BEHIND_TRAP_ORDER = [
+  'widespread ruin', 'acid trap hole', 'invisible wire', 'bear trap', 'eatgaboon', 'house of adhesive tape', 'fake trap',
+];
+/** Type-removal magics and the monster type each one destroys. */
+const TYPE_REMOVAL_TARGETS: Readonly<Record<string, string>> = {
+  'warrior elimination': 'warrior',
+  'eternal rest': 'zombie',
+  'stain storm': 'machine',
+  'eradicating aerosol': 'insect',
+  'breath of light': 'rock',
+  'eternal draught': 'fish',
+  'dragon capture jar': 'dragon',
+};
 const TERRAINS = ['Forest', 'Wasteland', 'Mountain', 'Sogen', 'Umi', 'Yami'];
 
 const WALLS = new Set(CPU_WALL_MONSTERS.map(normalizeFMName));
@@ -114,7 +140,8 @@ export type CpuHandPlan =
   | { kind: 'ACTIVATE_NOW'; source: WindowIndex; reason: string };
 
 export type CpuFieldAction =
-  | { kind: 'ACTIVATE'; zoneIndex: number }
+  /** targetZone: own monster for an equip. */
+  | { kind: 'ACTIVATE'; zoneIndex: number; targetZone?: number }
   | { kind: 'DEFENSE'; zoneIndex: number }
   | { kind: 'PASS'; zoneIndex: number }
   | { kind: 'ATTACK'; attackerZone: number; targetZone: number | null };
@@ -181,10 +208,11 @@ interface FusionCandidate {
 }
 
 /**
- * Searches fusion chains made only of successful table fusions. The depth operand
- * sets limit = operand + 1; a field seed recurses when limit >= 2 and a hand seed
- * only when limit >= 3. Results rank by the higher of ATK/DEF (card table + terrain),
- * shorter chains first on ties. At most five hand cards can be executed.
+ * Searches chains made only of successful table fusions and fitting equips. The
+ * depth operand sets limit = operand + 1; a field seed recurses when limit >= 2 and
+ * a hand seed only when limit >= 3. Results rank by the higher of ATK/DEF (card
+ * table + terrain + equip raises), shorter chains first on ties. At most five hand
+ * cards can be executed.
  */
 const searchFusions = (
   state: FMMatchState,
@@ -197,18 +225,26 @@ const searchFusions = (
   const candidates: FusionCandidate[] = [];
   const maxHandCards = 5;
 
-  const extend = (current: FMCardRecord, path: WindowIndex[], fieldZone: number | null, maxLength: number) => {
+  // `bonus`: equip raise the running card already has (a fusion resets it).
+  const extend = (current: FMCardRecord, path: WindowIndex[], fieldZone: number | null, maxLength: number, bonus = 0) => {
     if (path.length >= Math.min(maxLength, maxHandCards)) return;
     for (let index = 0; index < records.length; index++) {
       const record = records[index];
       if (!record || path.includes(index)) continue;
-      const result = lookupFusion(current.id, record.id);
-      if (!result) continue;
       const nextPath = [...path, index];
-      if (isFMRecordMonster(result)) {
-        candidates.push({ fieldZone, sources: nextPath, result, score: recordPower(state, result) });
+      const result = lookupFusion(current.id, record.id);
+      if (result) {
+        if (isFMRecordMonster(result)) {
+          candidates.push({ fieldZone, sources: nextPath, result, score: recordPower(state, result) });
+        }
+        extend(result, nextPath, fieldZone, maxLength);
+        continue;
       }
-      extend(result, nextPath, fieldZone, maxLength);
+      if (getFMRecordKind(record) === 'EQUIP' && isFMRecordMonster(current) && canEquip(record.id, current.id)) {
+        const raised = bonus + getEquipBonus(record);
+        candidates.push({ fieldZone, sources: nextPath, result: current, score: recordPower(state, current) + raised });
+        extend(current, nextPath, fieldZone, maxLength, raised);
+      }
     }
   };
 
@@ -217,7 +253,10 @@ const searchFusions = (
     for (const zone of fieldZones) {
       const fieldCard = state.opponent.monsterZones[zone];
       const record = fieldCard ? findFMCardFor(fieldCard.data) : undefined;
-      if (record) extend(record, [], zone, options.maxAdditions ?? limit - 1);
+      // The field monster's own raises (equips, terrain) are part of its score already.
+      if (!fieldCard || !record) continue;
+      const raised = Math.max(0, power(state, fieldCard) - recordPower(state, record));
+      extend(record, [], zone, options.maxAdditions ?? limit - 1, raised);
     }
   }
   if ((options.allowHandSeeds ?? true) && limit >= 3) {
@@ -260,6 +299,11 @@ const strategyC = (state: FMMatchState, window: CardInstance[], random: () => nu
     if (emptyBack >= 0) return { kind: 'BACK_ROW', source: index, zoneIndex: emptyBack, reason: `C: ${kind}` };
     // A trap may overwrite a random back-row slot when the row is full.
     if (kind === 'TRAP') return { kind: 'BACK_ROW', source: index, zoneIndex: Math.floor(random() * 5), reason: 'C: armadilha (fileira cheia)' };
+    // With the row full, an equip goes straight onto the first monster it fits.
+    if (kind === 'EQUIP') {
+      const target = findEquipTarget(state.opponent.monsterZones, window[index]);
+      if (target >= 0) return { kind: 'FUSION', sources: [index], fieldZone: target, zoneIndex: target, reason: 'C: equipar direto (fileira cheia)' };
+    }
   }
   const strongest = windowMonsters(state, window).sort((a, b) => b.score - a.score)[0];
   return strongest ? { kind: 'MONSTER', source: strongest.index, zoneIndex: monsterDestination(state), reason: 'C: monstro mais forte' } : null;
@@ -300,6 +344,43 @@ const strategyB = (state: FMMatchState, profile: CpuProfile, window: CardInstanc
     if (best) return fusionPlan(state, best, 'B: melhorar o monstro mais fraco');
   }
   return strategyA(state, profile, window, random);
+};
+
+const findInWindow = (window: CardInstance[], name: string): number =>
+  window.findIndex((card) => card.data.name.toLowerCase() === name);
+
+/** The player's strongest visible monster, or null. */
+const playerBestMonster = (state: FMMatchState, profile: CpuProfile): FMCardInstance | null =>
+  [...visiblePlayerMonsters(state, profile)].sort((a, b) => power(state, b.card) - power(state, a.card))[0]?.card ?? null;
+
+/**
+ * Behind path, removal step: type removal that hits the player's best monster, Crush
+ * Card on a base ATK of 1500 or more, Raigeki, a set trap (strongest first), then
+ * Dark Hole when the player has more monsters.
+ */
+const planBehindRemoval = (state: FMMatchState, profile: CpuProfile, window: CardInstance[], random: () => number): CpuHandPlan | null => {
+  const best = playerBestMonster(state, profile);
+  if (best) {
+    const type = (best.data.race ?? '').toLowerCase();
+    for (const [magic, removedType] of Object.entries(TYPE_REMOVAL_TARGETS)) {
+      const index = findInWindow(window, magic);
+      if (index >= 0 && removedType === type) return { kind: 'ACTIVATE_NOW', source: index, reason: `Atrás: ${window[index].data.name}` };
+    }
+    const crush = findInWindow(window, 'crush card');
+    if (crush >= 0 && best.data.attack >= 1500) return { kind: 'ACTIVATE_NOW', source: crush, reason: 'Atrás: Crush Card' };
+  }
+  const playerCount = state.player.monsterZones.filter(Boolean).length;
+  const raigeki = findInWindow(window, 'raigeki');
+  if (raigeki >= 0 && playerCount > 0) return { kind: 'ACTIVATE_NOW', source: raigeki, reason: 'Atrás: Raigeki' };
+  for (const trap of BEHIND_TRAP_ORDER) {
+    const index = findInWindow(window, trap);
+    if (index < 0) continue;
+    const empty = firstEmpty(state.opponent.spellTrapZones);
+    return { kind: 'BACK_ROW', source: index, zoneIndex: empty >= 0 ? empty : Math.floor(random() * 5), reason: `Atrás: armadilha ${window[index].data.name}` };
+  }
+  const darkHole = findInWindow(window, 'dark hole');
+  if (darkHole >= 0 && ownMonsters(state).length < playerCount) return { kind: 'ACTIVATE_NOW', source: darkHole, reason: 'Atrás: Dark Hole' };
+  return null;
 };
 
 export const planCpuHandPlay = (state: FMMatchState): CpuHandPlan | null => {
@@ -345,10 +426,8 @@ export const planCpuHandPlay = (state: FMMatchState): CpuHandPlan | null => {
     const fusion = bestCandidate(searchFusions(state, window, profile.depthA));
     if (fusion) return fusionPlan(state, fusion, 'Atrás: fusão');
   }
-  const darkHole = window.findIndex((card) => card.data.name.toLowerCase() === 'dark hole');
-  if (darkHole >= 0 && own.length < state.player.monsterZones.filter(Boolean).length) {
-    return { kind: 'ACTIVATE_NOW', source: darkHole, reason: 'Atrás: Dark Hole' };
-  }
+  const removal = planBehindRemoval(state, profile, window, random);
+  if (removal) return removal;
   return strategyA(state, profile, window, random);
 };
 
@@ -356,7 +435,10 @@ export const planCpuHandPlay = (state: FMMatchState): CpuHandPlan | null => {
 /* Field phase                                                         */
 /* ------------------------------------------------------------------ */
 
-const BURN_HEAL = new Set(['sparks', 'hinotama', 'final flame', 'ookazi', 'mooyan curry', 'red medicine', 'soul of the pure']);
+const BURN_HEAL = new Set([
+  'sparks', 'hinotama', 'final flame', 'ookazi', 'tremendous fire',
+  'mooyan curry', 'red medicine', "goblin's secret remedy", 'soul of the pure', 'dian keto the cure master',
+]);
 
 const shouldActivate = (state: FMMatchState, profile: CpuProfile, card: CardInstance, random: () => number): boolean => {
   const name = card.data.name.toLowerCase();
@@ -369,9 +451,16 @@ const shouldActivate = (state: FMMatchState, profile: CpuProfile, card: CardInst
     if (state.opponent.lifePoints > profile.lpThreshold || state.player.spellTrapZones.every((item) => item === null)) return true;
     return rollPercent(random) >= profile.holdPercent;
   }
-  if (name === 'dark hole') {
-    return threat && state.player.monsterZones.filter(Boolean).length > own.length;
+  const playerCount = state.player.monsterZones.filter(Boolean).length;
+  if (name === 'dark hole') return threat && playerCount > own.length;
+  if (name === 'raigeki') return threat && playerCount >= own.length;
+  if (name === "harpie's feather duster") {
+    return state.player.spellTrapZones.some(Boolean) && rollPercent(random) >= profile.holdPercent;
   }
+  const best = playerBestMonster(state, profile);
+  const removedType = TYPE_REMOVAL_TARGETS[name];
+  if (removedType) return threat && Boolean(best) && (best!.data.race ?? '').toLowerCase() === removedType;
+  if (name === 'crush card') return threat && Boolean(best) && best!.data.attack >= 1500;
   const terrain = TERRAINS.find((item) => item.toLowerCase() === name);
   if (terrain) {
     if (!threat || own.length === 0 || state.terrain === terrain) return false;
@@ -450,7 +539,15 @@ export const planCpuFieldAction = (state: FMMatchState): CpuFieldAction | null =
   // 1. Back-row activations.
   for (let zoneIndex = 0; zoneIndex < 5; zoneIndex++) {
     const card = state.opponent.spellTrapZones[zoneIndex];
-    if (!card || !['MAGIC', 'FIELD'].includes(getCardKind(card))) continue;
+    if (!card) continue;
+    const kind = getCardKind(card);
+    // A set equip goes onto the first own monster it fits.
+    if (kind === 'EQUIP') {
+      const targetZone = findEquipTarget(state.opponent.monsterZones, card);
+      if (targetZone >= 0) return { kind: 'ACTIVATE', zoneIndex, targetZone };
+      continue;
+    }
+    if (!['MAGIC', 'FIELD'].includes(kind)) continue;
     if (shouldActivate(state, profile, card, random)) return { kind: 'ACTIVATE', zoneIndex };
   }
 

@@ -32,7 +32,7 @@ export const STAR_LABELS_PT: Record<GuardianStar, string> = {
 
 export const StarChip: React.FC<{ star: GuardianStar; active?: boolean; size?: 'sm' | 'md' }> = ({ star, active = false, size = 'sm' }) => (
   <span
-    className={`inline-flex min-w-0 shrink items-center gap-1 whitespace-nowrap rounded-full border font-bold ${size === 'md' ? 'px-1.5 py-0.5 text-[11px]' : 'px-1 py-px text-[8px]'} ${active ? 'border-amber-300 bg-amber-950/80 text-amber-100' : 'border-white/10 bg-black/50 text-stone-300'}`}
+    className={`ygo-star-chip inline-flex min-w-0 shrink items-center gap-1 whitespace-nowrap rounded-full border font-bold ${active ? 'ygo-star-chip--active' : ''} ${size === 'md' ? 'px-1.5 py-0.5 text-[11px]' : 'px-1 py-px text-[8px]'} ${active ? 'border-amber-300 bg-amber-950/80 text-amber-100' : 'border-white/10 bg-black/50 text-stone-300'}`}
     title={star}
   >
     <span className="inline-block h-2 w-2 rounded-full" style={{ background: STAR_COLORS[star], boxShadow: active ? `0 0 6px ${STAR_COLORS[star]}` : 'none' }} />
@@ -87,7 +87,7 @@ export const FMCardFace: React.FC<FMCardFaceProps> = ({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`fm-card relative select-none overflow-hidden rounded-lg border-2 bg-[#15100b] shadow-[0_8px_22px_rgba(0,0,0,0.6)] transition-all duration-200 ${selected ? 'border-amber-300 shadow-[0_0_22px_rgba(251,191,36,0.55)]' : 'border-amber-900/80'} ${dimmed ? 'opacity-45' : ''} ${onClick ? 'cursor-pointer hover:border-amber-500' : ''} ${className}`}
+      className={`ygo-fm-card fm-card relative select-none overflow-hidden rounded-lg border-2 bg-[#15100b] shadow-[0_8px_22px_rgba(0,0,0,0.6)] transition-all duration-200 ${selected ? 'border-amber-300 shadow-[0_0_22px_rgba(251,191,36,0.55)]' : 'border-amber-900/80'} ${dimmed ? 'opacity-45' : ''} ${onClick ? 'cursor-pointer hover:border-amber-500' : ''} ${className}`}
       style={{ width }}
     >
       {faceDown ? (
@@ -96,7 +96,7 @@ export const FMCardFace: React.FC<FMCardFaceProps> = ({
         </div>
       ) : (
         <>
-          <div className="relative overflow-hidden bg-[#0b0806]" style={{ height: artHeight }}>
+          <div className="ygo-card-art relative overflow-hidden bg-[#0b0806]" style={{ height: artHeight }}>
             {card.data.imageUrl ? (
               <img
                 src={card.data.imageUrl}

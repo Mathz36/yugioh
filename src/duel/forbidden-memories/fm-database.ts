@@ -9,6 +9,7 @@ import type { FMCardKind } from './duelist-decks.js';
 import { isGuardianStar, type GuardianStar } from './guardian-stars.js';
 import rawCards from './data/fm-cards.json';
 import rawFusions from './data/fm-fusions.json';
+import rawEquips from './data/fm-equips.json';
 
 export interface FMCardRecord {
   id: number;
@@ -23,6 +24,8 @@ export interface FMCardRecord {
   /** Card password, null for the 24 cards without one. */
   password: string | null;
   description: string;
+  /** Password-shop price in Star Chips; null when the game does not sell the card. */
+  starchipCost: number | null;
 }
 
 const NON_MONSTER_TYPES: Readonly<Record<string, FMCardKind>> = {
@@ -51,7 +54,17 @@ const FUSIONS = new Map<string, number>(
 
 export const getFMCardCount = (): number => CARDS.length;
 export const getFMFusionCount = (): number => FUSIONS.size;
+const EQUIPS = new Set<string>((rawEquips as [number, number][]).map(([equip, monster]) => `${equip}:${monster}`));
+
+/** True when the equip card fits the monster (the game's equip table, 4,041 pairs). */
+export const canEquip = (equipId: number, monsterId: number): boolean => EQUIPS.has(`${equipId}:${monsterId}`);
+
+/** ATK/DEF raise of an equip: +500 per level; Megamorph is two levels (+1000). */
+export const getEquipBonus = (equip: FMCardRecord): number => (equip.name === 'Megamorph' ? 1000 : 500);
 export const getFMCardById = (id: number): FMCardRecord | undefined => BY_ID.get(id);
+
+/** Every FM card record, in card id order. */
+export const getAllFMCardRecords = (): readonly FMCardRecord[] => CARDS;
 
 /** Exact (normalized) name match only: no alias guessing between TCG and FM names. */
 export const findFMCardByName = (name: string): FMCardRecord | undefined => BY_NAME.get(normalizeFMName(name));

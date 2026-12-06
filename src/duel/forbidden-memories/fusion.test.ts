@@ -105,9 +105,27 @@ describe('resolveFusion', () => {
     expect(result.final.card.name).toBe('Harpie Lady Sisters');
   });
 
-  it('refuses an unlisted pair with a non-monster card instead of guessing', () => {
+  it('keeps the lone monster and discards the other card when a monster + magic pair fails', () => {
     const result = resolveFusion([m('Kuriboh'), m('Hinotama')]);
-    expect(result).toMatchObject({ ok: false, reason: 'UNSUPPORTED_NON_MONSTER', materialIndex: 1 });
+    expect(result).toMatchObject({ ok: true, fused: false, discardedMaterialIndices: [1], final: { source: 'MATERIAL', materialIndex: 0 } });
+  });
+
+  it('equips a fitting equip card: the monster stays with +500 and the equip is used up', () => {
+    // Legendary Sword fits warriors such as Celtic Guardian.
+    const result = resolveFusion([m('Celtic Guardian'), m('Legendary Sword')]);
+    expect(result).toMatchObject({ ok: true, fused: false, equipMaterialIndices: [1], equipBonus: 500, final: { materialIndex: 0 } });
+    expect(result.ok && result.steps[0].kind).toBe('EQUIPPED');
+  });
+
+  it('equips in either order and Megamorph gives +1000', () => {
+    const result = resolveFusion([m('Megamorph'), m('Celtic Guardian')]);
+    expect(result).toMatchObject({ ok: true, equipMaterialIndices: [0], equipBonus: 1000, final: { materialIndex: 1 } });
+  });
+
+  it('a fusion after an equip drops the raise (the result is a new card)', () => {
+    const result = resolveFusion([m('Celtic Guardian'), m('Legendary Sword'), m('Baby Dragon')]);
+    expect(result).toMatchObject({ ok: true, fused: true, equipBonus: 0, equipMaterialIndices: [1] });
+    expect(result.ok && result.final.card.name).toBe('Sword Arm of Dragon');
   });
 
   it('reports cards that are not in the Forbidden Memories database', () => {

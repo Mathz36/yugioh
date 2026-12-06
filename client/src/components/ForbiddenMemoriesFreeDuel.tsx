@@ -7,6 +7,7 @@ import duelistKingdomCatalog from '../data/duelist-kingdom-catalog.json';
 import { getCardKind, isFMMonster } from '@duel/forbidden-memories/deck-generator';
 import {
   activateMagicFromZone,
+  ATTACK_TRAP_LIMITS,
   changeMonsterPosition,
   createForbiddenMemoriesMatch,
   declareAttack,
@@ -30,6 +31,7 @@ import type { GuardianStar } from '@duel/forbidden-memories/guardian-stars';
 import { soundFX } from '../utils/soundFX';
 import { FMCardFace, FMHudStyles, STAR_LABELS_PT } from './forbidden-memories/FMCardFace';
 import { FMDuelistPortrait, FM_SIGNATURE_CARDS } from './forbidden-memories/FMDuelistPortrait';
+import { FMShop } from './forbidden-memories/FMShop';
 import { getDuelistRecord, loadFMProgress, recordFMDuel, type FMDuelistRecord, type FMProgress } from '../utils/fmProgress';
 import type { FMRankCriterion, FMRankResult } from '@duel/forbidden-memories/rank';
 import {
@@ -114,8 +116,9 @@ const DuelistPicker: React.FC<{
   playerNickname: string;
   progress: FMProgress;
   onChoose: (id: string) => void;
+  onOpenShop: () => void;
   onExitToMenu: () => void;
-}> = ({ playerNickname, progress, onChoose, onExitToMenu }) => {
+}> = ({ playerNickname, progress, onChoose, onOpenShop, onExitToMenu }) => {
   const [focused, setFocused] = useState(0);
   const duelist = FM_DUELISTS[focused];
   const record = getDuelistRecord(progress, duelist.id);
@@ -137,11 +140,11 @@ const DuelistPicker: React.FC<{
   }, [focused, onChoose, onExitToMenu]);
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#07060a] text-stone-100">
+    <div className="ygo-duelist-picker relative h-[100dvh] w-full overflow-hidden bg-[#07060a] text-stone-100">
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at 30% 20%, #3b2a10 0%, transparent 55%), radial-gradient(circle at 80% 90%, #1d1440 0%, transparent 50%)' }} />
       <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 4px)' }} />
       <div className="relative z-10 flex h-full w-full flex-col overflow-y-auto p-5" style={uiZoom(DUEL_HUD_ZOOM)}>
-        <header className="mx-auto mb-5 flex w-full max-w-6xl items-center justify-between gap-4 border-b border-amber-800/50 pb-3">
+        <header className="ygo-picker-header mx-auto mb-5 flex w-full max-w-6xl items-center justify-between gap-4 border-b border-amber-800/50 pb-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-500">Forbidden Memories</p>
             <h1 className="font-serif text-3xl font-black uppercase tracking-[0.12em] text-amber-100 sm:text-4xl">Free Duel</h1>
@@ -150,14 +153,16 @@ const DuelistPicker: React.FC<{
             <div className="text-right">
               <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">{playerNickname}</p>
               <p className="flex items-center justify-end gap-1.5 font-mono text-lg font-black text-amber-200"><StarchipIcon className="h-5 w-5" />{progress.starchips}<span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/80">Star Chips</span></p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Ranking: {progress.earnedStarchips} ganhas</p>
             </div>
+            <button className={`${actionButton} border-amber-400 text-amber-200`} onClick={onOpenShop}>Loja</button>
             <button className={actionButton} onClick={onExitToMenu}>Voltar</button>
           </div>
         </header>
 
         <div className="mx-auto grid w-full max-w-6xl flex-1 gap-5 lg:grid-cols-[minmax(260px,340px)_1fr]">
           {/* Highlighted opponent */}
-          <section key={duelist.id} className="fm-fade flex flex-col overflow-hidden rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
+          <section key={duelist.id} className="ygo-rival-card fm-fade flex flex-col overflow-hidden rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
             <div className="relative aspect-[6/7] w-full overflow-hidden border-b-2 border-amber-700/60">
               <FMDuelistPortrait duelistId={duelist.id} title={duelist.name} className="h-full w-full" />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-4 pb-3 pt-10">
@@ -191,7 +196,8 @@ const DuelistPicker: React.FC<{
                   onFocus={() => setFocused(index)}
                   onClick={() => (active ? onChoose(item.id) : setFocused(index))}
                   onDoubleClick={() => onChoose(item.id)}
-                  className={`group relative overflow-hidden rounded-xl border-2 bg-black text-left transition ${active ? 'z-10 scale-[1.04] border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.45)]' : 'border-stone-700/80 opacity-80 hover:opacity-100'}`}
+                  className={`ygo-duelist-tile group relative overflow-hidden rounded-xl border-2 bg-black text-left transition ${active ? 'z-10 scale-[1.04] border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.45)]' : 'border-stone-700/80 opacity-80 hover:opacity-100'}`}
+                  style={{ animationDelay: `${Math.min(index, 12) * 42}ms` }}
                   aria-label={`${item.name}, ${DIFFICULTY_PT[item.difficulty]}`}
                 >
                   <FMDuelistPortrait duelistId={item.id} title={item.name} className="block aspect-[6/7] w-full" />
@@ -207,7 +213,7 @@ const DuelistPicker: React.FC<{
               );
             })}
             <p className="col-span-full mt-2 text-[10px] leading-relaxed text-stone-500">
-              Setas para escolher, Enter para duelar. Vitórias rendem Star Chips conforme o rank (S=5, A=4, B=3, C=2, D=1, em POW ou TEC). Por enquanto elas valem só para o ranking.
+              Setas para escolher, Enter para duelar. Vitórias rendem Star Chips conforme o rank (S=5, A=4, B=3, C=2, D=1, em POW ou TEC). Gaste na Loja: a carta vai para o baú e entra no deck pelo construtor.
             </p>
           </section>
         </div>
@@ -310,6 +316,7 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
   const [reveal, setReveal] = useState<{ card: CardInstance; caption: string } | null>(null);
   const [battle, setBattle] = useState<BattleOverlayData | null>(null);
   const [progress, setProgress] = useState<FMProgress>(() => loadFMProgress(playerNickname));
+  const [shopOpen, setShopOpen] = useState(false);
   const [duelResult, setDuelResult] = useState<{ matchId: string; rank: FMRankResult | null } | null>(null);
 
   // 3D arena animation inputs (the arena already implements these effects).
@@ -401,6 +408,18 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
     }
   };
 
+  /** Shows a sprung trap face-up for a moment. Returns true when it destroyed the attacker. */
+  const showTrap = async (trap: CardInstance, ownerName: string): Promise<boolean> => {
+    soundFX.playFlipCard();
+    const destroys = trap.data.name.toLowerCase() in ATTACK_TRAP_LIMITS;
+    // Fake Trap is a bluff in Forbidden Memories: it springs, does nothing, and the attack goes on.
+    setReveal({ card: { ...trap, isFaceDown: false }, caption: destroys ? `Armadilha de ${ownerName}` : `${ownerName} blefou: ${trap.data.name} não tem efeito` });
+    if (!destroys) setMessage(`${trap.data.name} era só um blefe. O ataque continua!`);
+    await wait(CPU_REVEAL_MS);
+    setReveal(null);
+    return destroys;
+  };
+
   const slam = (isPlayer: boolean, zoneIndex: number) => {
     setSlamZone({ isPlayer, zoneIndex });
     later(() => setSlamZone(null), 520);
@@ -487,16 +506,26 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
         setPending({ kind: 'NORMAL', handIndex: handIndices[0], zoneType, zoneIndex: index, card });
         return;
       }
+      if (zoneType === 'MONSTER' && match.player.monsterZones[index] && selectedMagicZone !== null
+        && getCardKind(match.player.spellTrapZones[selectedMagicZone]!) === 'EQUIP') {
+        activateSelectedMagic(index);
+        return;
+      }
       if (zoneType === 'MONSTER' && match.player.monsterZones[index]) {
         setSelectedAttackerZone(index);
         setSelectedMagicZone(null);
         setMessage('Monstro selecionado. Clique num monstro rival para atacar, ou use os botões.');
       } else if (zoneType === 'SPELL_TRAP' && match.player.spellTrapZones[index]) {
         const card = match.player.spellTrapZones[index]!;
-        if (['MAGIC', 'FIELD'].includes(getCardKind(card))) {
+        const kind = getCardKind(card);
+        if (['MAGIC', 'FIELD', 'EQUIP'].includes(kind)) {
           setSelectedMagicZone(index);
           setSelectedAttackerZone(null);
-          setMessage(`${card.data.name} selecionada. Use "Ativar magia".`);
+          setMessage(kind === 'EQUIP'
+            ? `${card.data.name} selecionado. Clique no monstro a equipar, ou "Ativar magia" para o primeiro que servir.`
+            : `${card.data.name} selecionada. Use "Ativar magia".`);
+        } else if (kind === 'TRAP') {
+          setMessage(`${card.data.name} dispara sozinha quando o rival agir.`);
         }
       }
       return;
@@ -544,6 +573,13 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
     const defender = defenderZone === undefined ? null : before.opponent.monsterZones[defenderZone] as FMCardInstance;
     setBusy(true);
     setSelectedAttackerZone(null);
+    if (result.trap && await showTrap(result.trap, before.opponent.nickname)) {
+      commit(result.state, before);
+      setMessage(result.message);
+      await wait(800);
+      setBusy(false);
+      return;
+    }
     if (preview) {
       setBattle({
         attacker, attackerStar: attacker.guardianStar, defender: defender ? { ...defender, isFaceDown: false } : null, defenderStar: defender?.guardianStar,
@@ -635,6 +671,13 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
       const info = action.attack;
       const attacker = current.opponent.monsterZones[info.attackerZone] as FMCardInstance;
       const defender = info.targetZone === null ? null : current.player.monsterZones[info.targetZone] as FMCardInstance;
+      if (info.trap && await showTrap(info.trap, current.player.nickname)) {
+        setMessage(`Sua armadilha ${info.trap.data.name} destruiu ${attacker.data.name}!`);
+        commit(step.state, current);
+        current = step.state;
+        await wait(1000 + CPU_BETWEEN_ACTIONS_MS);
+        continue;
+      }
       setBattle({
         attacker, attackerStar: attacker.guardianStar, defender: defender ? { ...defender, isFaceDown: false } : null, defenderStar: defender?.guardianStar,
         attackerPower: info.attackerPower, defenderPower: info.defenderPower,
@@ -667,12 +710,17 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
     setBusy(false);
   };
 
-  const handleActivateMagic = () => {
+  const activateSelectedMagic = (targetZone?: number) => {
     if (!match || selectedMagicZone === null || busy) return;
     const card = match.player.spellTrapZones[selectedMagicZone];
-    const result = activateMagicFromZone(match, 'PLAYER', selectedMagicZone);
-    setMessage(result.message);
+    const result = activateMagicFromZone(match, 'PLAYER', selectedMagicZone, targetZone);
+    // A trap that answered the magic (Goblin Fan, Reverse Trap...) leaves its line in the log.
+    // The log is newest-first: the new lines sit before the previous top line.
+    const added = match.log.length ? result.state.log.indexOf(match.log[0]) : result.state.log.length;
+    const answered = result.state.log.slice(0, Math.max(0, added)).filter((line) => line.startsWith('Armadilha'));
+    setMessage(result.success && answered.length ? `${answered.join(' ')} ${result.message}` : result.message);
     if (!result.success) return;
+    if (card && getCardKind(card) === 'EQUIP') soundFX.playHeal();
     if (card?.data.name.toLowerCase() === 'dark hole') {
       setActiveFieldVfx('DARK_HOLE');
       later(() => setActiveFieldVfx(null), 1600);
@@ -713,7 +761,10 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
   };
 
   if (!match) {
-    return <DuelistPicker playerNickname={playerNickname} progress={progress} onChoose={startMatch} onExitToMenu={onExitToMenu} />;
+    if (shopOpen) {
+      return <FMShop nickname={playerNickname} progress={progress} onProgress={setProgress} onBack={() => setShopOpen(false)} />;
+    }
+    return <DuelistPicker playerNickname={playerNickname} progress={progress} onChoose={startMatch} onOpenShop={() => setShopOpen(true)} onExitToMenu={onExitToMenu} />;
   }
 
   const handIndices = handIndicesForPlay();
@@ -762,7 +813,7 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
   const handHeight = Math.round(handCardWidth * 1.02 + 74);
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#080706] text-stone-100">
+    <div className="ygo-duel-screen relative h-[100dvh] w-full overflow-hidden bg-[#080706] text-stone-100">
       <FMHudStyles />
       <div className="absolute inset-x-0" style={{ top: Math.round(TOP_BAR_HEIGHT * DUEL_HUD_ZOOM), bottom: Math.max(0, Math.round(handHeight * DUEL_HUD_ZOOM) - 96) }}>
         <DuelArena3D
@@ -801,7 +852,7 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
 
       {/* HUD layer: zoomed for readability; the 3D arena below keeps its native resolution. */}
       <div className="pointer-events-none absolute inset-0 z-20" style={uiZoom(DUEL_HUD_ZOOM)}>
-      <div className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 border-b border-amber-900/50 bg-[#120e0a]/95 px-3 py-2 shadow-xl backdrop-blur sm:px-5">
+      <div className="ygo-duel-hud pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 border-b border-amber-900/50 bg-[#120e0a]/95 px-3 py-2 shadow-xl backdrop-blur sm:px-5">
         <div className="min-w-0">
           <p className="text-[8px] font-black uppercase tracking-[0.3em] text-amber-500">Forbidden Memories · Free Duel</p>
           <div className="flex items-center gap-2 text-xs sm:text-sm">
@@ -833,17 +884,17 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
 
       {/* Message */}
       <div className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-3" style={{ bottom: handHeight + 10 }}>
-        <p className="max-w-[min(680px,92vw)] truncate rounded-full border border-amber-800/60 bg-black/75 px-4 py-1 text-[11px] font-semibold text-amber-100 shadow-lg backdrop-blur sm:text-xs">{message}</p>
+        <p key={message} className="ygo-duel-message max-w-[min(680px,92vw)] truncate rounded-full border border-amber-800/60 bg-black/75 px-4 py-1 text-[11px] font-semibold text-amber-100 shadow-lg backdrop-blur sm:text-xs">{message}</p>
       </div>
 
       {/* Hand + actions */}
       <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex items-end justify-center gap-3 border-t border-amber-900/50 bg-gradient-to-t from-[#090705] via-[#120d09]/95 to-[#120d09]/40 px-2 pb-2 pt-2" style={{ height: handHeight }}>
-        <div className="flex items-end gap-2">
-          {match.player.hand.map((card) => {
+        <div className="ygo-hand-row flex items-end gap-2">
+          {match.player.hand.map((card, index) => {
             const order = fusionQueue.indexOf(card.uid);
             const selected = fusionMode ? order >= 0 : selectedHandUid === card.uid;
             return (
-              <div key={card.uid} className={`fm-rise transition-transform duration-200 ${selected ? '-translate-y-3' : 'hover:-translate-y-1.5'}`}>
+              <div key={card.uid} className={`ygo-hand-card fm-rise transition-transform duration-200 ${selected ? '-translate-y-3' : 'hover:-translate-y-1.5'}`} style={{ animationDelay: `${index * 55}ms` }}>
                 <FMCardFace
                   card={card}
                   width={handCardWidth}
@@ -861,12 +912,12 @@ export const ForbiddenMemoriesFreeDuel: React.FC<ForbiddenMemoriesFreeDuelProps>
             );
           })}
         </div>
-        <div className="flex w-[150px] shrink-0 flex-col gap-1.5 self-center sm:w-[170px]">
+        <div className="ygo-duel-actions flex w-[150px] shrink-0 flex-col gap-1.5 self-center sm:w-[170px]">
           <button className={`${actionButton} ${fusionMode ? 'border-amber-300 bg-[#5a3d17]' : ''}`} disabled={!canPlay || match.isGameOver} onClick={toggleFusionMode}>
             {fusionMode ? `Fusão (${fusionQueue.length}) · cancelar` : 'Fusão'}
           </button>
           <button className={actionButton} disabled={selectedAttackerZone === null || busy} onClick={handlePositionChange}>Mudar posição</button>
-          <button className={actionButton} disabled={selectedMagicZone === null || busy} onClick={handleActivateMagic}>Ativar magia</button>
+          <button className={actionButton} disabled={selectedMagicZone === null || busy} onClick={() => activateSelectedMagic()}>Ativar magia</button>
           <button className={actionButton} disabled={selectedAttackerZone === null || busy || match.opponent.monsterZones.some(Boolean)} onClick={() => selectedAttackerZone !== null && void attackWith(selectedAttackerZone)}>Ataque direto</button>
           <button className={`${actionButton} border-emerald-800/70 text-emerald-100`} disabled={match.isGameOver || busy || match.activeSide !== 'PLAYER'} onClick={() => void handleEndTurn()}>Encerrar turno</button>
           <p className="truncate text-center text-[8px] uppercase tracking-wider text-stone-500">Deck {match.player.deck.length} · Cemitério {match.player.graveyard.length}</p>

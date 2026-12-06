@@ -164,7 +164,8 @@ describe('CPU field phase: back-row activations', () => {
 describe('CPU hand phase', () => {
   it('plays a lethal burn card when the player has no back row', () => {
     const state = cpuTurn([], [monster('p', 'P', 3000, 0)]);
-    state.player.lifePoints = 400;
+    // Hinotama deals 100.
+    state.player.lifePoints = 100;
     state.opponent.hand = [fm('Mystical Elf', 'h0'), fm('Hinotama', 'h1')];
     expect(planCpuHandPlay(state)).toMatchObject({ kind: 'ACTIVATE_NOW', source: 1 });
   });

@@ -13,7 +13,7 @@ The Teana, Jono and Seto deck-pool facts in `src/duel/forbidden-memories/duelist
 ### Forbidden Memories card and fusion data (added with Fusion/Guardian Stars)
 
 - Source: sg4e/YGOFM-gamedata, `sqlite/fm-sqlite3.db` (commit 9100c059b2a860fe8d6c7da4c1a27f6aef761a54, SHA-256 `e016ee97c6d8f4ca7063d6ab8c1c0d1026d99f514ac18db6a97496eff38f70`). Repository license: MIT. The license text is kept at `src/duel/forbidden-memories/data/LICENSE-YGOFM-gamedata.txt` as MIT requires.
-- Imported: card id, name, type, ATK/DEF, level, Guardian Stars and fusion pairs only (`fm-cards.json`, `fm-fusions.json`). No artwork, images, audio or game binaries were imported.
+- Imported: card id, name, type, ATK/DEF, level, Guardian Stars, Star Chip price and fusion pairs (`fm-cards.json`, `fm-fusions.json`), plus the equip compatibility pairs (`fm-equips.json`). No artwork, images, audio or game binaries were imported.
 - The underlying facts originate from Konami's game. The MIT license covers sg4e's compilation, not Konami's rights; treat public distribution with the same caution as the other Yu-Gi-Oh! material.
 - Audited but not imported: wallasace/yugioh-fm-fusion (MIT for code/data compilation; bundles card images under a fair-use note, so none of its assets were copied; only its documentation was used as a rules reference) and krystalgamer/memories-decomp (no license file; contains no game data, so nothing was imported). The CPU AI follows the behaviour described in krystalgamer/Yu-Gi-Oh-Forbidden-Memories-Recompiled `notes/ai-hard-mode-research.md` (no license file): facts only, no code or data copied.
 

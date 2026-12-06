@@ -4,7 +4,7 @@
  *   https://github.com/sg4e/YGOFM-gamedata/blob/master/sqlite/fm-sqlite3.db
  *
  * Only textual game facts are exported (ids, names, descriptions, types, stats,
- * Guardian Stars, passwords, fusion pairs). No artwork, audio or other audiovisual asset is read or written.
+ * Guardian Stars, passwords, Star Chip prices, fusion pairs, equip compatibility). No artwork, audio or other audiovisual asset is read or written.
  *
  * Usage: npx tsx scripts/import-fm-gamedata.ts <path-to-fm-sqlite3.db>
  * Requires Node.js >= 22.5 (built-in node:sqlite).
@@ -37,7 +37,7 @@ const toStar = (value: unknown): string | null => {
 const toInt = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
 
 const cards = db
-  .prepare('SELECT CardId, CardName, Description, Type, Attack, Defense, Level, GuardianStar1, GuardianStar2, Password FROM cardinfo ORDER BY CardId')
+  .prepare('SELECT CardId, CardName, Description, Type, Attack, Defense, Level, GuardianStar1, GuardianStar2, Password, StarchipCost FROM cardinfo ORDER BY CardId')
   .all()
   .map((row) => {
     const stars = [toStar(row.GuardianStar1), toStar(row.GuardianStar2)].filter((star): star is string => star !== null);
@@ -52,6 +52,8 @@ const cards = db
       // Card password (used only to reference the existing image host), null when the card has none.
       password: row.Password === null || row.Password === undefined ? null : String(row.Password),
       description: String(row.Description ?? '').replace(/\s+/g, ' ').trim(),
+      // Password-shop price in Star Chips; null when the game does not sell it (999999).
+      starchipCost: toInt(row.StarchipCost) === null || toInt(row.StarchipCost)! >= 999999 ? null : toInt(row.StarchipCost),
     };
   });
 
@@ -60,6 +62,10 @@ const fusions = db
   .prepare('SELECT Material1, Material2, Result FROM fusions ORDER BY Material1, Material2')
   .all()
   .map((row) => [Number(row.Material1), Number(row.Material2), Number(row.Result)] as const);
+const equips = db
+  .prepare('SELECT EquipId, CardId FROM equipinfo ORDER BY EquipId, CardId')
+  .all()
+  .map((row) => [Number(row.EquipId), Number(row.CardId)] as const);
 db.close();
 
 for (const [a, b, result] of fusions) {
@@ -70,4 +76,5 @@ for (const [a, b, result] of fusions) {
 
 writeFileSync(path.join(outDir, 'fm-cards.json'), `${JSON.stringify(cards)}\n`);
 writeFileSync(path.join(outDir, 'fm-fusions.json'), `${JSON.stringify(fusions)}\n`);
-console.log(`Exported ${cards.length} cards and ${fusions.length} fusion pairs to ${outDir}`);
+writeFileSync(path.join(outDir, 'fm-equips.json'), `${JSON.stringify(equips)}\n`);
+console.log(`Exported ${cards.length} cards, ${fusions.length} fusion pairs and ${equips.length} equip pairs to ${outDir}`);
