@@ -1,15 +1,16 @@
 # 🎴 Yu-Gi-Oh! Duelist Kingdom Engine (Retro Simulator)
 
+[![Version](https://img.shields.io/badge/Version-0.0.4--beta-amber.svg)](https://github.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18.3-61dafb.svg?logo=react)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-r186%20(WebGPU%20%2F%20WebGL2)-black.svg?logo=three.js)](https://threejs.org/)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF.svg?logo=vite)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-2.1%20(259%20passed)-729B1B.svg?logo=vitest)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-2.1%20(281%20passed)-729B1B.svg?logo=vitest)](https://vitest.dev/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20RLS-3ECF8E.svg?logo=supabase)](https://supabase.com/)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow.svg)](https://conventionalcommits.org)
 
-Simulador tático completo de duelos retrô inspirado no arco clássico do **Reino dos Duelistas (*Yu-Gi-Oh! Duelist Kingdom*)** e no aclamado jogo **Yu-Gi-Oh! Forbidden Memories (PS1)**. Desenvolvido com arquitetura modular de alta performance em **TypeScript**, **React 18**, renderização 3D em tempo real com **Three.js (WebGPU / WebGL2)**, **Supabase (PostgreSQL + Auth + Storage + RLS)**, áudio adaptativo com **Howler.js** e suíte contínua de testes unitários com **Vitest** (**259/259 testes aprovados** no padrão AAA).
+Simulador tático completo de duelos retrô inspirado no arco clássico do **Reino dos Duelistas (*Yu-Gi-Oh! Duelist Kingdom*)** e no aclamado jogo **Yu-Gi-Oh! Forbidden Memories (PS1)**. Desenvolvido com **Vertical Slice Architecture (VSA)** em **TypeScript** estrito, **React 18**, renderização 3D em tempo real com **Three.js (WebGPU / WebGL2)**, suporte a **PWA Mobile**, **Supabase (PostgreSQL + Auth + Storage + RLS)**, áudio adaptativo com **Howler.js** e suíte contínua de testes unitários com **Vitest** (**281/281 testes aprovados** no padrão AAA).
 
 ---
 
@@ -36,7 +37,7 @@ Simulador tático completo de duelos retrô inspirado no arco clássico do **Rei
 7. [Modelagem de Dados e Banco de Dados (Supabase)](#-modelagem-de-dados-e-banco-de-dados-supabase)
 8. [Catálogo da Onda 1 e Starter Decks](#-catálogo-da-onda-1-e-starter-decks)
 9. [Como Executar o Projeto](#-como-executar-o-projeto)
-10. [Suíte de Testes Automatizados (259/259 Aprovados)](#-suíte-de-testes-automatizados-259259-aprovados)
+10. [Suíte de Testes Automatizados (281/281 Aprovados)](#-suíte-de-testes-automatizados-281281-aprovados)
 
 ---
 
@@ -51,13 +52,15 @@ O projeto recria com fidelidade a estética e as regras clássicas de Yu-Gi-Oh!,
 - **Perfil de Duelista, Nicknames Únicos & Ícones de Invocador:** Sistema de perfil persistido no Supabase (`ProfileModal.tsx`, `SummonerAvatar.tsx`) com nicknames únicos globais (*case-insensitive*) e 7 ícones iniciais em *pixel art* 32x32 sincronizados via Supabase Storage.
 - **Autenticação Segura & Recuperação de Senha (10 min):** Autenticação via Supabase Auth (bcrypt + RLS) com fluxo de recuperação de senha (`PasswordRecoveryModal.tsx`, `passwordRecovery.ts`) protegido por expiração estrita de 10 minutos (`600s`), anti-Open Redirect e resposta neutra anti-enumeração.
 - **Construtor Visual de Decks (`DeckBuilder`):** Catálogo compilado com mais de 220 cartas homologadas da Onda 1, filtros por tipo/nível, limite oficial de 3 cópias por carta, 3 decks por duelista e persistência híbrida (Supabase + `localStorage`).
+- **Arquitetura em Fatias Verticais (VSA) & TypeScript Estrito:** Backend (`src/modules/*`, `src/shared/*`) e frontend (`client/src/modules/*`, `client/src/shared/*`) migrados via *Strangler Fig* para **Vertical Slice Architecture**, com decomposição modular de `DuelArena3D` e `Playmat`, estilos CSS extraídos (`base.css`, `auth.css`, `duel-animations.css`) e conformidade estrita com `tsc --noEmit`.
+- **PWA Mobile Instalável (`manifest.webmanifest` & `sw.js`):** Suporte completo a instalação como Progressive Web App em dispositivos móveis com ícones dedicados (`192x192`, `512x512`, *maskable* e `apple-touch-icon`), Service Worker e guarda de orientação paisagem (`OrientationGuard.tsx`).
 - **Áudio Adaptativo Clássico & Deploy Vercel:** Trilhas sonoras originais de *Yu-Gi-Oh! Forbidden Memories* com alternância contínua, sonoplastia em camadas (`soundFX.ts`), telemetria com `@vercel/analytics/react`, proxy reverso de imagens (`/api/card-image/*`) e cron de *Keep-Alive* para manter o banco Supabase Free Tier sempre ativo.
 
 ---
 
 ## 🏛️ Arquitetura Geral do Jogo
 
-O sistema segue os princípios da **Arquitetura Limpa / Hexagonal (Ports & Adapters)**, mantendo o domínio de regras (`src/duel/`) completamente isolado da apresentação React/Three.js e dos mecanismos de banco de dados.
+O sistema combina **Vertical Slice Architecture (VSA)** com os princípios da **Arquitetura Limpa / Hexagonal (Ports & Adapters)**, organizando o backend (`src/modules/`) e o frontend (`client/src/modules/`) em fatias de domínio e funcionalidade altamente coesas, enquanto módulos compartilhados residem em `src/shared/` e `client/src/shared/`.
 
 ### Diagrama de Arquitetura em Camadas
 
@@ -116,7 +119,7 @@ graph LR
 - **Câmara 1 (`planner`):** Arquitetura geral, decomposição de épicos, alinhamento técnico e prompts orquestradores.
 - **Câmara 2 (`engineer-backend`):** Domínio de combate puro (`DuelMatchSession`, `DuelRuleEngine`, `action-handlers.ts`, `DeckService`).
 - **Câmara 3 (`engineer-frontend`):** Interface gamer sóbria (*Dark Stone & Aged Gold*), HUD ergonômico e componentes React.
-- **Câmara 4 (`tester`):** Cultura AAA (*Arrange, Act, Assert*) com política estrita de zero regressão em 259 testes automatizados.
+- **Câmara 4 (`tester`):** Cultura AAA (*Arrange, Act, Assert*) com política estrita de zero regressão em 281 testes automatizados distribuídos em 29 suítes co-locadas.
 - **Câmara 5 (`gamer`):** Arena 3D Three.js/WebGPU, cálculos de lunge, animações de câmera, loop de áudio Howler.js e IA de duelo.
 
 ---
@@ -193,7 +196,7 @@ sequenceDiagram
 
 ## 🎮 Motor Gráfico 3D (Three.js + WebGPU)
 
-O projeto opera exclusivamente com **renderização 3D em tempo real** através dos módulos localizados em `client/src/components/duel3d/`:
+O projeto opera exclusivamente com **renderização 3D em tempo real** através das fatias modulares em `client/src/modules/arena3d/`, `client/src/shared/webgpu/` e `client/src/shared/card-3d/` (mantendo *barrels* de compatibilidade em `client/src/components/duel3d/`):
 
 ### Pipeline Híbrido WebGPU / WebGL2
 - **`webgpuCore.ts`:** Provedor assíncrono do renderer. Investiga o adaptador de hardware do navegador via `navigator.gpu.requestAdapter()`. Caso a WebGPU esteja disponível, instancia `WebGPURenderer` do `three/webgpu`; caso contrário, executa *fallback* transparente e imediato para o `WebGLRenderer` (WebGL2 nativo).
@@ -295,7 +298,8 @@ Desacoplamento completo entre a regra de montagem de decks e a persistência (Su
 - **Row Level Security (RLS) no PostgreSQL:** Tabelas `profiles`, `decks`, `deck_cards` e `user_cards` protegidas no nível de linha no Supabase (`auth.uid() = user_id` / `id`), além de leitura pública controlada em `summoner_icons`.
 - **Recuperação de Senha Segura (Expiração em 10 Minutos):** Módulo `passwordRecovery.ts` com `redirectTo` estrito *same-origin* (`/reset-password`, anti-Open Redirect), resposta neutra anti-enumeração, cooldown de 60s, suporte a fluxos *implicit*, PKCE `code` e `token_hash`, validação estrita de 600s sobre `recovery_sent_at` (*fail-closed*) e revogação imediata da sessão via `signOut()` ao expirar ou concluir.
 - **Perfis e Nicknames Únicos:** Validação anti-XSS e persistência via RPCs seguras (`is_nickname_available` e `upsert_my_profile`) com índice único *case-insensitive* (`uq_profiles_nickname_lower`).
-- **Keep-Alive Automatizado (Supabase Free Tier):** Serviço `supabase-keep-alive.ts` com consulta leve somente leitura priorizando a chave de menor privilégio (`anon`/`publishable`), validação estrita de URL HTTPS e autenticação *timing-safe* via `CRON_SECRET` na Vercel Serverless Function e no workflow do GitHub Actions.
+- **Restrição de Chaves Públicas no Client (`supabase.ts`):** A resolução de variáveis de ambiente do Supabase no frontend é estritamente limitada a chaves públicas (`VITE_SUPABASE_ANON_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY`), impedindo exposição acidental de chaves privilegiadas no bundle.
+- **Keep-Alive Automatizado (Supabase Free Tier):** Serviço `health.service.ts` / `supabase-keep-alive.ts` com consulta leve somente leitura priorizando a chave de menor privilégio (`anon`/`publishable`), validação estrita de URL HTTPS e autenticação *timing-safe* via `CRON_SECRET` na Vercel Serverless Function e no workflow do GitHub Actions.
 - **Validação de Entrada:** Tratamento defensivo de payloads e IDs em todos os serviços, além de clonagem isolada de `CardData` e `tempAtkBoost`/`tempDefBoost` temporários por turno no motor de duelo.
 
 ---
@@ -319,66 +323,54 @@ O [`SoundtrackManager.ts`](client/src/utils/SoundtrackManager.ts) gerencia o eco
 │   └── supabase-keep-alive.ts            # Endpoint Vercel Serverless para Keep-Alive
 ├── assets/
 │   └── summoner-icons/                   # Ícones de invocador em pixel art 32x32 + manifest
-├── client/                               # Aplicação Frontend (React 18 + Three.js 3D + Vite)
-│   ├── public/                           # Assets estáticos servidos pelo Vite
+├── client/                               # Aplicação Frontend (React 18 + Three.js 3D + Vite + VSA)
+│   ├── public/                           # Assets estáticos servidos pelo Vite & PWA
 │   │   ├── audio/                        # Trilhas clássicas de Forbidden Memories (MP3)
-│   │   ├── icons/summoner/               # Ícones de invocador servidos estaticamente
+│   │   ├── icons/
+│   │   │   ├── app/                      # Ícones PWA (192, 512, maskable, apple-touch-icon, SVG)
+│   │   │   └── summoner/                 # Ícones de invocador servidos estaticamente
 │   │   ├── video/                        # Background cinematográfico do menu (banner.mp4)
-│   │   └── card-back.jpg                 # Verso oficial de Yu-Gi-Oh!
+│   │   ├── card-back.jpg                 # Verso oficial de Yu-Gi-Oh!
+│   │   ├── favicon.ico                   # Favicon clássico multi-resolução
+│   │   ├── manifest.webmanifest          # Manifesto PWA Mobile instalável
+│   │   └── sw.js                         # Service Worker para suporte PWA
 │   ├── src/
-│   │   ├── components/                   # Componentes React de UI / Apresentação
-│   │   │   ├── duel3d/                   # Módulos do Ecossistema 3D (Three.js / WebGPU)
-│   │   │   │   ├── DuelArena3D.tsx       # Arena 3D isométrica Master Duel com VFX 60 FPS
-│   │   │   │   ├── Card3DShowcase.tsx    # Inspetor holográfico 3D com gyro-tilt
-│   │   │   │   ├── WebGPUBackdrop.tsx    # Background 3D acelerado com VideoTexture
-│   │   │   │   ├── webgpuCore.ts         # Provedor híbrido WebGPU / WebGL2 e Hardware Guard
-│   │   │   │   └── cardTextureGenerator.ts # Gerador procedural em canvas de molduras e verso
-│   │   │   ├── icons/
-│   │   │   │   └── HudIcons.tsx          # Biblioteca de ícones vetoriais SVG nativos
-│   │   │   ├── Playmat.tsx               # Orquestrador do Duelo & HUD Tático Master Duel
-│   │   │   ├── DeckBuilder.tsx           # Construtor Visual de Decks da Onda 1
-│   │   │   ├── GameMenu.tsx              # Menu Principal Dark Stone & Aged Gold
-│   │   │   ├── SettingsModal.tsx         # Configurações de som e idioma
-│   │   │   ├── AuthModal.tsx             # Modal de Autenticação Supabase
-│   │   │   ├── PasswordRecoveryModal.tsx # Recuperação segura de senha (expiração 10 min)
-│   │   │   ├── ProfileModal.tsx          # Edição de nickname único e ícone de invocador
-│   │   │   ├── SummonerAvatar.tsx        # Avatar pixel-art do duelista
-│   │   │   └── OrientationGuard.tsx      # Guarda de orientação paisagem em dispositivos móveis
+│   │   ├── modules/                      # Fatias Verticais (VSA) do Frontend
+│   │   │   ├── arena3d/                  # Cena, sincronia de campo, VFX, cinemática, loop e pointer
+│   │   │   ├── auth/                     # AuthModal, PasswordRecoveryModal, useAuthSession e auth.css
+│   │   │   ├── deck-builder/             # DeckBuilder, painéis modulares e deck-storage.service
+│   │   │   ├── duel-arena/               # Playmat, handlers de turno/combate/bot e duel-animations.css
+│   │   │   ├── menu/                     # GameMenu, ErrorBoundary e HardwareAccelGuardModal
+│   │   │   └── profile/                  # ProfileModal, SummonerAvatar e profile.service
+│   │   ├── shared/                       # Recursos compartilhados entre fatias no Frontend
+│   │   │   ├── audio/                    # SoundtrackManager e soundFX (Howler.js)
+│   │   │   ├── card-3d/                  # Card3DShowcase e cardTextureGenerator
+│   │   │   ├── icons/                    # Ícones vetoriais SVG categorizados (action, combat, nav, media)
+│   │   │   ├── layout/                   # OrientationGuard e responsiveLayout
+│   │   │   ├── settings/                 # SettingsModal e settings.service
+│   │   │   ├── styles/                   # base.css (estilos globais extraídos do index.html)
+│   │   │   └── webgpu/                   # WebGPUBackdrop e webgpuCore (WebGPU / WebGL2)
+│   │   ├── components/                   # Re-exports de compatibilidade & suítes de teste de UI/3D
 │   │   ├── data/
 │   │   │   └── duelist-kingdom-catalog.json # Catálogo compilado da Onda 1 (220+ cartas)
-│   │   ├── utils/                        # Utilitários de Frontend, Segurança e Áudio
-│   │   │   ├── SoundtrackManager.ts      # Orquestrador de trilhas sonoras Howler.js
-│   │   │   ├── soundFX.ts                # Efeitos sonoros táticos (ataque, magia, destruição)
-│   │   │   ├── deckStorage.ts            # Gerenciamento local e sincronização de decks
-│   │   │   ├── effectNotifications.ts    # Notificações temáticas de Magias e Armadilhas
-│   │   │   ├── passwordRecovery.ts       # Lógica de recuperação de senha e validação de token
-│   │   │   ├── profileService.ts         # Serviço de perfis, nicknames únicos e ícones
-│   │   │   ├── responsiveLayout.ts       # Cálculos proporcionais de layout mobile horizontal
-│   │   │   └── settings.ts               # Persistência de preferências de usuário
+│   │   ├── utils/                        # Re-exports de utilitários e suítes de teste
 │   │   ├── App.tsx                       # Roteador raiz e Hardware Acceleration Guard
-│   │   └── main.tsx                      # Ponto de entrada React DOM + Vercel Analytics
-│   └── index.html                        # HTML raiz com estilos globais e viewport mobile
-├── src/                                  # Motor Central de Regras e Serviços (TypeScript)
-│   ├── duel/
-│   │   ├── effects/
-│   │   │   └── action-handlers.ts        # Strategy Pattern: Handlers de efeitos de cartas
-│   │   ├── card-catalog-service.ts       # Serviço de consulta e enriquecimento de cartas
-│   │   ├── deck-service.ts               # Regras de negócio de montagem e validação de decks
-│   │   ├── duel-bot.ts                   # Inteligência Artificial PvE (ritmo de 2s + reações)
-│   │   ├── duel-match-session.ts         # Orquestrador de partida e máquina de estados
-│   │   ├── duel-rule-engine.ts           # Motor matemático puro de combate e tributos
-│   │   ├── duel-types.ts                 # Tipagens e contratos TypeScript do domínio
-│   │   └── starter-decks.ts              # Decks clássicos pré-montados de Yugi e Kaiba
-│   └── services/
-│       └── supabase-keep-alive.ts        # Serviço de Keep-Alive do Supabase Free Tier
+│   │   ├── main.tsx                      # Ponto de entrada React DOM, registro SW e Vercel Analytics
+│   │   └── supabase.ts                   # Cliente Supabase (restrito a chaves públicas)
+│   └── index.html                        # HTML raiz enxuto com meta tags PWA e viewport mobile
+├── src/                                  # Motor Central de Regras e Serviços (TypeScript + VSA)
+│   ├── modules/                          # Fatias Verticais (VSA) do Backend/Domínio
+│   │   ├── bot/                          # DuelBotService e estratégias (combat, reaction, spell-trap, summon)
+│   │   ├── catalog/                      # Catálogo Onda 1 e starter-decks.data.ts
+│   │   ├── decks/                        # Repositórios (local/Supabase), mapper, validator e service
+│   │   ├── duel/                         # DuelMatchSession, RulesEngine e serviços especializados
+│   │   ├── effects/                      # ActionRegistry e handlers declarativos por categoria
+│   │   └── health/                       # HealthService e validator de Keep-Alive Supabase
+│   ├── shared/                           # Tipos e utilitários compartilhados (crypto-random, memory-storage)
+│   ├── duel/                             # Barrels de compatibilidade (Strangler Fig) e testes legados
+│   └── services/                         # Re-export e testes de supabase-keep-alive
 ├── supabase/                             # Infraestrutura de Banco de Dados
 │   └── migrations/                       # Migrações SQL versionadas
-│       ├── 20261017000000_initial_schema.sql                   # Schema base (cards, decks, user_cards)
-│       ├── 20261017010000_add_duelist_kingdom_era.sql          # Marcação da era Reino dos Duelistas
-│       ├── 20261017020000_add_card_effects.sql                 # Colunas effect_type e effect_definition JSONB
-│       ├── 20261126000000_create_user_profiles.sql             # Tabela profiles com RLS e trigger de criação
-│       ├── 20261205000000_profile_nickname_and_summoner_icons.sql # Nickname único, summoner_icons e RPCs
-│       └── 20261205010000_fix_upsert_my_profile_ambiguous_id.sql  # Correção de ambiguidade em upsert_my_profile
 ├── scripts/                              # Scripts operacionais e de sincronização
 │   ├── export-wave1-catalog.ts           # Compilador estático do catálogo da Onda 1
 │   ├── keep-alive-supabase.ts            # CLI para execução manual do Keep-Alive Supabase
@@ -512,7 +504,7 @@ npm run keep-alive:supabase # Executa ping somente leitura no Supabase
 
 ---
 
-## 🧪 Suíte de Testes Automatizados (259/259 Aprovados)
+## 🧪 Suíte de Testes Automatizados (281/281 Aprovados)
 
 O projeto mantém uma política inegociável de **Zero Regressão**, com todos os testes escritos no padrão **AAA (Arrange, Act, Assert)**.
 
@@ -521,24 +513,40 @@ Para executar todas as suítes de teste via **Vitest**:
 npm test
 ```
 
-### Cobertura das 17 Suítes de Teste:
+### Cobertura das 29 Suítes de Teste (Backend & Frontend):
+
+#### Backend / Domínio (`src/`) — 134 testes
 1. `src/duel/duel-rule-engine.test.ts` (12 testes): Matemática pura de batalha, posições de combate, cálculo de dano refletido e regras de sacrifício (Nível 5-6 $\rightarrow$ 1 sacrifício, Nível 7+ $\rightarrow$ 2 sacrifícios).
-2. `src/duel/duel-match-session.test.ts` (86 testes): Fases do duelo, resolução prioritária de efeitos FLIP (Man-Eater Bug, Penguin Soldier), efeitos contínuos por raça (Buster Blader), ativação de magias (Raigeki, Dark Hole, Pote da Ganância, Dian Keto, Hinotama, De-Spell) e armadilhas (Mirror Force, Waboku, Trap Hole, Reinforcements, Castle Walls).
-3. `src/duel/deck-service.test.ts` (8 testes): Regras de construção de deck (limite de 3 cópias, 3 decks personalizados, alternância atômica de deck ativo, validação de 40 monstros da Onda 1).
-4. `src/services/supabase-keep-alive.test.ts` (10 testes): Validação HTTPS, autenticação *timing-safe* com `CRON_SECRET` e execução somente leitura do Keep-Alive no Supabase.
-5. `client/src/utils/deckStorage.test.ts` (12 testes): Sanitização de catálogo, integridade de IDs, ausência de duplicatas e persistência local.
-6. `client/src/utils/SoundtrackManager.test.ts` (7 testes): Inicialização de áudio, fila contínua de reprodução e tratamento de mute/volume.
-7. `client/src/utils/settings.test.ts` (6 testes): Persistência de preferências de idioma e som no `localStorage`.
-8. `client/src/utils/effectNotifications.test.ts` (13 testes): Notificações unificadas para todas as 16 Magias/Armadilhas e `HAND_TRIGGER`, com proteção contra vazamento de cartas ocultas do Bot.
-9. `client/src/utils/responsiveLayout.test.ts` (6 testes): Cálculos proporcionais de layout mobile horizontal e enquadramento sem corte de mão/arena.
-10. `client/src/utils/passwordRecovery.test.ts` (18 testes): Fluxo completo de recuperação de senha, proteção anti-Open Redirect, cooldown de 60s, expiração estrita de 10 minutos e revogação de sessão.
-11. `client/src/utils/profileService.test.ts` (14 testes): Nicknames únicos globais, validação anti-XSS, sincronização de `summoner_icon_id` no relogin e migração de caches locais.
-12. `client/src/components/duel3d/DuelArena3D.test.ts` (18 testes): 20 zonas espaciais 3D, distribuição da mão em linha reta (*zero fan*), coordenadas estáveis de hitbox, animações puras 60 FPS e investidas de combate.
-13. `client/src/components/duel3d/cardTextureGenerator.test.ts` (10 testes): Paletas clássicas por tipo de carta, resolução de URLs anti-CORS `/api/card-image/`, geração procedural de molduras e verso canônico em canvas 2D.
-14. `client/src/components/duel3d/webgpuCore.test.ts` (10 testes): Sondagem de adaptadores WebGPU, fallback seguro para WebGL2 nativo e descarte de recursos de cena (*disposeSceneResources*).
-15. `client/src/components/FrontendWebGPU.test.ts` (15 testes): Integração dos componentes React 3D (`App`, `AuthModal`, `GameMenu`, `DeckBuilder`, `Playmat`, `DuelArena3D`, `Card3DShowcase`, `WebGPUBackdrop`), suporte ao verso 3D e sincronização do fluxo mão-para-campo.
-16. `client/src/components/icons/HudIcons.test.ts` (9 testes): Renderização e contratos dos ícones vetoriais SVG nativos da interface.
-17. `client/src/supabase.test.ts` (5 testes): Contrato do cliente Supabase, sincronização de decks na nuvem com fallback para cache local e Optimistic UI.
+2. `src/duel/deck-service.test.ts` (9 testes): Regras de construção de deck (limite de 3 cópias, 3 decks personalizados, alternância atômica de deck ativo, validação de 40 monstros da Onda 1 e remoção de chaves privilegiadas).
+3. `src/modules/duel/duel-core.test.ts` (15 testes): Fluxo central de turno, fases, compra, invocações e condições de vitória/derrota.
+4. `src/modules/duel/duel-flip-effects.test.ts` (16 testes): Resolução prioritária de efeitos FLIP (*Man-Eater Bug*, *Penguin Soldier*, *Time Wizard*) em combate e virada.
+5. `src/modules/duel/duel-spell-trap.test.ts` (16 testes): Ativação e resolução de magias e armadilhas clássicas no campo.
+6. `src/modules/duel/duel-spells-legendary.test.ts` (10 testes): Magias lendárias (*Raigeki*, *Dark Hole*, *Pote da Ganância*, *Dian Keto*, *Hinotama*, *De-Spell*).
+7. `src/modules/duel/duel-targeting.test.ts` (11 testes): Seleção de alvos, validações de zona e expiração de modificadores temporários.
+8. `src/modules/duel/duel-traps-reactive.test.ts` (8 testes): Janelas de reação de armadilhas (*Mirror Force*, *Waboku*, *Trap Hole*, *Reinforcements*, *Castle Walls*).
+9. `src/modules/effects/effects-declarative.test.ts` (10 testes): Execução declarativa de efeitos, `BOOST_ATK` contextual (*Buster Blader*) e registro de handlers.
+10. `src/modules/effects/effects.utils.test.ts` (2 testes): Utilitários auxiliares de resolução e clonagem de efeitos.
+11. `src/modules/catalog/catalog.service.test.ts` (5 testes): Consulta, filtragem e enriquecimento do catálogo da Onda 1.
+12. `src/modules/decks/decks.validator.test.ts` (4 testes): Validação estrutural de decks, limites e integridade de cartas.
+13. `src/shared/utils/crypto-random.test.ts` (4 testes): Geração criptográfica de inteiros aleatórios e embaralhamento seguro.
+14. `src/shared/utils/memory-storage.test.ts` (2 testes): Implementação de armazenamento em memória para fallback e testes.
+15. `src/services/supabase-keep-alive.test.ts` (10 testes): Validação HTTPS, autenticação *timing-safe* com `CRON_SECRET` e execução somente leitura do Keep-Alive no Supabase.
+
+#### Frontend / UI & 3D (`client/`) — 147 testes
+16. `client/src/supabase.test.ts` (6 testes): Contrato do cliente Supabase, restrição a chaves públicas, sincronização de decks na nuvem com fallback local e Optimistic UI.
+17. `client/src/utils/deckStorage.test.ts` (12 testes): Sanitização de catálogo, integridade de IDs, ausência de duplicatas e persistência local.
+18. `client/src/utils/SoundtrackManager.test.ts` (7 testes): Inicialização de áudio, fila contínua de reprodução e tratamento de mute/volume.
+19. `client/src/utils/settings.test.ts` (6 testes): Persistência de preferências de idioma e som no `localStorage`.
+20. `client/src/utils/effectNotifications.test.ts` (13 testes): Notificações unificadas para todas as 16 Magias/Armadilhas e `HAND_TRIGGER`, com proteção contra vazamento de cartas ocultas do Bot.
+21. `client/src/utils/responsiveLayout.test.ts` (6 testes): Cálculos proporcionais de layout mobile horizontal e enquadramento sem corte de mão/arena.
+22. `client/src/utils/passwordRecovery.test.ts` (18 testes): Fluxo completo de recuperação de senha, proteção anti-Open Redirect, cooldown de 60s, expiração estrita de 10 minutos e revogação de sessão.
+23. `client/src/utils/profileService.test.ts` (14 testes): Nicknames únicos globais, validação anti-XSS, sincronização de `summoner_icon_id` no relogin e migração de caches locais.
+24. `client/src/utils/pwaManifest.test.ts` (3 testes): Validação do `manifest.webmanifest`, ícones PWA e configuração mobile.
+25. `client/src/components/duel3d/DuelArena3D.test.ts` (18 testes): 20 zonas espaciais 3D, distribuição da mão em linha reta (*zero fan*), coordenadas estáveis de hitbox, animações puras 60 FPS e investidas de combate.
+26. `client/src/components/duel3d/cardTextureGenerator.test.ts` (10 testes): Paletas clássicas por tipo de carta, resolução de URLs anti-CORS `/api/card-image/`, geração procedural de molduras e verso canônico em canvas 2D.
+27. `client/src/components/duel3d/webgpuCore.test.ts` (10 testes): Sondagem de adaptadores WebGPU, fallback seguro para WebGL2 nativo e descarte de recursos de cena (*disposeSceneResources*).
+28. `client/src/components/FrontendWebGPU.test.ts` (15 testes): Integração dos componentes React 3D (`App`, `AuthModal`, `GameMenu`, `DeckBuilder`, `Playmat`, `DuelArena3D`, `Card3DShowcase`, `WebGPUBackdrop`), suporte ao verso 3D e sincronização do fluxo mão-para-campo.
+29. `client/src/components/icons/HudIcons.test.ts` (9 testes): Renderização e contratos dos ícones vetoriais SVG nativos da interface.
 
 ---
 
