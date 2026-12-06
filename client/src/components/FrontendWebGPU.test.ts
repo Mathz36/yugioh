@@ -208,7 +208,7 @@ describe('FrontendWebGPU - 100% 3D Exclusive Screens, Hardware Guard & DuelArena
     const propsAfterSet = extractArena3DPropsFromSession(session);
     // Card must have left the player's hand!
     expect(propsAfterSet.playerHand).toHaveLength(2);
-    expect(propsAfterSet.playerHand.some((c) => c.uid === 'test_trap_hole')).toBe(false);
+    expect(propsAfterSet.playerHand?.some((c) => c.uid === 'test_trap_hole')).toBe(false);
     expect(propsAfterSet.playerSpellTraps[1]?.uid).toBe('test_trap_hole');
     expect(propsAfterSet.playerSpellTraps[1]?.isFaceDown).toBe(true);
 
@@ -219,7 +219,7 @@ describe('FrontendWebGPU - 100% 3D Exclusive Screens, Hardware Guard & DuelArena
     const propsAfterSummonSet = extractArena3DPropsFromSession(session);
     // Card must have left the player's hand!
     expect(propsAfterSummonSet.playerHand).toHaveLength(1);
-    expect(propsAfterSummonSet.playerHand.some((c) => c.uid === 'test_man_eater')).toBe(false);
+    expect(propsAfterSummonSet.playerHand?.some((c) => c.uid === 'test_man_eater')).toBe(false);
     expect(propsAfterSummonSet.playerMonsters[0]?.uid).toBe('test_man_eater');
     expect(propsAfterSummonSet.playerMonsters[0]?.isFaceDown).toBe(true);
     expect(propsAfterSummonSet.playerMonsters[0]?.position).toBe('DEFENSE');

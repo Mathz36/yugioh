@@ -9,6 +9,7 @@ import {
   createCardBackTexture,
   createCardFaceTexture,
   getCardFramePalette,
+  type CardTextureInput,
 } from './cardTextureGenerator';
 
 export interface Card3DShowcaseProps {
@@ -41,7 +42,11 @@ export const Card3DShowcase: React.FC<Card3DShowcaseProps> = ({
   const auraLightRef = useRef<THREE.PointLight | null>(null);
   const targetTiltRef = useRef<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
 
-  const effectiveCard = card || { name: 'Card', type: 'Normal' };
+  const effectiveCard: CardTextureInput = {
+    ...card,
+    name: card?.name || 'Card',
+    type: card?.type || 'Normal',
+  };
 
   useEffect(() => {
     const container = containerRef.current;

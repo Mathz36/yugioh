@@ -272,7 +272,9 @@ describe('Regression Suite: Zero Duplicates & Image URL / ID Integrity (AAA Patt
     expect(waboku?.imageUrl).not.toContain('25833572');
 
     // 2. Gate Guardian passcode (25833572) must never be assigned to a Trap card or named Waboku
-    const fakeTrap = catalog.find((c) => String(c.id) === '25833572' || c.imageUrl.includes('25833572'));
+    const fakeTrap = catalog.find(
+      (c) => String(c.id) === '25833572' || Boolean(c.imageUrl?.includes('25833572'))
+    );
     if (fakeTrap) {
       expect(fakeTrap.type).not.toContain('Trap');
       expect(fakeTrap.name.toLowerCase()).not.toBe('waboku');

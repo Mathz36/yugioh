@@ -4,6 +4,16 @@ import { createKaibaDeck, createYugiDeck, CLASSIC_CARDS } from '../catalog/index
 import { DuelBot } from '../bot/index.js';
 import type { CardInstance } from './duel.types.js';
 
+function ensureLevel1To4InHand(session: DuelMatchSession): CardInstance {
+  const existing = session.player1.hand.find((c) => c.data.level >= 1 && c.data.level <= 4);
+  if (existing) return existing;
+  const deckIdx = session.player1.deck.findIndex((c) => c.data.level >= 1 && c.data.level <= 4);
+  expect(deckIdx).toBeGreaterThanOrEqual(0);
+  const [drawn] = session.player1.deck.splice(deckIdx, 1);
+  session.player1.hand.push(drawn!);
+  return drawn!;
+}
+
 describe('DuelMatchSession & DuelBot Integration', () => {
   it('should initialize a match with 8000 LP, 5 cards in hand, and start directly in MAIN1', () => {
     // Arrange & Act
@@ -35,11 +45,10 @@ describe('DuelMatchSession & DuelBot Integration', () => {
   it('should allow normal summon in DEFENSE position', () => {
     // Arrange
     const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
-    const lvl4Card = session.player1.hand.find((c) => c.data.level >= 1 && c.data.level <= 4);
-    expect(lvl4Card).toBeDefined();
+    const lvl4Card = ensureLevel1To4InHand(session);
 
     // Act
-    const summoned = session.normalSummon(lvl4Card!.uid, 0, 'DEFENSE', []);
+    const summoned = session.normalSummon(lvl4Card.uid, 0, 'DEFENSE', []);
 
     // Assert
     expect(summoned).toBe(true);
@@ -49,8 +58,8 @@ describe('DuelMatchSession & DuelBot Integration', () => {
   it('should allow changing position freely during Main Phase, but prevent it during Battle Phase or opponent turn', () => {
     // Arrange
     const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
-    const lvl4Card = session.player1.hand.find((c) => c.data.level >= 1 && c.data.level <= 4);
-    session.normalSummon(lvl4Card!.uid, 0, 'ATTACK', []);
+    const lvl4Card = ensureLevel1To4InHand(session);
+    session.normalSummon(lvl4Card.uid, 0, 'ATTACK', []);
 
     // Act 1: Monstro entra em ATTACK por padrão
     expect(session.player1.monsterZones[0]?.position).toBe('ATTACK');

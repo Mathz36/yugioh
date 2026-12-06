@@ -49,11 +49,16 @@ import {
   LayersIcon,
 } from './HudIcons';
 
+function renderIconElement(node: React.ReactNode): React.ReactElement<Record<string, unknown>> {
+  expect(React.isValidElement(node)).toBe(true);
+  return node as React.ReactElement<Record<string, unknown>>;
+}
+
 describe('HudIcons - Tactical SVG Icon Suite', () => {
   it('should render SettingsIcon as an SVG with default or custom classes', () => {
     // Arrange
-    const defaultIcon = SettingsIcon({});
-    const customIcon = SettingsIcon({ className: 'w-6 h-6 custom-gear' });
+    const defaultIcon = renderIconElement(SettingsIcon({}));
+    const customIcon = renderIconElement(SettingsIcon({ className: 'w-6 h-6 custom-gear' }));
 
     // Act & Assert
     expect(defaultIcon.type).toBe('svg');
@@ -65,7 +70,7 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
 
   it('should render SurrenderIcon with waving flag vector paths', () => {
     // Arrange
-    const icon = SurrenderIcon({ className: 'w-3.5 h-3.5 text-red-400' });
+    const icon = renderIconElement(SurrenderIcon({ className: 'w-3.5 h-3.5 text-red-400' }));
 
     // Act & Assert
     expect(icon.type).toBe('svg');
@@ -75,8 +80,8 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
 
   it('should render InfoIcon and LogIcon with proper geometric attributes', () => {
     // Arrange
-    const info = InfoIcon({ className: 'w-4 h-4' });
-    const log = LogIcon({ className: 'w-4 h-4' });
+    const info = renderIconElement(InfoIcon({ className: 'w-4 h-4' }));
+    const log = renderIconElement(LogIcon({ className: 'w-4 h-4' }));
 
     // Act & Assert
     expect(info.type).toBe('svg');
@@ -87,9 +92,9 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
 
   it('should render game mode icons (SwordsIcon, PvPIcon, DeckCardsIcon)', () => {
     // Arrange
-    const swords = SwordsIcon({ className: 'w-5 h-5' });
-    const pvp = PvPIcon({ className: 'w-5 h-5' });
-    const deck = DeckCardsIcon({ className: 'w-5 h-5' });
+    const swords = renderIconElement(SwordsIcon({ className: 'w-5 h-5' }));
+    const pvp = renderIconElement(PvPIcon({ className: 'w-5 h-5' }));
+    const deck = renderIconElement(DeckCardsIcon({ className: 'w-5 h-5' }));
 
     // Act & Assert
     expect(swords.type).toBe('svg');
@@ -102,11 +107,11 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
 
   it('should render navigation and control icons (ChevronRight, ArrowLeft, Close, Plus, Minus)', () => {
     // Arrange
-    const chevron = ChevronRightIcon({});
-    const arrow = ArrowLeftIcon({});
-    const close = CloseIcon({});
-    const plus = PlusIcon({});
-    const minus = MinusIcon({});
+    const chevron = renderIconElement(ChevronRightIcon({}));
+    const arrow = renderIconElement(ArrowLeftIcon({}));
+    const close = renderIconElement(CloseIcon({}));
+    const plus = renderIconElement(PlusIcon({}));
+    const minus = renderIconElement(MinusIcon({}));
 
     // Act & Assert
     expect(chevron.type).toBe('svg');
@@ -118,11 +123,11 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
 
   it('should render storage and state icons (Star, Trash, Save, Logout, Check)', () => {
     // Arrange
-    const star = StarIcon({ className: 'w-3.5 h-3.5 text-amber-400' });
-    const trash = TrashIcon({});
-    const save = SaveIcon({});
-    const logout = LogoutIcon({});
-    const check = CheckIcon({});
+    const star = renderIconElement(StarIcon({ className: 'w-3.5 h-3.5 text-amber-400' }));
+    const trash = renderIconElement(TrashIcon({}));
+    const save = renderIconElement(SaveIcon({}));
+    const logout = renderIconElement(LogoutIcon({}));
+    const check = renderIconElement(CheckIcon({}));
 
     // Act & Assert
     expect(star.type).toBe('svg');
@@ -135,9 +140,9 @@ describe('HudIcons - Tactical SVG Icon Suite', () => {
 
   it('should render audio and localization icons (Volume, VolumeMute, Globe)', () => {
     // Arrange
-    const volume = VolumeIcon({ className: 'w-5 h-5' });
-    const mute = VolumeMuteIcon({ className: 'w-5 h-5' });
-    const globe = GlobeIcon({ className: 'w-5 h-5' });
+    const volume = renderIconElement(VolumeIcon({ className: 'w-5 h-5' }));
+    const mute = renderIconElement(VolumeMuteIcon({ className: 'w-5 h-5' }));
+    const globe = renderIconElement(GlobeIcon({ className: 'w-5 h-5' }));
 
     // Act & Assert
     expect(volume.type).toBe('svg');
