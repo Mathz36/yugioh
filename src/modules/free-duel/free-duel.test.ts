@@ -128,7 +128,7 @@ describe('Free Duel Card Integrity & Regression Audit', () => {
 });
 
 describe('Free Duel Fusion, Equip, Spells, Traps & Bot Integration', () => {
-  it('resolves a valid FM fusion chain and respects turn-summoned no-attack rule', () => {
+  it('resolves a valid FM fusion chain and allows attacking immediately on the same turn summoned', () => {
     // Arrange
     const dragon = toCardDataFromFM(getFMCardByName('Baby Dragon')!);
     const wizard = toCardDataFromFM(getFMCardByName('Time Wizard')!);
@@ -154,9 +154,9 @@ describe('Free Duel Fusion, Equip, Spells, Traps & Bot Integration', () => {
     expect(session.player1.monsterZones[0]?.turnSummoned).toBe(session.matchState.currentTurn);
     expect(session.player1.fusionCount).toBe(1);
 
-    // Cannot attack on the same turn summoned
+    // Can attack immediately on the same turn summoned in normal mode
     session.nextPhase(); // BATTLE
-    expect(session.declareAttack(0, null)).toBe(false);
+    expect(session.declareAttack(0, null)).toBe(true);
   });
 
   it('discards earlier materials and keeps the last card when a fusion attempt fails', () => {

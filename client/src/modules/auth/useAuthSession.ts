@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../supabase';
-import { clearCachedFMProgress } from '../../utils/fmProgress';
+import { clearCachedFMProgress, syncFMProgressFromSupabase } from '../../utils/fmProgress';
 import type { AppView, UserSession } from '../menu/app.types';
 import {
   DEFAULT_SUMMONER_ICON_ID,
@@ -191,7 +191,8 @@ export function useAuthSession() {
           });
           setCurrentView('MENU');
 
-          // Ensure profile exists in DB and sync authoritative nickname & summoner icon
+          // Ensure profile exists in DB and sync authoritative nickname, summoner icon, Star Chips & inventory
+          void syncFMProgressFromSupabase(session.user.id, false);
           loadOrEnsureUserProfile(supabaseClient, session.user.id, fallbackNick).then(
             (dbProfile) => {
               setCurrentUser((prev) =>
@@ -257,8 +258,9 @@ export function useAuthSession() {
             isGuest: false,
           }));
 
-          // Always refresh authoritative nickname & summoner icon from public.profiles on sign-in
+          // Always refresh authoritative nickname, summoner icon, Star Chips & inventory on sign-in
           if (event === 'SIGNED_IN') {
+            void syncFMProgressFromSupabase(session.user.id, false);
             loadOrEnsureUserProfile(supabaseClient, session.user.id, userNick).then((dbProfile) => {
               setCurrentUser((prev) =>
                 prev && prev.id === session.user.id
@@ -355,6 +357,7 @@ export function useAuthSession() {
     setCurrentView('MENU');
 
     if (!user.isGuest && user.id && isSupabaseConfigured && supabase) {
+      void syncFMProgressFromSupabase(user.id, false);
       loadOrEnsureUserProfile(supabase, user.id, enrichedUser.nickname).then((dbProfile) => {
         setCurrentUser((prev) =>
           prev && prev.id === user.id

@@ -51,8 +51,7 @@ export function runBotBattlePhase(
               item.card !== null &&
               item.card.position === 'ATTACK' &&
               !item.card.hasAttacked &&
-              !attemptedAttackerUids.has(item.card.uid) &&
-              item.card.turnSummoned !== session.matchState.currentTurn
+              !attemptedAttackerUids.has(item.card.uid)
           )
           .sort(
             (a, b) =>

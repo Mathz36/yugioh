@@ -42,13 +42,6 @@ export function executeDeclareAttack(
     return false;
   }
 
-  if (attackingCard.turnSummoned === ctx.matchState.currentTurn) {
-    ctx.log(
-      `⚠️ ${attackingCard.data.namePt || attackingCard.data.name} foi invocado neste turno e só poderá atacar a partir do próximo turno!`
-    );
-    return false;
-  }
-
   if (attackingCard.hasAttacked) {
     ctx.log(`${attackingCard.data.namePt || attackingCard.data.name} já atacou neste turno.`);
     return false;

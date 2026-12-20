@@ -14,8 +14,7 @@ export function executeAttacks(session: DuelMatchSession): void {
       (item): item is { card: CardInstance; index: number } =>
         item.card !== null &&
         item.card.position === 'ATTACK' &&
-        !item.card.hasAttacked &&
-        item.card.turnSummoned !== session.matchState.currentTurn
+        !item.card.hasAttacked
     )
     .sort(
       (a, b) =>

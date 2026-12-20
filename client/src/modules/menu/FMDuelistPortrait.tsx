@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getFMCardByName } from '../../../../src/modules/free-duel/index.js';
 
 /**
- * Free Duel opponent portrait: uses the cropped artwork of the duelist's signature card
- * from YGOPRODeck. A local file at client/public/fm-portraits/<id>.png, if present,
- * takes priority automatically.
+ * Free Duel opponent portrait: serves the optimized local WebP portrait in
+ * client/public/fm-portraits/<id>.webp (320x320, ~10-27 KB each, same-origin)
+ * for instant mobile loading, falling back to YGOPRODeck cropped card art or initials.
  */
 export const FM_SIGNATURE_CARDS: Readonly<Record<string, string>> = {
   simon: 'Exodia the Forbidden',
@@ -19,26 +19,54 @@ export const FM_SIGNATURE_CARDS: Readonly<Record<string, string>> = {
 
 const CROPPED_ART_HOST = 'https://images.ygoprodeck.com/images/cards_cropped';
 
+export const getLocalDuelistPortraitUrl = (duelistId: string): string =>
+  `/fm-portraits/${duelistId}.webp`;
+
 export const getFreeDuelSignatureArtUrl = (duelistId: string): string | null => {
   const password = getFMCardByName(FM_SIGNATURE_CARDS[duelistId] ?? '')?.password;
   return password ? `${CROPPED_ART_HOST}/${String(Number(password))}.jpg` : null;
+};
+
+const preloadedPortraitIds = new Set<string>();
+
+/**
+ * Warms the browser image cache for the given duelist WebP portraits so mobile
+ * switches and modal opening render with zero perceptible latency.
+ */
+export const preloadFreeDuelPortraits = (duelistIds: readonly string[]): void => {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  for (const id of duelistIds) {
+    if (!id || preloadedPortraitIds.has(id)) continue;
+    preloadedPortraitIds.add(id);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = getLocalDuelistPortraitUrl(id);
+  }
 };
 
 export interface FMDuelistPortraitProps {
   duelistId: string;
   className?: string;
   title?: string;
+  priority?: boolean;
 }
 
 export const FMDuelistPortrait: React.FC<FMDuelistPortraitProps> = ({
   duelistId,
   className = '',
   title,
+  priority = false,
 }) => {
-  // 0: local override (/fm-portraits/<id>.png), 1: cropped signature card art, 2: initials fallback
+  // 0: optimized local WebP (/fm-portraits/<id>.webp), 1: cropped signature card art, 2: initials fallback
   const [source, setSource] = useState(0);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSource(0);
+  }, [duelistId]);
+
   const art = getFreeDuelSignatureArtUrl(duelistId);
-  const url = source === 0 ? `/fm-portraits/${duelistId}.png` : source === 1 ? art : null;
+  const url = source === 0 ? getLocalDuelistPortraitUrl(duelistId) : source === 1 ? art : null;
   const initials = (title ?? duelistId)
     .split(' ')
     .map((word) => word[0])
@@ -48,17 +76,23 @@ export const FMDuelistPortrait: React.FC<FMDuelistPortraitProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden bg-[#0c0a08] ${className}`}
+      className={`relative overflow-hidden bg-[#14100b] ${className}`}
       role="img"
       aria-label={title ?? duelistId}
     >
       {url ? (
         <img
-          key={url}
           src={url}
           alt=""
+          width={320}
+          height={320}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
           draggable={false}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          onLoad={() => setLoadedUrl(url)}
+          className={`absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-200 group-hover:scale-105 ${
+            loadedUrl === url ? 'opacity-100' : 'opacity-90'
+          }`}
           onError={() => setSource((value) => (value === 0 && art ? 1 : 2))}
         />
       ) : (

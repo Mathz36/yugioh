@@ -21,6 +21,7 @@ import {
 } from '../../shared/icons';
 import type { FMDuelistDefinition } from '../../../../src/modules/free-duel/index.js';
 import { syncFMProgressFromSupabase } from '../../utils/fmProgress';
+import { FM_SIGNATURE_CARDS, preloadFreeDuelPortraits } from './FMDuelistPortrait';
 import { FreeDuelModal } from './FreeDuelModal';
 
 export interface GameMenuProps {
@@ -69,6 +70,10 @@ export const GameMenu: React.FC<GameMenuProps> = ({
     if (!isGuest && userId && userId !== 'guest') {
       void syncFMProgressFromSupabase(userId, false);
     }
+    const timer = window.setTimeout(() => {
+      preloadFreeDuelPortraits(Object.keys(FM_SIGNATURE_CARDS));
+    }, 350);
+    return () => window.clearTimeout(timer);
   }, [userId, userNickname, isGuest]);
 
   const handleStartDuel = () => {

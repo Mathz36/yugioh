@@ -184,7 +184,7 @@ describe('DuelMatchSession & DuelBot Integration', () => {
     expect(p1.monsterZones[1]?.uid).toBe('summon_lvl7');
   });
 
-  it('should prevent a monster summoned on the current turn from attacking until the next turn', () => {
+  it('should allow a monster summoned on the current turn to attack immediately in Battle Phase (and only once per turn)', () => {
     // Arrange
     const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
     const p1 = session.player1;
@@ -194,32 +194,49 @@ describe('DuelMatchSession & DuelBot Integration', () => {
       return !isSpellOrTrap && c.data.level >= 1 && c.data.level <= 4;
     })!;
 
-    // Invocação no Turno 1
+    // Summon on Turn 1
     session.normalSummon(lvl4Card.uid, 0, 'ATTACK', []);
     expect(p1.monsterZones[0]?.turnSummoned).toBe(1);
 
-    // Muda para Fase de Batalha (Turno 1)
+    // Move to Battle Phase (Turn 1)
     session.nextPhase();
     expect(session.matchState.phase).toBe('BATTLE');
 
-    // Act 1: Tentar atacar no mesmo turno da invocação (Turno 1) -> DEVE FALHAR
+    // Act 1: Attack immediately on the same turn summoned -> MUST SUCCEED
     const attackOnSameTurn = session.declareAttack(0, null);
-    expect(attackOnSameTurn).toBe(false);
-    expect(p1.monsterZones[0]?.hasAttacked).toBe(false);
-
-    // Passa turno para o Bot e de volta para o Jogador (Turno 3)
-    session.endTurn(); // Bot turn
-    session.endTurn(); // Player turn again (Turno 3)
-
-    // Muda para Fase de Batalha do Turno 3
-    session.nextPhase();
-    expect(session.matchState.phase).toBe('BATTLE');
-    expect(session.matchState.currentTurn).toBe(3);
-
-    // Act 2: Tentar atacar no próximo turno (Turno 3) -> DEVE TER SUCESSO
-    const attackOnNextTurn = session.declareAttack(0, null);
-    expect(attackOnNextTurn).toBe(true);
+    expect(attackOnSameTurn).toBe(true);
     expect(p1.monsterZones[0]?.hasAttacked).toBe(true);
+    expect(session.player2.lifePoints).toBe(8000 - lvl4Card.data.attack);
+
+    // Act 2: Second attack with the same monster on the same turn -> MUST FAIL
+    const secondAttackSameTurn = session.declareAttack(0, null);
+    expect(secondAttackSameTurn).toBe(false);
+  });
+
+  it('should allow DuelBot to attack immediately with a monster summoned on the same turn', () => {
+    // Arrange
+    const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+    session.endTurn(); // Bot turn (Turn 2)
+    const bot = session.getActivePlayer();
+    const attacker = bot.hand.find((c) => {
+      const typeLower = (c.data.type || '').toLowerCase();
+      const isSpellOrTrap =
+        typeLower.includes('spell') ||
+        typeLower.includes('mágica') ||
+        typeLower.includes('trap') ||
+        typeLower.includes('armadilha');
+      return !isSpellOrTrap && c.data.level >= 1 && c.data.level <= 4 && c.data.attack > 0;
+    })!;
+    bot.hand = [attacker];
+
+    // Act
+    DuelBot.evaluateAndSummon(session);
+    session.nextPhase(); // BATTLE
+    DuelBot.executeAttacks(session);
+
+    // Assert
+    expect(bot.monsterZones[0]?.hasAttacked).toBe(true);
+    expect(session.player1.lifePoints).toBe(8000 - attacker.data.attack);
   });
 
   it('should ensure DuelBot summons an eligible Level <= 4 monster even when higher ATK tribute monsters exist in hand (Regression Fix)', () => {

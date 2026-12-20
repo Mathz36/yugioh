@@ -11,7 +11,7 @@ import {
   type CardLevelFilter,
 } from '../deck-builder/catalog.utils';
 import {
-  buyUnifiedShopCardForProfile,
+  buyUnifiedShopCardAndSync,
   loadFMProgress,
   syncFMProgressFromSupabase,
   type FMProgressData,
@@ -71,6 +71,7 @@ export const CardShop: React.FC<CardShopProps> = ({
   const [sortBy, setSortBy] = useState<ShopSortOption>('PRICE_ASC');
   const [onlyAffordable, setOnlyAffordable] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+  const [purchasingKey, setPurchasingKey] = useState<string | null>(null);
   const [supabaseImageMap, setSupabaseImageMap] = useState<Record<string, string>>({});
   const [brokenKeys, setBrokenKeys] = useState<Record<string, true>>({});
 
@@ -260,7 +261,8 @@ export const CardShop: React.FC<CardShopProps> = ({
     }, 3200);
   };
 
-  const handleBuy = (entry: UnifiedShopEntry) => {
+  const handleBuy = async (entry: UnifiedShopEntry) => {
+    if (purchasingKey !== null) return;
     if (isGuest) {
       showToast(
         false,
@@ -271,24 +273,30 @@ export const CardShop: React.FC<CardShopProps> = ({
       return;
     }
     const displayName = (isPt && entry.cardData.namePt) || entry.cardData.name;
-    const res = buyUnifiedShopCardForProfile(
-      progressScope,
-      entry.chestKey,
-      displayName,
-      entry.starchipCost,
-      { isGuest }
-    );
-    setProgress(res.progress);
-    if (res.ok) {
-      soundFX.playPlaceCard();
-      showToast(
-        true,
-        isPt
-          ? `${displayName} adicionada ao seu Baú / Inventário!`
-          : `${displayName} added to your Chest / Inventory!`
+    setPurchasingKey(entry.chestKey);
+    try {
+      const res = await buyUnifiedShopCardAndSync(
+        progressScope,
+        entry.chestKey,
+        displayName,
+        entry.starchipCost,
+        { isGuest },
+        { cardId: entry.cardData.id, password: entry.password }
       );
-    } else {
-      showToast(false, res.message);
+      setProgress(res.progress);
+      if (res.ok) {
+        soundFX.playPlaceCard();
+        showToast(
+          true,
+          isPt
+            ? `${displayName} adicionada ao seu Baú / Inventário!`
+            : `${displayName} added to your Chest / Inventory!`
+        );
+      } else {
+        showToast(false, res.message);
+      }
+    } finally {
+      setPurchasingKey(null);
     }
   };
 
@@ -299,7 +307,10 @@ export const CardShop: React.FC<CardShopProps> = ({
   const inspected = selectedEntry;
   const inspectedOwned = inspected ? progress.chest[inspected.chestKey] ?? 0 : 0;
   const inspectedCanAfford =
-    !isGuest && inspected !== null && inspected.starchipCost <= progress.starChips;
+    !isGuest &&
+    purchasingKey === null &&
+    inspected !== null &&
+    inspected.starchipCost <= progress.starChips;
 
   return (
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0c0a09] select-none text-stone-100 font-sans relative">
@@ -555,7 +566,8 @@ export const CardShop: React.FC<CardShopProps> = ({
                   const { chestKey, cardData, isFusion, raceLabel, starchipCost, password } = entry;
                   const displayName = (isPt && cardData.namePt) || cardData.name;
                   const owned = progress.chest[chestKey] ?? 0;
-                  const canAfford = !isGuest && starchipCost <= progress.starChips;
+                  const canAfford =
+                    !isGuest && purchasingKey === null && starchipCost <= progress.starChips;
                   const isSelected = inspected?.chestKey === chestKey;
 
                   return (

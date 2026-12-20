@@ -41,7 +41,12 @@ import {
 } from '../../shared/icons';
 import { PlayerLpPlates } from '../duel-arena/components/PlayerLpPlates';
 import { FMCardFace, FMHudStyles, STAR_LABELS_PT } from './FMCardFace';
-import { FMDuelistPortrait, FM_SIGNATURE_CARDS, getDlcSignatureArtUrl } from './FMDuelistPortrait';
+import {
+  FMDuelistPortrait,
+  FM_SIGNATURE_CARDS,
+  getDlcSignatureArtUrl,
+  preloadDlcPortraits,
+} from './FMDuelistPortrait';
 import { FMShop } from './FMShop';
 import { getDuelistRecord, loadFMProgress, recordFMDuel, type FMDuelReward, type FMDuelistRecord, type FMProgress } from './fmProgress';
 import type { FMRankCriterion, FMRankResult } from '../../../../src/modules/fm-dlc/rank';
@@ -141,6 +146,10 @@ const DuelistPicker: React.FC<{
   const record = getDuelistRecord(progress, duelist.id);
 
   useEffect(() => {
+    preloadDlcPortraits(FM_DUELISTS.map((d) => d.id));
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const total = FM_DUELISTS.length;
       if (event.key === 'ArrowRight') setFocused((value) => (value + 1) % total);
@@ -157,83 +166,94 @@ const DuelistPicker: React.FC<{
   }, [focused, onChoose, onExitToMenu]);
 
   return (
-    <div className="ygo-duelist-picker relative h-[100dvh] w-full overflow-hidden bg-[#07060a] text-stone-100">
+    <div className="ygo-duelist-picker relative h-[100dvh] w-full overflow-hidden bg-[#07060a] text-stone-100 select-none">
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at 30% 20%, #3b2a10 0%, transparent 55%), radial-gradient(circle at 80% 90%, #1d1440 0%, transparent 50%)' }} />
       <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 4px)' }} />
-      <div className="relative z-10 flex h-full w-full flex-col overflow-y-auto p-5" style={uiZoom(DUEL_HUD_ZOOM)}>
-        <header className="ygo-picker-header mx-auto mb-5 flex w-full max-w-6xl items-center justify-between gap-4 border-b border-amber-800/50 pb-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-500">Forbidden Memories</p>
-            <h1 className="font-serif text-3xl font-black uppercase tracking-[0.12em] text-amber-100 sm:text-4xl">Free Duel</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">{playerNickname}</p>
-              <p className="flex items-center justify-end gap-1.5 font-mono text-lg font-black text-amber-200"><StarchipIcon className="h-5 w-5" />{progress.starchips}<span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/80">Star Chips</span></p>
-              <p className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Ranking: {progress.earnedStarchips} ganhas</p>
+      <div className="relative z-10 flex h-full w-full flex-col overflow-hidden px-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] py-2 sm:py-2.5 lg:p-5">
+        <header className="ygo-picker-header mx-auto mb-2 lg:mb-4 flex w-full max-w-6xl shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-amber-800/50 pb-1.5 lg:pb-3">
+          <div className="min-w-0">
+            <p className="hidden lg:block text-[10px] font-bold uppercase tracking-[0.4em] text-amber-500">Forbidden Memories</p>
+            <div className="flex items-baseline gap-2">
+              <h1 className="font-serif text-lg sm:text-xl lg:text-4xl font-black uppercase tracking-[0.1em] text-amber-100 leading-none truncate">Free Duel</h1>
+              <span className="lg:hidden hidden sm:inline text-[9px] font-bold uppercase tracking-[0.22em] text-amber-500/90 truncate">Forbidden Memories</span>
             </div>
-            {onOpenDecks && <button className={`${actionButton} border-amber-400 text-amber-200`} onClick={onOpenDecks}>Decks</button>}
-            <button className={`${actionButton} border-amber-400 text-amber-200`} onClick={onOpenShop}>Loja</button>
-            <button className={actionButton} onClick={onExitToMenu}>Voltar</button>
+          </div>
+          <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 shrink-0">
+            <div className="text-right pr-1">
+              <p className="hidden lg:block text-[9px] font-bold uppercase tracking-widest text-stone-500">{playerNickname}</p>
+              <p className="flex items-center justify-end gap-1 font-mono text-xs sm:text-sm lg:text-lg font-black text-amber-200 leading-none"><StarchipIcon className="h-3.5 w-3.5 lg:h-5 lg:w-5" />{progress.starchips}<span className="hidden sm:inline text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-amber-500/80">Star Chips</span></p>
+              <p className="hidden lg:block text-[9px] font-bold uppercase tracking-widest text-stone-500">Ranking: {progress.earnedStarchips} ganhas</p>
+            </div>
+            {onOpenDecks && <button className={`${actionButton} !px-2.5 !py-1.5 lg:!px-3 lg:!py-2 !text-[10px] lg:!text-[11px] border-amber-400 text-amber-200`} onClick={onOpenDecks}>Decks</button>}
+            <button className={`${actionButton} !px-2.5 !py-1.5 lg:!px-3 lg:!py-2 !text-[10px] lg:!text-[11px] border-amber-400 text-amber-200`} onClick={onOpenShop}>Loja</button>
+            <button className={`${actionButton} !px-2.5 !py-1.5 lg:!px-3 lg:!py-2 !text-[10px] lg:!text-[11px]`} onClick={onExitToMenu}>Voltar</button>
           </div>
         </header>
 
-        <div className="mx-auto grid w-full max-w-6xl flex-1 gap-5 lg:grid-cols-[minmax(260px,340px)_1fr]">
+        <div className="mx-auto grid w-full max-w-6xl flex-1 min-h-0 gap-2 sm:gap-3 lg:gap-5 grid-cols-1 sm:grid-cols-[minmax(195px,235px)_1fr] md:grid-cols-[minmax(225px,265px)_1fr] lg:grid-cols-[minmax(280px,340px)_1fr]">
           {/* Highlighted opponent */}
-          <section key={duelist.id} className="ygo-rival-card fm-fade self-start flex flex-col overflow-hidden rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
-            <div className="relative aspect-[6/7] w-full overflow-hidden border-b-2 border-amber-700/60">
-              <FMDuelistPortrait duelistId={duelist.id} title={duelist.name} className="h-full w-full" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-4 pb-3 pt-10">
-                <h2 className="font-serif text-3xl font-black leading-none text-amber-100">{duelist.name}</h2>
-                <p className="mt-1 text-xs text-stone-300">{duelist.title}</p>
-                <p className="mt-1 text-[10px] uppercase tracking-widest text-amber-500/80">Carta-assinatura: {FM_SIGNATURE_CARDS[duelist.id]}</p>
+          <section className="ygo-rival-card flex flex-row sm:flex-col min-h-0 h-auto sm:h-full lg:h-auto lg:self-start overflow-hidden rounded-xl lg:rounded-2xl border-2 border-amber-600/70 bg-[#120e09] shadow-[0_0_40px_rgba(180,120,30,0.18)]">
+            <div className="relative w-28 sm:w-full shrink-0 sm:shrink sm:flex-1 sm:min-h-[96px] lg:flex-none lg:aspect-[6/7] overflow-hidden border-r sm:border-r-0 sm:border-b-2 border-amber-700/60">
+              <FMDuelistPortrait duelistId={duelist.id} title={duelist.name} priority className="h-full w-full" />
+              <div className="hidden sm:block absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-2.5 pb-2 pt-7 lg:px-4 lg:pb-3 lg:pt-10">
+                <h2 className="font-serif text-lg md:text-xl lg:text-3xl font-black leading-none text-amber-100 truncate">{duelist.name}</h2>
+                <p className="mt-0.5 lg:mt-1 text-[10px] lg:text-xs text-stone-300 truncate">{duelist.title}</p>
+                <p className="hidden lg:block mt-1 text-[10px] uppercase tracking-widest text-amber-500/80 truncate">Carta-assinatura: {FM_SIGNATURE_CARDS[duelist.id]}</p>
               </div>
             </div>
-            <dl className="grid grid-cols-3 gap-px bg-amber-900/30 text-center">
-              <div className="bg-[#120e09] px-2 py-2.5"><dt className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Nível</dt><dd className={`truncate text-[10px] font-black uppercase ${DIFFICULTY_COLOR[duelist.difficulty]}`}>{DIFFICULTY_PT[duelist.difficulty]}</dd></div>
-              <div className="bg-[#120e09] px-2 py-2.5"><dt className="text-[9px] font-bold uppercase tracking-widest text-stone-500">V / D</dt><dd className="font-mono text-sm font-black text-stone-100">{record.wins} / {record.losses}</dd></div>
-              <div className="bg-[#120e09] px-2 py-2.5"><dt className="text-[9px] font-bold uppercase tracking-widest text-stone-500">Melhor rank</dt><dd className="font-mono text-sm font-black text-amber-200">{formatBestRank(record)}</dd></div>
-            </dl>
-            <button
-              className="m-3 rounded-xl border-2 border-amber-400 bg-gradient-to-b from-[#7a5216] to-[#4a3010] py-3 font-serif text-lg font-black uppercase tracking-[0.25em] text-amber-50 shadow-lg transition hover:brightness-125"
-              onClick={() => onChoose(duelist.id)}
-            >
-              Duelar
-            </button>
+            <div className="flex flex-1 sm:flex-none flex-col justify-between min-w-0">
+              <div className="sm:hidden px-2.5 pt-2">
+                <h2 className="font-serif text-base font-black leading-tight text-amber-100 truncate">{duelist.name}</h2>
+                <p className="text-[10px] text-stone-400 truncate">{duelist.title}</p>
+              </div>
+              <dl className="grid grid-cols-3 gap-px bg-amber-900/30 text-center shrink-0">
+                <div className="bg-[#120e09] px-1.5 py-1 sm:py-1.5 lg:px-2 lg:py-2.5"><dt className="text-[8px] lg:text-[9px] font-bold uppercase tracking-wider text-stone-500">Nível</dt><dd className={`truncate text-[9px] lg:text-[10px] font-black uppercase ${DIFFICULTY_COLOR[duelist.difficulty]}`}>{DIFFICULTY_PT[duelist.difficulty]}</dd></div>
+                <div className="bg-[#120e09] px-1.5 py-1 sm:py-1.5 lg:px-2 lg:py-2.5"><dt className="text-[8px] lg:text-[9px] font-bold uppercase tracking-wider text-stone-500">V / D</dt><dd className="font-mono text-xs lg:text-sm font-black text-stone-100">{record.wins} / {record.losses}</dd></div>
+                <div className="bg-[#120e09] px-1.5 py-1 sm:py-1.5 lg:px-2 lg:py-2.5"><dt className="text-[8px] lg:text-[9px] font-bold uppercase tracking-wider text-stone-500">Rank</dt><dd className="font-mono text-xs lg:text-sm font-black text-amber-200">{formatBestRank(record)}</dd></div>
+              </dl>
+              <button
+                className="m-2 lg:m-3 rounded-lg lg:rounded-xl border-2 border-amber-400 bg-gradient-to-b from-[#7a5216] to-[#4a3010] py-1.5 sm:py-2 lg:py-3 font-serif text-sm lg:text-lg font-black uppercase tracking-[0.22em] text-amber-50 shadow-lg transition hover:brightness-125 cursor-pointer shrink-0"
+                onClick={() => onChoose(duelist.id)}
+              >
+                Duelar
+              </button>
+            </div>
           </section>
 
-          {/* Portrait grid */}
-          <section className="grid content-start gap-3" style={{ gridTemplateColumns: `repeat(${PICKER_COLUMNS}, minmax(0, 1fr))` }}>
-            {FM_DUELISTS.map((item, index) => {
-              const active = index === focused;
-              const itemRecord = getDuelistRecord(progress, item.id);
-              return (
-                <button
-                  key={item.id}
-                  onMouseEnter={() => setFocused(index)}
-                  onFocus={() => setFocused(index)}
-                  onClick={() => (active ? onChoose(item.id) : setFocused(index))}
-                  onDoubleClick={() => onChoose(item.id)}
-                  className={`ygo-duelist-tile group relative overflow-hidden rounded-xl border-2 bg-black text-left transition ${active ? 'z-10 scale-[1.04] border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.45)]' : 'border-stone-700/80 opacity-80 hover:opacity-100'}`}
-                  style={{ animationDelay: `${Math.min(index, 12) * 42}ms` }}
-                  aria-label={`${item.name}, ${DIFFICULTY_PT[item.difficulty]}`}
-                >
-                  <FMDuelistPortrait duelistId={item.id} title={item.name} className="block aspect-[6/7] w-full" />
-                  <div className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-black text-amber-300">{String(index + 1).padStart(2, '0')}</div>
-                  {itemRecord.wins > 0 && (
-                    <div className="absolute right-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-black text-emerald-300">{formatBestRank(itemRecord)}</div>
-                  )}
-                  <div className={`border-t-2 px-2 py-1.5 ${active ? 'border-amber-300 bg-[#3a2810]' : 'border-stone-800 bg-[#14100b]'}`}>
-                    <p className="truncate font-serif text-[13px] font-black text-amber-100">{item.name}</p>
-                    <p className={`text-[9px] font-bold uppercase tracking-widest ${DIFFICULTY_COLOR[item.difficulty]}`}>{DIFFICULTY_PT[item.difficulty]}</p>
-                  </div>
-                </button>
-              );
-            })}
-            <p className="col-span-full mt-2 text-[10px] leading-relaxed text-stone-500">
+          {/* Portrait grid (scrollable right pane on mobile landscape so highlighted opponent & Duel button stay pinned) */}
+          <section className="flex flex-col min-h-0 overflow-y-auto pr-0.5">
+            <div className="grid content-start grid-cols-2 sm:grid-cols-4 gap-2 lg:gap-3 p-0.5">
+              {FM_DUELISTS.map((item, index) => {
+                const active = index === focused;
+                const itemRecord = getDuelistRecord(progress, item.id);
+                return (
+                  <button
+                    key={item.id}
+                    onMouseEnter={() => setFocused(index)}
+                    onFocus={() => setFocused(index)}
+                    onClick={() => setFocused(index)}
+                    onDoubleClick={() => onChoose(item.id)}
+                    className={`ygo-duelist-tile group relative flex flex-col overflow-hidden rounded-lg lg:rounded-xl border-2 bg-black text-left transition cursor-pointer ${active ? 'z-10 border-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.45)]' : 'border-stone-700/80 opacity-85 hover:opacity-100'}`}
+                    style={{ animationDelay: `${Math.min(index, 12) * 42}ms` }}
+                    aria-label={`${item.name}, ${DIFFICULTY_PT[item.difficulty]}`}
+                  >
+                    <FMDuelistPortrait duelistId={item.id} title={item.name} priority={index < 8} className="block aspect-[5/4] lg:aspect-[6/7] w-full" />
+                    <div className="absolute left-1 top-1 lg:left-1.5 lg:top-1.5 rounded bg-black/75 px-1 py-0.5 lg:px-1.5 font-mono text-[8px] lg:text-[9px] font-black text-amber-300 leading-none">{String(index + 1).padStart(2, '0')}</div>
+                    {itemRecord.wins > 0 && (
+                      <div className="absolute right-1 top-1 lg:right-1.5 lg:top-1.5 rounded bg-black/75 px-1 py-0.5 lg:px-1.5 font-mono text-[8px] lg:text-[9px] font-black text-emerald-300 leading-none">{formatBestRank(itemRecord)}</div>
+                    )}
+                    <div className={`border-t px-1.5 py-1 lg:border-t-2 lg:px-2 lg:py-1.5 ${active ? 'border-amber-300 bg-[#3a2810]' : 'border-stone-800 bg-[#14100b]'}`}>
+                      <p className="truncate font-serif text-[11px] lg:text-[13px] font-black leading-tight text-amber-100">{item.name}</p>
+                      <p className={`truncate text-[8px] lg:text-[9px] font-bold uppercase tracking-wider leading-tight ${DIFFICULTY_COLOR[item.difficulty]}`}>{DIFFICULTY_PT[item.difficulty]}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="hidden lg:block mt-2 text-[10px] leading-relaxed text-stone-500">
               Setas para escolher, Enter para duelar. Cada vitória rende Star Chips conforme o rank (S=5, A=4, B=3, C=2, D=1, em POW ou TEC) e uma carta do rival, sorteada como no FM. As cartas vão para o baú; monte seus decks de 40 cartas em Decks.
             </p>
-            <p className={`col-span-full rounded-lg border px-3 py-2 text-[11px] font-bold ${deckIsOwn ? 'border-emerald-800/70 bg-emerald-950/30 text-emerald-200' : 'border-rose-800/70 bg-rose-950/30 text-rose-200'}`}>
+            <p className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[10px] lg:text-[11px] font-bold shrink-0 ${deckIsOwn ? 'border-emerald-800/70 bg-emerald-950/30 text-emerald-200' : 'border-rose-800/70 bg-rose-950/30 text-rose-200'}`}>
               Deck ativo: {deckName ?? 'padrão'} · {deckIsOwn ? 'vitórias rendem Star Chips e cartas' : 'deck emprestado, vitórias não rendem prêmio'}
             </p>
           </section>

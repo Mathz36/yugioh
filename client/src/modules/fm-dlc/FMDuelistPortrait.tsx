@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { findFMCardByName } from '../../../../src/modules/fm-dlc/fm-database';
 
 /**
- * Free Duel opponent portrait: the art of the duelist's signature card
- * (ygoprodeck's cropped artwork, the same image host the cards already use).
- * A local file at client/public/fm-portraits/<id>.png, if present, takes its
- * place; that folder is for the user's own images and is not shipped.
+ * Free Duel opponent portrait: serves the optimized local WebP asset in
+ * client/public/fm-portraits/<id>.webp (320x320, same-origin) for instant mobile
+ * loading, falling back to YGOPRODeck cropped card art or initials.
  */
 
 export const FM_SIGNATURE_CARDS: Record<string, string> = {
@@ -34,20 +33,46 @@ export const getDlcSignatureArtUrl = (duelistId: string): string | null => {
   return password ? `${CROPPED_ART_HOST}/${String(Number(password))}.jpg` : null;
 };
 
-export const FMDuelistPortrait: React.FC<{ duelistId: string; className?: string; title?: string }> = ({ duelistId, className = '', title }) => {
-  // 0: local portrait, 1: signature card art, 2: nothing left (initials).
+const preloadedDlcPortraits = new Set<string>();
+
+export const preloadDlcPortraits = (duelistIds: readonly string[]): void => {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  for (const id of duelistIds) {
+    if (!id || preloadedDlcPortraits.has(id)) continue;
+    preloadedDlcPortraits.add(id);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = `/fm-portraits/${id}.webp`;
+  }
+};
+
+export const FMDuelistPortrait: React.FC<{
+  duelistId: string;
+  className?: string;
+  title?: string;
+  priority?: boolean;
+}> = ({ duelistId, className = '', title, priority = false }) => {
+  // 0: local WebP portrait, 1: signature card art, 2: nothing left (initials).
   const [source, setSource] = useState(0);
+
+  useEffect(() => {
+    setSource(0);
+  }, [duelistId]);
+
   const art = getDlcSignatureArtUrl(duelistId);
-  const url = source === 0 ? `/fm-portraits/${duelistId}.png` : source === 1 ? art : null;
+  const url = source === 0 ? `/fm-portraits/${duelistId}.webp` : source === 1 ? art : null;
   const initials = (title ?? duelistId).split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase();
 
   return (
-    <div className={`relative overflow-hidden bg-[#0c0a08] ${className}`} role="img" aria-label={title ?? duelistId}>
+    <div className={`relative overflow-hidden bg-[#14100b] ${className}`} role="img" aria-label={title ?? duelistId}>
       {url ? (
         <img
-          key={url}
           src={url}
           alt=""
+          width={320}
+          height={320}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
           draggable={false}
           className="absolute inset-0 h-full w-full object-cover"
           onError={() => setSource((value) => (value === 0 && art ? 1 : 2))}

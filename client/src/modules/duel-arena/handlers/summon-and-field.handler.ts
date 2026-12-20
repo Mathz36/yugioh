@@ -262,14 +262,6 @@ export function createSummonAndFieldHandlers(ctx: PlaymatControllerContext) {
     // 3. Seleção de Ataque (BATTLE PHASE)
     if (match.phase === 'BATTLE') {
       if (currentMonster.position === 'ATTACK' && !currentMonster.hasAttacked) {
-        if (currentMonster.turnSummoned === match.currentTurn) {
-          showNotification(
-            languagePt
-              ? '[AVISO] Este monstro foi invocado neste turno e só poderá atacar no próximo turno!'
-              : '[WARNING] This monster was summoned this turn and cannot attack until next turn!'
-          );
-          return;
-        }
         setSelectedAttackerZone(selectedAttackerZone === zoneIndex ? null : zoneIndex);
       } else if (currentMonster.position === 'DEFENSE') {
         showNotification(
