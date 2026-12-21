@@ -130,6 +130,187 @@ export const OFFICIAL_FUSION_MONSTERS: Readonly<Record<number, readonly string[]
   713: ['Red-Eyes B. Dragon', 'Meteor Dragon'], // Meteor B. Dragon
 };
 
+export interface RitualMonsterMetadata {
+  cardId: number;
+  namePt: string;
+  descriptionPt: string;
+  attribute: string;
+  ritualSpell: string;
+  ritualSpellPt: string;
+  materials: readonly string[];
+  starchipCost: number;
+}
+
+/**
+ * Canonical Yu-Gi-Oh! Ritual Monsters (blue frame) present in the classic anime &
+ * Forbidden Memories set, mapped to their official YGOPRODeck IDs, Ritual Spells,
+ * and required sacrifice materials.
+ */
+export const OFFICIAL_RITUAL_MONSTERS: Readonly<Record<number, RitualMonsterMetadata>> = {
+  364: {
+    cardId: 5405694,
+    namePt: 'Soldado do Lustro Negro',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Ritual do Lustro Negro". Guerreiro lendário dotado de poder equivalente ao Dragão Branco de Olhos Azuis.',
+    attribute: 'EARTH',
+    ritualSpell: 'Black Luster Ritual',
+    ritualSpellPt: 'Ritual do Lustro Negro',
+    materials: ['Gaia the Fierce Knight', 'Kuriboh', 'Beaver Warrior'],
+    starchipCost: 850,
+  },
+  722: {
+    cardId: 30208479,
+    namePt: 'Mago do Caos Negro',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Ritual da Magia Negra". A forma suprema do Mago Negro banhada pela magia do caos.',
+    attribute: 'DARK',
+    ritualSpell: 'Dark Magic Ritual',
+    ritualSpellPt: 'Ritual da Magia Negra',
+    materials: ['Dark Magician', 'Time Wizard', 'Curtain of the Dark Ones'],
+    starchipCost: 780,
+  },
+  360: {
+    cardId: 69123138,
+    namePt: 'Zera, a Mantícora',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Ritual de Zera". Um guerreiro demoníaco corrompido pelo poder das trevas.',
+    attribute: 'DARK',
+    ritualSpell: 'Zera Ritual',
+    ritualSpellPt: 'Ritual de Zera',
+    materials: ['King of Yamimakai', 'Ryu-Kishin Powered', 'Wicked Dragon with the Ersatz Head'],
+    starchipCost: 720,
+  },
+  710: {
+    cardId: 91782219,
+    namePt: 'Tartaruga Caranguejo',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Juramento da Tartaruga". Uma fortaleza aquática blindada com garras devastadoras.',
+    attribute: 'WATER',
+    ritualSpell: 'Turtle Oath',
+    ritualSpellPt: 'Juramento da Tartaruga',
+    materials: ['Catapult Turtle', 'Kanikabuto', '30,000-Year White Turtle'],
+    starchipCost: 600,
+  },
+  717: {
+    cardId: 26932788,
+    namePt: 'Besouro Dardo',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Pacto do Besouro Dardo". Um inseto colossal de carapaça impenetrável.',
+    attribute: 'EARTH',
+    ritualSpell: 'Javelin Beetle Pact',
+    ritualSpellPt: 'Pacto do Besouro Dardo',
+    materials: ['Hercules Beetle', 'Kuwagata a', 'Kwagar Hercules'],
+    starchipCost: 580,
+  },
+  716: {
+    cardId: 90844184,
+    namePt: 'Espada Garma',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Juramento da Espada Garma". Um espadachim sombrio cuja lâmina corta qualquer armadura.',
+    attribute: 'DARK',
+    ritualSpell: 'Garma Sword Oath',
+    ritualSpellPt: 'Juramento da Espada Garma',
+    materials: ['Swordstalker', 'Succubus Knight', 'Vishwar Randi'],
+    starchipCost: 560,
+  },
+  709: {
+    cardId: 65393205,
+    namePt: 'Chakra',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Ressurreição de Chakra". Uma entidade ancestral de múltiplos braços invocada das profundezas.',
+    attribute: 'DARK',
+    ritualSpell: 'Resurrection of Chakra',
+    ritualSpellPt: 'Ressurreição de Chakra',
+    materials: ['Versago the Destroyer', 'Dark Artist', 'Claw Reacher'],
+    starchipCost: 520,
+  },
+  718: {
+    cardId: 62337487,
+    namePt: 'Baleia Fortaleza',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Juramento da Baleia Fortaleza". Uma baleia mecânica gigante que domina os mares.',
+    attribute: 'WATER',
+    ritualSpell: "Fortress Whale's Oath",
+    ritualSpellPt: 'Juramento da Baleia Fortaleza',
+    materials: ['White Dolphin', 'Mech Bass', 'Misairuzame'],
+    starchipCost: 480,
+  },
+  356: {
+    cardId: 33951077,
+    namePt: 'Super Leão de Guerra',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Ritual do Leão de Guerra". O rei feroz das feras em armadura de combate.',
+    attribute: 'EARTH',
+    ritualSpell: 'War-Lion Ritual',
+    ritualSpellPt: 'Ritual do Leão de Guerra',
+    materials: ['Leogun', 'Frenzied Panda', 'Garvas'],
+    starchipCost: 460,
+  },
+  704: {
+    cardId: 3627449,
+    namePt: 'Guardião Caveira',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Prece de Novox". Um cavaleiro sagrado que protege o templo com defesa impenetrável.',
+    attribute: 'LIGHT',
+    ritualSpell: "Novox's Prayer",
+    ritualSpellPt: 'Prece de Novox',
+    materials: ['Skull Stalker', 'Winged Cleaver', 'Hoshiningen'],
+    starchipCost: 420,
+  },
+  365: {
+    cardId: 31890399,
+    namePt: 'Espelho do Demônio',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Ritual do Espelho Bestial". Um espelho amaldiçoado que aprisiona a alma de seus inimigos.',
+    attribute: 'DARK',
+    ritualSpell: 'Beastly Mirror Ritual',
+    ritualSpellPt: 'Ritual do Espelho Bestial',
+    materials: ['Fiend Reflection #2', 'Wicked Mirror', 'Illusionist Faceless Mage'],
+    starchipCost: 340,
+  },
+  702: {
+    cardId: 30243636,
+    namePt: 'Hambúrguer Faminto',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Receita de Hambúrguer". Um clássico cult invocado por uma receita secreta.',
+    attribute: 'DARK',
+    ritualSpell: 'Hamburger Recipe',
+    ritualSpellPt: 'Receita de Hambúrguer',
+    materials: ['Battle Steer', 'Bio Plant', 'Griggle'],
+    starchipCost: 300,
+  },
+  701: {
+    cardId: 4849037,
+    namePt: 'Performance da Espada',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Dança de Abertura". Uma espadachim graciosa que dança entre golpes mortais.',
+    attribute: 'EARTH',
+    ritualSpell: 'Commencement Dance',
+    ritualSpellPt: 'Dança de Abertura',
+    materials: ['Water Omotics', 'Dancing Elf', 'Bean Soldier'],
+    starchipCost: 280,
+  },
+  719: {
+    cardId: 99721536,
+    namePt: 'Dokurorider',
+    descriptionPt:
+      'Você pode Invocar este card por Invocação-Ritual com "Revivificação de Dokurorider". Um motociclista esquelético que rasga o campo em alta velocidade.',
+    attribute: 'DARK',
+    ritualSpell: 'Revival of Dokurorider',
+    ritualSpellPt: 'Revivificação de Dokurorider',
+    materials: ['Tainted Wisdom', 'Ancient Brain', 'Clown Zombie'],
+    starchipCost: 260,
+  },
+};
+
+// Index official Ritual Monster YGOPRODeck IDs in BY_PASSWORD so DB inventory (user_cards) resolves them cleanly
+for (const [fmIdStr, ritualMeta] of Object.entries(OFFICIAL_RITUAL_MONSTERS)) {
+  const rec = BY_ID.get(Number(fmIdStr));
+  if (rec) {
+    BY_PASSWORD.set(String(ritualMeta.cardId), rec);
+  }
+}
+
 const EQUIP_SET = new Set<number>();
 for (const [equipId, monsterId] of rawEquips as [number, number][]) {
   EQUIP_SET.add(encodePair(equipId, monsterId));
@@ -292,9 +473,59 @@ export function isFMFusionResultCard(card: Pick<CardData, 'id' | 'name' | 'type'
   return record ? record.id in OFFICIAL_FUSION_MONSTERS : false;
 }
 
+export function isFMRitualMonsterId(fmId: number): boolean {
+  return fmId in OFFICIAL_RITUAL_MONSTERS;
+}
+
+export function isFMRitualMonsterCard(card: Pick<CardData, 'id' | 'name' | 'type'>): boolean {
+  if (/ritual/i.test(card.type) && /monster/i.test(card.type)) return true;
+  const record = resolveFMCard(card);
+  return record ? record.id in OFFICIAL_RITUAL_MONSTERS : false;
+}
+
+export interface RitualMaterialsInfo {
+  ritualSpell: string;
+  ritualSpellPt: string;
+  materials: readonly string[];
+}
+
+export function getRitualMaterialsForCard(
+  card: Pick<CardData, 'id' | 'name' | 'type'>
+): RitualMaterialsInfo | null {
+  const record = resolveFMCard(card);
+  if (!record) return null;
+  const meta = OFFICIAL_RITUAL_MONSTERS[record.id];
+  if (!meta) return null;
+  return {
+    ritualSpell: meta.ritualSpell,
+    ritualSpellPt: meta.ritualSpellPt,
+    materials: meta.materials,
+  };
+}
+
 export interface FusionMaterialsInfo {
   canonicalMaterials: readonly string[];
   fmPairs: [string, string][];
+}
+
+export function getFMCombinablePairsForCard(
+  card: Pick<CardData, 'id' | 'name' | 'type'>,
+  limit = 4
+): [string, string][] {
+  if (!/monster/i.test(card.type)) return [];
+  const record = resolveFMCard(card);
+  if (!record) return [];
+  const rawPairs = FUSION_RECIPES_BY_RESULT.get(record.id) ?? [];
+  const fmPairs: [string, string][] = [];
+  for (const [aId, bId] of rawPairs) {
+    const a = BY_ID.get(aId);
+    const b = BY_ID.get(bId);
+    if (a && b) {
+      fmPairs.push([a.name, b.name]);
+    }
+    if (fmPairs.length >= limit) break;
+  }
+  return fmPairs;
 }
 
 export function getFusionMaterialsForCard(
@@ -305,17 +536,7 @@ export function getFusionMaterialsForCard(
   if (!record) return null;
 
   const canonicalMaterials = OFFICIAL_FUSION_MONSTERS[record.id] ?? [];
-  const rawPairs = FUSION_RECIPES_BY_RESULT.get(record.id) ?? [];
-  const fmPairs: [string, string][] = [];
-  for (const [aId, bId] of rawPairs) {
-    const a = BY_ID.get(aId);
-    const b = BY_ID.get(bId);
-    if (a && b) {
-      fmPairs.push([a.name, b.name]);
-    }
-    if (fmPairs.length >= 3) break;
-  }
-
+  const fmPairs = getFMCombinablePairsForCard(card, 3);
   return { canonicalMaterials, fmPairs };
 }
 
@@ -329,12 +550,25 @@ export function getFMEquipBonus(equipName: string): number {
 
 export function toCardDataFromFM(record: FMCardRecord): CardData {
   const kind = getFMCardKind(record);
-  const publicId = record.password ? stripLeadingZeros(record.password) : `fm_${record.id}`;
-  const imageId = record.password ? stripLeadingZeros(record.password) : null;
+  const ritualMeta = OFFICIAL_RITUAL_MONSTERS[record.id];
+  const publicId = ritualMeta
+    ? String(ritualMeta.cardId)
+    : record.password
+    ? stripLeadingZeros(record.password)
+    : `fm_${record.id}`;
+  const imageId = ritualMeta
+    ? String(ritualMeta.cardId)
+    : record.password
+    ? stripLeadingZeros(record.password)
+    : null;
   const normalized = normalizeFMName(record.name);
   const mappedEffect = FM_SPELL_TRAP_EFFECTS[normalized];
 
-  let typeLabel = record.id in OFFICIAL_FUSION_MONSTERS ? 'Fusion Monster' : 'Normal Monster';
+  let typeLabel = ritualMeta
+    ? 'Ritual Monster'
+    : record.id in OFFICIAL_FUSION_MONSTERS
+    ? 'Fusion Monster'
+    : 'Normal Monster';
   let effectType: CardEffectType | undefined = mappedEffect?.effectType;
   let effectDefinition: CardEffectDefinition | undefined = mappedEffect?.effectDefinition;
 
@@ -356,14 +590,15 @@ export function toCardDataFromFM(record: FMCardRecord): CardData {
   return {
     id: publicId,
     name: record.name,
-    namePt: record.namePt,
+    namePt: ritualMeta?.namePt ?? record.namePt,
     type: typeLabel,
     level: kind === 'MONSTER' || kind === 'RITUAL' ? (record.level ?? 1) : 0,
     attack: kind === 'MONSTER' || kind === 'RITUAL' ? record.attack : 0,
     defense: kind === 'MONSTER' || kind === 'RITUAL' ? record.defense : 0,
     description: record.description,
-    descriptionPt: record.descriptionPt,
+    descriptionPt: ritualMeta?.descriptionPt ?? record.descriptionPt,
     race: record.type,
+    attribute: ritualMeta?.attribute,
     imageUrl: imageId ? `https://images.ygoprodeck.com/images/cards/${imageId}.jpg` : undefined,
     effectType,
     effectDefinition,

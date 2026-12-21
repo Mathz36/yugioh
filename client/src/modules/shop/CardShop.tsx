@@ -157,12 +157,14 @@ export const CardShop: React.FC<CardShopProps> = ({
   const categoryCounts = useMemo(() => {
     let monsters = 0;
     let fusions = 0;
+    let rituals = 0;
     let spells = 0;
     let equips = 0;
     let traps = 0;
-    for (const { cardData, isFusion } of visibleBaseEntries) {
+    for (const { cardData, isFusion, isRitual } of visibleBaseEntries) {
       if (isMonsterType(cardData.type)) monsters += 1;
       if (isFusion) fusions += 1;
+      if (isRitual) rituals += 1;
       if (isSpellType(cardData.type)) spells += 1;
       if (isEquipCard(cardData)) equips += 1;
       if (isTrapType(cardData.type)) traps += 1;
@@ -171,6 +173,7 @@ export const CardShop: React.FC<CardShopProps> = ({
       all: visibleBaseEntries.length,
       monsters,
       fusions,
+      rituals,
       spells,
       equips,
       traps,
@@ -191,9 +194,10 @@ export const CardShop: React.FC<CardShopProps> = ({
 
     const lower = q.toLowerCase();
     const filtered = visibleBaseEntries.filter((entry) => {
-      const { cardData, isFusion, raceLabel, starchipCost, password } = entry;
+      const { cardData, isFusion, isRitual, raceLabel, starchipCost, password } = entry;
       if (filterType === 'MONSTER' && !isMonsterType(cardData.type)) return false;
       if (filterType === 'FUSION' && !isFusion) return false;
+      if (filterType === 'RITUAL' && !isRitual) return false;
       if (filterType === 'SPELL' && !isSpellType(cardData.type)) return false;
       if (filterType === 'EQUIP' && !isEquipCard(cardData)) return false;
       if (filterType === 'TRAP' && !isTrapType(cardData.type)) return false;
@@ -476,6 +480,10 @@ export const CardShop: React.FC<CardShopProps> = ({
                       : `Fusion (${categoryCounts.fusions})`,
                   },
                   {
+                    key: 'RITUAL',
+                    label: `Ritual (${categoryCounts.rituals})`,
+                  },
+                  {
                     key: 'SPELL',
                     label: isPt
                       ? `Magias (${categoryCounts.spells})`
@@ -579,7 +587,16 @@ export const CardShop: React.FC<CardShopProps> = ({
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3">
                 {filteredEntries.map((entry) => {
-                  const { chestKey, cardData, isFusion, raceLabel, starchipCost, password } = entry;
+                  const {
+                    chestKey,
+                    cardData,
+                    isFusion,
+                    isRitual,
+                    hasFmFusionPairs,
+                    raceLabel,
+                    starchipCost,
+                    password,
+                  } = entry;
                   const displayName = (isPt && cardData.namePt) || cardData.name;
                   const owned = progress.chest[chestKey] ?? 0;
                   const canAfford =
@@ -617,6 +634,16 @@ export const CardShop: React.FC<CardShopProps> = ({
                         {isFusion && (
                           <div className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-500/80 text-purple-200 font-mono text-[8px] font-bold uppercase leading-none">
                             {isPt ? 'Fusão' : 'Fusion'}
+                          </div>
+                        )}
+                        {!isFusion && isRitual && (
+                          <div className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-sky-950/95 border border-sky-400/85 text-sky-200 font-mono text-[8px] font-bold uppercase leading-none">
+                            Ritual
+                          </div>
+                        )}
+                        {!isFusion && !isRitual && hasFmFusionPairs && (
+                          <div className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/75 text-amber-200 font-mono text-[7.5px] font-bold uppercase leading-none">
+                            {isPt ? 'Fusão FM' : 'FM Fuse'}
                           </div>
                         )}
                         {password && (

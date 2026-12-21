@@ -3,6 +3,7 @@ import {
   FM_STARCHIP_MAX,
   getFMCardById,
   getFMCardByPassword,
+  OFFICIAL_RITUAL_MONSTERS,
   purchaseCard,
   type FMCardRecord,
   type FMChest,
@@ -126,6 +127,8 @@ export const resolveDatabaseCardId = (
 
   const fmId = parsePositiveCardId(chestKey);
   if (fmId !== null) {
+    const ritualMeta = OFFICIAL_RITUAL_MONSTERS[fmId];
+    if (ritualMeta?.cardId) return ritualMeta.cardId;
     const fmRecord = getFMCardById(fmId);
     const recordPassword = parsePositiveCardId(fmRecord?.password);
     if (recordPassword !== null) return recordPassword;

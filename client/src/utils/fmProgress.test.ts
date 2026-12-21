@@ -32,7 +32,13 @@ import {
   buildUnifiedShopEntries,
   filterAvailableShopEntries,
 } from '../modules/shop/shop-catalog.utils';
-import { computeDuelRank, getFMCardByName } from '../../../src/modules/free-duel/index.js';
+import {
+  computeDuelRank,
+  getFMCardByName,
+  getFMCombinablePairsForCard,
+  getRitualMaterialsForCard,
+  OFFICIAL_RITUAL_MONSTERS,
+} from '../../../src/modules/free-duel/index.js';
 
 describe('FM Progress, Chest Unlocking, Guest Blocking & Shared Shop/Inventory Filters', () => {
   const storage = new Map<string, string>();
@@ -305,6 +311,43 @@ describe('FM Progress, Chest Unlocking, Guest Blocking & Shared Shop/Inventory F
     expect(bought.ok).toBe(true);
     expect(availableAfter.some((e) => e.cardData.id === '44095762')).toBe(false);
     expect(availableAfter.length).toBe(availableBefore.length - 1);
+  });
+
+  it('lists all 14 classic Ritual Monsters under the Ritual tag with Ritual Spell + sacrifice materials and exposes FM fusion pairs for combinable monsters', () => {
+    // Arrange
+    const expectedRitualCount = Object.keys(OFFICIAL_RITUAL_MONSTERS).length;
+    const allEntries = buildUnifiedShopEntries();
+    const availableEntries = filterAvailableShopEntries(allEntries, {});
+
+    // Act
+    const ritualEntries = availableEntries.filter((e) => e.isRitual);
+    const ritualCards = filterCatalogByType(
+      availableEntries.map((e) => e.cardData),
+      'RITUAL'
+    );
+    const blsEntry = ritualEntries.find((e) => e.cardData.id === '5405694');
+    const blsRecipe = blsEntry ? getRitualMaterialsForCard(blsEntry.cardData) : null;
+    const fmCombinableEntries = availableEntries.filter((e) => e.hasFmFusionPairs);
+    const sampleCombinable = fmCombinableEntries[0];
+    const samplePairs = sampleCombinable
+      ? getFMCombinablePairsForCard(sampleCombinable.cardData, 4)
+      : [];
+
+    // Assert
+    expect(expectedRitualCount).toBe(14);
+    expect(ritualEntries).toHaveLength(expectedRitualCount);
+    expect(ritualCards).toHaveLength(expectedRitualCount);
+    expect(blsEntry).toBeDefined();
+    expect(blsEntry?.cardData.namePt).toBe('Soldado do Lustro Negro');
+    expect(blsEntry?.cardData.imageUrl).toContain('/5405694.jpg');
+    expect(blsRecipe).not.toBeNull();
+    expect(blsRecipe?.ritualSpell).toBe('Black Luster Ritual');
+    expect(blsRecipe?.ritualSpellPt).toBe('Ritual do Lustro Negro');
+    expect(blsRecipe?.materials.length).toBeGreaterThanOrEqual(2);
+    expect(ritualEntries.every((e) => getRitualMaterialsForCard(e.cardData) !== null)).toBe(true);
+    expect(fmCombinableEntries.length).toBeGreaterThan(20);
+    expect(samplePairs.length).toBeGreaterThan(0);
+    expect(samplePairs[0]).toHaveLength(2);
   });
 });
 
@@ -655,5 +698,48 @@ describe('Supabase Per-User Star Chips & User Cards Inventory Persistence', () =
     expect(mock.progressTable.get(HIGH_BIT_USER)?.starter_deck_seed).toBeLessThanOrEqual(
       2147483647
     );
+  });
+
+  it('persists purchased Ritual Monsters into public.user_cards, hides them from Shop, and unlocks them under DeckBuilder RITUAL filter', async () => {
+    // Arrange
+    const mock = createInMemorySupabaseMock(USER_A);
+    setFMProgressSupabaseClient(mock.client);
+    const allEntries = buildUnifiedShopEntries();
+    const bls = allEntries.find((e) => e.cardData.id === '5405694')!;
+    expect(bls).toBeDefined();
+    expect(bls.isRitual).toBe(true);
+    saveFMProgress(USER_A, { ...loadFMProgress(USER_A, false), starChips: 1500 }, false);
+
+    // Act
+    const purchase = await buyUnifiedShopCardAndSync(
+      USER_A,
+      bls.chestKey,
+      bls.cardData.name,
+      bls.starchipCost,
+      { isGuest: false },
+      { cardId: bls.cardData.id, password: bls.password }
+    );
+    const remainingShop = filterAvailableShopEntries(allEntries, purchase.progress.chest);
+    const unlockedRituals = filterCatalogByType(
+      getUnlockedDeckBuilderCards(USER_A, false),
+      'RITUAL'
+    );
+
+    // Simulate fresh browser hydration from Supabase
+    storage.clear();
+    const rehydrated = await syncFMProgressFromSupabase(USER_A, false);
+    const rehydratedRituals = filterCatalogByType(
+      getUnlockedDeckBuilderCards(USER_A, false),
+      'RITUAL'
+    );
+
+    // Assert
+    expect(purchase.ok && purchase.syncedToCloud && purchase.inventorySynced).toBe(true);
+    expect(resolveDatabaseCardId(bls.chestKey)).toBe(5405694);
+    expect(mock.userCardsTable.get(`${USER_A}::5405694`)?.quantity).toBe(1);
+    expect(remainingShop.some((e) => e.cardData.id === '5405694')).toBe(false);
+    expect(unlockedRituals.some((c) => c.id === '5405694')).toBe(true);
+    expect(rehydrated.chest[bls.chestKey]).toBe(1);
+    expect(rehydratedRituals.some((c) => c.id === '5405694')).toBe(true);
   });
 });

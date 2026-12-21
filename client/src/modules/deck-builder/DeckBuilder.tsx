@@ -21,6 +21,7 @@ import {
   isEquipCard,
   isFusionCard,
   isMonsterType,
+  isRitualCard,
   isSpellType,
   isTrapType,
   matchesLevelFilter,
@@ -145,17 +146,19 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   const catalogStats = useMemo(() => {
     let monsters = 0;
     let fusions = 0;
+    let rituals = 0;
     let spells = 0;
     let equips = 0;
     let traps = 0;
     for (const card of catalogCards) {
       if (isMonsterType(card.type)) monsters += 1;
       if (isFusionCard(card)) fusions += 1;
+      if (isRitualCard(card)) rituals += 1;
       if (isSpellType(card.type)) spells += 1;
       if (isEquipCard(card)) equips += 1;
       if (isTrapType(card.type)) traps += 1;
     }
-    return { total: catalogCards.length, monsters, fusions, spells, equips, traps };
+    return { total: catalogCards.length, monsters, fusions, rituals, spells, equips, traps };
   }, [catalogCards]);
 
   const availableRaces = useMemo(() => {
@@ -387,6 +390,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     const filtered = catalogCards.filter((card) => {
       if (filterType === 'MONSTER' && !isMonsterType(card.type)) return false;
       if (filterType === 'FUSION' && !isFusionCard(card)) return false;
+      if (filterType === 'RITUAL' && !isRitualCard(card)) return false;
       if (filterType === 'SPELL' && !isSpellType(card.type)) return false;
       if (filterType === 'EQUIP' && !isEquipCard(card)) return false;
       if (filterType === 'TRAP' && !isTrapType(card.type)) return false;

@@ -10,6 +10,7 @@ import * as dotenv from 'dotenv';
 import rawCards from '../src/modules/free-duel/data/fm-cards.json';
 import rawFusions from '../src/modules/free-duel/data/fm-fusions.json';
 import rawEquips from '../src/modules/free-duel/data/fm-equips.json';
+import { OFFICIAL_RITUAL_MONSTERS } from '../src/modules/free-duel/fm-database.js';
 
 dotenv.config();
 
@@ -41,7 +42,12 @@ function parsePasswordId(password: string | null): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+function resolvePublicCardId(card: RawFMCard): number | null {
+  return parsePasswordId(card.password) ?? OFFICIAL_RITUAL_MONSTERS[card.id]?.cardId ?? null;
+}
+
 async function main(): Promise<void> {
+  const ritualsOnly = process.argv.includes('--rituals-only');
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -50,13 +56,16 @@ async function main(): Promise<void> {
   }
 
   const supabase = createClient(supabaseUrl, serviceKey);
-  const cards = rawCards as RawFMCard[];
+  const allCards = rawCards as RawFMCard[];
+  const cards = ritualsOnly
+    ? allCards.filter((card) => OFFICIAL_RITUAL_MONSTERS[card.id] !== undefined)
+    : allCards;
 
-  // 1. Fetch existing public.cards IDs matching FM passwords (avoids PostgREST 1000-row cap)
+  // 1. Fetch existing public.cards IDs matching FM passwords & official Ritual IDs (avoids PostgREST 1000-row cap)
   const candidatePasswordIds = Array.from(
     new Set(
       cards
-        .map((c) => parsePasswordId(c.password))
+        .map((c) => resolvePublicCardId(c))
         .filter((id): id is number => id !== null)
     )
   );
@@ -77,22 +86,30 @@ async function main(): Promise<void> {
     }
   }
 
-  // 2. Insert only FM cards that have a valid numeric password and are missing from public.cards
+  // 2. Insert only FM/Ritual cards that have a valid numeric card ID and are missing from public.cards
   const missingPublicCards = cards
     .map((card) => {
-      const cardId = parsePasswordId(card.password);
+      const cardId = resolvePublicCardId(card);
       if (!cardId || existingIds.has(cardId)) return null;
+      const ritualMeta = OFFICIAL_RITUAL_MONSTERS[card.id];
+      const isNonMonster = !ritualMeta && NON_MONSTER_TYPES.has(card.type);
       return {
         id: cardId,
         name: card.name,
-        type: toPublicCardType(card.type),
-        frame_type: card.type === 'Magic' || card.type === 'Equip' ? 'spell' : card.type === 'Trap' ? 'trap' : 'normal',
+        type: ritualMeta ? 'Ritual Monster' : toPublicCardType(card.type),
+        frame_type: ritualMeta
+          ? 'ritual'
+          : card.type === 'Magic' || card.type === 'Equip'
+            ? 'spell'
+            : card.type === 'Trap'
+              ? 'trap'
+              : 'normal',
         description: card.description,
-        atk: NON_MONSTER_TYPES.has(card.type) ? null : card.attack,
-        def: NON_MONSTER_TYPES.has(card.type) ? null : card.defense,
+        atk: isNonMonster ? null : card.attack,
+        def: isNonMonster ? null : card.defense,
         level: card.level,
-        race: NON_MONSTER_TYPES.has(card.type) ? card.type : card.type,
-        attribute: null,
+        race: card.type,
+        attribute: ritualMeta?.attribute ?? null,
         image_url: `https://images.ygoprodeck.com/images/cards/${cardId}.jpg`,
         storage_image_path: null,
       };
@@ -111,7 +128,8 @@ async function main(): Promise<void> {
 
   // 3. Upsert fm_cards
   const fmCardRows = cards.map((card) => {
-    const pwId = parsePasswordId(card.password);
+    const ritualMeta = OFFICIAL_RITUAL_MONSTERS[card.id];
+    const pwId = resolvePublicCardId(card);
     const linkedCardId =
       pwId && existingIds.has(pwId)
         ? pwId
@@ -125,9 +143,9 @@ async function main(): Promise<void> {
       atk: card.attack,
       def: card.defense,
       level: card.level,
-      password: card.password,
+      password: card.password ?? (ritualMeta ? String(ritualMeta.cardId).padStart(8, '0') : null),
       description: card.description,
-      starchip_cost: card.starchipCost,
+      starchip_cost: card.starchipCost ?? ritualMeta?.starchipCost ?? null,
     };
   });
 
@@ -137,6 +155,11 @@ async function main(): Promise<void> {
     if (error) throw error;
   }
   console.log(`Upserted ${fmCardRows.length} rows into public.fm_cards.`);
+
+  if (ritualsOnly) {
+    console.log('Rituals-only sync completed.');
+    return;
+  }
 
   // 4. Upsert fm_fusions
   const fusionRows = (rawFusions as [number, number, number][]).map(([a, b, res]) => ({

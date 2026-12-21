@@ -4,6 +4,7 @@ import { createYugiDeck, createKaibaDeck, CLASSIC_CARDS } from '@duel/starter-de
 import {
   generateFMStarterCardDataDeck,
   isFMFusionResultCard,
+  isFMRitualMonsterCard,
   normalizeFMName,
   toCardDataFromFM,
   type FMCardRecord,
@@ -11,7 +12,7 @@ import {
 import { getChestFMCardRecords, loadFMProgress } from '../../utils/fmProgress';
 import duelistKingdomCatalog from '../../data/duelist-kingdom-catalog.json';
 
-export type CardFilterType = 'ALL' | 'MONSTER' | 'FUSION' | 'SPELL' | 'EQUIP' | 'TRAP';
+export type CardFilterType = 'ALL' | 'MONSTER' | 'FUSION' | 'RITUAL' | 'SPELL' | 'EQUIP' | 'TRAP';
 export type CardLevelFilter = 'ALL' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9+';
 export type CardSortOption = 'NAME_ASC' | 'ATK_DESC' | 'DEF_DESC' | 'LEVEL_DESC';
 
@@ -188,6 +189,9 @@ export const isEquipCard = (card: Pick<CardData, 'type' | 'race' | 'effectDefini
 export const isFusionCard = (card: Pick<CardData, 'id' | 'name' | 'type'>): boolean =>
   isFMFusionResultCard(card);
 
+export const isRitualCard = (card: Pick<CardData, 'id' | 'name' | 'type'>): boolean =>
+  isFMRitualMonsterCard(card);
+
 export const matchesLevelFilter = (level: number | null | undefined, filter: CardLevelFilter): boolean => {
   if (filter === 'ALL') return true;
   const lvl = typeof level === 'number' ? level : 0;
@@ -198,6 +202,7 @@ export const matchesLevelFilter = (level: number | null | undefined, filter: Car
 export const filterCatalogByType = (cards: CardData[], filter: CardFilterType): CardData[] => {
   if (filter === 'MONSTER') return cards.filter((c) => isMonsterType(c.type));
   if (filter === 'FUSION') return cards.filter((c) => isFusionCard(c));
+  if (filter === 'RITUAL') return cards.filter((c) => isRitualCard(c));
   if (filter === 'SPELL') return cards.filter((c) => isSpellType(c.type));
   if (filter === 'EQUIP') return cards.filter((c) => isEquipCard(c));
   if (filter === 'TRAP') return cards.filter((c) => isTrapType(c.type));

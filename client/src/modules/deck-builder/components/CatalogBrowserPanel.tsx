@@ -14,6 +14,7 @@ import {
   type CardSortOption,
   isFusionCard,
   isMonsterType,
+  isRitualCard,
   isSpellType,
   localizeCardRace,
 } from '../catalog.utils';
@@ -23,6 +24,7 @@ export interface CatalogStatsSummary {
   total: number;
   monsters: number;
   fusions: number;
+  rituals: number;
   spells: number;
   equips: number;
   traps: number;
@@ -143,6 +145,7 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
               { id: 'ALL', labelPt: 'Todas', labelEn: 'All', count: catalogStats.total },
               { id: 'MONSTER', labelPt: 'Monstros', labelEn: 'Monsters', count: catalogStats.monsters },
               { id: 'FUSION', labelPt: 'Fusão', labelEn: 'Fusion', count: catalogStats.fusions },
+              { id: 'RITUAL', labelPt: 'Ritual', labelEn: 'Ritual', count: catalogStats.rituals },
               { id: 'SPELL', labelPt: 'Magias', labelEn: 'Spells', count: catalogStats.spells },
               { id: 'EQUIP', labelPt: 'Equipamentos', labelEn: 'Equips', count: catalogStats.equips },
               { id: 'TRAP', labelPt: 'Armadilhas', labelEn: 'Traps', count: catalogStats.traps },
@@ -275,6 +278,12 @@ export const CatalogBrowserPanel: React.FC<CatalogBrowserPanelProps> = ({
                   {isFusionCard(card) && (
                     <div className="absolute top-1 right-1 px-1 py-0.5 rounded bg-purple-950/90 border border-purple-500/80 text-purple-200 font-mono text-[8px] font-bold uppercase leading-none">
                       {isPt ? 'Fusão' : 'Fusion'}
+                    </div>
+                  )}
+
+                  {!isFusionCard(card) && isRitualCard(card) && (
+                    <div className="absolute top-1 right-1 px-1 py-0.5 rounded bg-sky-950/95 border border-sky-400/85 text-sky-200 font-mono text-[8px] font-bold uppercase leading-none">
+                      Ritual
                     </div>
                   )}
 

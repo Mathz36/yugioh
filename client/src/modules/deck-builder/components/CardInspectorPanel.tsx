@@ -3,7 +3,9 @@ import type { CardData } from '@duel/duel-types';
 import { DeckService } from '@duel/deck-service';
 import {
   getFMCardByName,
+  getFMCombinablePairsForCard,
   getFusionMaterialsForCard,
+  getRitualMaterialsForCard,
 } from '../../../../../src/modules/free-duel/index.js';
 import { Card3DShowcase } from '../../../shared/card-3d';
 import { PlusIcon, ShieldIcon, StarIcon, SwordsIcon } from '../../../shared/icons';
@@ -50,6 +52,9 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
   descriptionMaxHeightClassName = 'max-h-24',
 }) => {
   const fusionMaterials = getFusionMaterialsForCard(card);
+  const ritualMaterials = getRitualMaterialsForCard(card);
+  const fmCombinablePairs =
+    !fusionMaterials && !ritualMaterials ? getFMCombinablePairsForCard(card, 4) : [];
 
   return (
   <div className="mt-3 pt-3 border-t border-amber-900/50 bg-[#141210]/95 rounded-2xl p-3.5 border border-amber-900/60 shadow-2xl flex flex-col gap-2.5">
@@ -152,6 +157,55 @@ export const CardInspectorPanel: React.FC<CardInspectorPanelProps> = ({
                   {matDisplay}
                 </span>
               </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    )}
+
+    {ritualMaterials && (
+      <div className="bg-sky-950/65 rounded-xl p-2 border border-sky-500/75 space-y-1.5">
+        <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-sky-300">
+          {isPt ? 'Materiais de Ritual' : 'Ritual Materials'}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="px-1.5 py-0.5 rounded bg-sky-900/90 border border-sky-400/80 text-[10px] font-mono font-black text-sky-100">
+            {isPt ? ritualMaterials.ritualSpellPt : ritualMaterials.ritualSpell}
+          </span>
+          {ritualMaterials.materials.map((mat, idx) => {
+            const matDisplay = isPt ? getFMCardByName(mat)?.namePt || mat : mat;
+            return (
+              <React.Fragment key={`${mat}-${idx}`}>
+                <span className="text-[10px] font-mono font-black text-sky-400">+</span>
+                <span className="px-1.5 py-0.5 rounded bg-[#141210]/90 border border-sky-700/70 text-[10px] font-mono font-bold text-sky-100">
+                  {matDisplay}
+                </span>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    )}
+
+    {fmCombinablePairs.length > 0 && (
+      <div className="bg-amber-950/55 rounded-xl p-2 border border-amber-600/70 space-y-1">
+        <div className="text-[9.5px] font-mono font-black uppercase tracking-wider text-amber-300">
+          {isPt ? 'Combinações de Fusão (FM)' : 'FM Fusion Combinations'}
+        </div>
+        <div className="space-y-1">
+          {fmCombinablePairs.map(([matA, matB], idx) => {
+            const labelA = isPt ? getFMCardByName(matA)?.namePt || matA : matA;
+            const labelB = isPt ? getFMCardByName(matB)?.namePt || matB : matB;
+            return (
+              <div key={`${matA}-${matB}-${idx}`} className="flex flex-wrap items-center gap-1">
+                <span className="px-1.5 py-0.5 rounded bg-[#141210]/90 border border-amber-700/70 text-[10px] font-mono font-bold text-amber-100">
+                  {labelA}
+                </span>
+                <span className="text-[10px] font-mono font-black text-amber-400">+</span>
+                <span className="px-1.5 py-0.5 rounded bg-[#141210]/90 border border-amber-700/70 text-[10px] font-mono font-bold text-amber-100">
+                  {labelB}
+                </span>
+              </div>
             );
           })}
         </div>

@@ -1,8 +1,11 @@
 import type { CardData } from '@duel/duel-types';
 import {
   getAllFMCards,
+  getFMCombinablePairsForCard,
   isFMFusionResultId,
+  isFMRitualMonsterId,
   normalizeFMName,
+  OFFICIAL_RITUAL_MONSTERS,
   resolveFMCard,
   type FMCardRecord,
   type FMChest,
@@ -26,6 +29,8 @@ export interface UnifiedShopEntry {
   cardData: CardData;
   raceLabel: string;
   isFusion: boolean;
+  isRitual: boolean;
+  hasFmFusionPairs: boolean;
 }
 
 /**
@@ -125,6 +130,10 @@ export function buildUnifiedShopEntries(
     const chestKey = fmRecord ? String(fmRecord.id) : `dk:${cleanId}`;
     const password = fmRecord?.password ?? (/^\d{1,8}$/.test(cleanId) ? cleanId.padStart(8, '0') : null);
 
+    const isFusion = fmRecord ? isFMFusionResultId(fmRecord.id) : /fusion/i.test(cardData.type);
+    const isRitual = fmRecord ? isFMRitualMonsterId(fmRecord.id) : /ritual/i.test(cardData.type);
+    const hasFmFusionPairs = !isFusion && !isRitual && getFMCombinablePairsForCard(cardData, 1).length > 0;
+
     entries.push({
       chestKey,
       fmId: fmRecord?.id ?? null,
@@ -132,24 +141,31 @@ export function buildUnifiedShopEntries(
       starchipCost: cost,
       cardData,
       raceLabel: cardData.race || (isSpellType(cardData.type) ? 'Magic' : isTrapType(cardData.type) ? 'Trap' : ''),
-      isFusion: fmRecord ? isFMFusionResultId(fmRecord.id) : /fusion/i.test(cardData.type),
+      isFusion,
+      isRitual,
+      hasFmFusionPairs,
     });
 
     seenIds.add(cleanId);
     seenNames.add(normName);
   }
 
-  // 2. Append remaining printed, non-Ritual FM cards
+  // 2. Append remaining printed, non-Ritual-Spell FM cards + official blue Ritual Monsters
   for (const raw of getAllFMCards()) {
     if (raw.type === 'Ritual') continue;
     if (UNPRINTED_FM_CARD_IDS.has(raw.id)) continue;
 
+    const ritualMeta = OFFICIAL_RITUAL_MONSTERS[raw.id];
     const normName = normalizeFMName(raw.name);
-    const cleanPw = raw.password ? raw.password.replace(/^0+/, '') : '';
+    const cleanPw = ritualMeta
+      ? String(ritualMeta.cardId)
+      : raw.password
+      ? raw.password.replace(/^0+/, '')
+      : '';
     if ((cleanPw && seenIds.has(cleanPw)) || seenNames.has(normName)) continue;
 
     const curatedPrice = CURATED_SHOP_PRICES[normName];
-    const effectiveCost = raw.starchipCost ?? curatedPrice ?? null;
+    const effectiveCost = ritualMeta?.starchipCost ?? raw.starchipCost ?? curatedPrice ?? null;
     if (effectiveCost === null) continue;
 
     const record: FMCardRecord =
@@ -159,14 +175,22 @@ export function buildUnifiedShopEntries(
     const imageUrl = dbImg || resolved.imageUrl;
     if (!imageUrl) continue;
 
+    const isFusion = isFMFusionResultId(record.id);
+    const isRitual = Boolean(ritualMeta);
+    const finalCardData: CardData = { ...resolved, imageUrl };
+    const hasFmFusionPairs =
+      !isFusion && !isRitual && getFMCombinablePairsForCard(finalCardData, 1).length > 0;
+
     entries.push({
       chestKey: String(record.id),
       fmId: record.id,
-      password: record.password ? record.password.padStart(8, '0') : null,
+      password: cleanPw ? cleanPw.padStart(8, '0') : null,
       starchipCost: effectiveCost,
-      cardData: { ...resolved, imageUrl },
+      cardData: finalCardData,
       raceLabel: record.type,
-      isFusion: isFMFusionResultId(record.id),
+      isFusion,
+      isRitual,
+      hasFmFusionPairs,
     });
 
     if (cleanPw) seenIds.add(cleanPw);
