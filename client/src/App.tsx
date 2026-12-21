@@ -165,6 +165,8 @@ export const App: React.FC = () => {
 
         {currentView === 'FM_DLC' && currentUser && (
           <FMDlcApp
+            userId={currentUser.id}
+            isGuest={currentUser.isGuest}
             playerNickname={currentUser.nickname}
             onExitToMenu={() => setCurrentView('MENU')}
             onHardwareError={(reason) =>

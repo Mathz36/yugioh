@@ -8,6 +8,11 @@ import {
   type FMRankResult,
 } from '../../../src/modules/free-duel/index.js';
 import { recordFreeDuelOutcome } from '../utils/fmProgress';
+import {
+  buildNormalDuelBattleLogPayload,
+  computeDuelStatsFromEvents,
+  persistBattleLogToSupabase,
+} from '../utils/battleLogService';
 import { getFreeDuelSignatureArtUrl } from '../modules/menu/FMDuelistPortrait';
 import type { SpellTrapNotificationPayload } from '../modules/duel-arena/effectNotifications';
 import { soundFX } from '../shared/audio';
@@ -58,6 +63,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
   playerSummonerIconId = null,
   playerAvatarUrl = null,
   playerDeck,
+  playerDeckName,
   opponentName,
   opponentDeck,
   freeDuelOpponentId,
@@ -88,6 +94,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
   const [pendingEquipHandIdx, setPendingEquipHandIdx] = useState<number | null>(null);
   const [freeDuelRankResult, setFreeDuelRankResult] = useState<FMRankResult | null>(null);
   const freeDuelRecordedRef = useRef(false);
+  const battleLogRecordedRef = useRef(false);
 
   // Referências DOM para cálculo do vetor direcional de ataque (Lunge)
   const playerZoneRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -549,15 +556,23 @@ export const Playmat: React.FC<PlaymatProps> = ({
     setIsBotReacting(false);
     setActionBanner(null);
     session.surrender(p1.id);
-    if (
-      freeDuelOpponentId &&
-      !freeDuelRecordedRef.current &&
-      !isGuest &&
-      playerUserId &&
-      playerUserId !== 'guest'
-    ) {
+    const isAuthenticatedUser = !isGuest && Boolean(playerUserId) && playerUserId !== 'guest';
+    if (freeDuelOpponentId && !freeDuelRecordedRef.current && isAuthenticatedUser) {
       freeDuelRecordedRef.current = true;
       recordFreeDuelOutcome(playerUserId, freeDuelOpponentId, false, undefined, { isGuest: false });
+    }
+    if (!battleLogRecordedRef.current && isAuthenticatedUser && playerUserId) {
+      battleLogRecordedRef.current = true;
+      const logPayload = buildNormalDuelBattleLogPayload(session, {
+        userId: playerUserId,
+        playerDeckName: playerDeckName ?? null,
+        gameMode: freeDuelOpponentId ? 'FREE_DUEL' : 'CLASSIC_BOT',
+        botId: freeDuelOpponentId || 'kaiba-classic',
+        botName: opponentName || p2.nickname,
+        surrendered: true,
+        rank: null,
+      });
+      void persistBattleLogToSupabase(logPayload, { isGuest: false });
     }
     setShowSurrenderModal(false);
     forceUpdate();
@@ -584,6 +599,7 @@ export const Playmat: React.FC<PlaymatProps> = ({
     setPendingEquipHandIdx(null);
     setFreeDuelRankResult(null);
     freeDuelRecordedRef.current = false;
+    battleLogRecordedRef.current = false;
     setSelectedHandCardUid(null);
     setSelectedAttackerZone(null);
     setPendingSummonZone(null);
@@ -712,40 +728,69 @@ export const Playmat: React.FC<PlaymatProps> = ({
   };
 
   useEffect(() => {
-    if (!freeDuelOpponentId || !match.isGameOver || freeDuelRecordedRef.current) return;
-    freeDuelRecordedRef.current = true;
+    if (!match.isGameOver) return;
     const isGuestAccount = isGuest || !playerUserId || playerUserId === 'guest';
     if (isGuestAccount) {
-      setFreeDuelRankResult(null);
+      if (freeDuelOpponentId && !freeDuelRecordedRef.current) {
+        freeDuelRecordedRef.current = true;
+        setFreeDuelRankResult(null);
+      }
       return;
     }
+
     const won = match.winnerPlayerId === p1.id;
+    const realStats = computeDuelStatsFromEvents(session.matchState.events);
     const rank = won
       ? computeDuelRank({
           turns: match.currentTurn,
-          effectiveAttacks: Math.max(1, p1.monsterZones.filter(Boolean).length),
-          defensiveWins: 0,
-          faceDownPlays: 0,
-          fusions: p1.fusionCount ?? 0,
-          equips: p1.monsterZones.reduce((sum, m) => sum + (m?.equippedCards?.length ?? 0), 0),
-          pureMagics: 0,
-          triggeredTraps: 0,
+          effectiveAttacks: realStats.effectiveAttacks,
+          defensiveWins: realStats.defensiveWins,
+          faceDownPlays: realStats.faceDownPlays,
+          fusions: Math.max(realStats.fusions, p1.fusionCount ?? 0),
+          equips: Math.max(
+            realStats.equips,
+            p1.monsterZones.reduce((sum, m) => sum + (m?.equippedCards?.length ?? 0), 0)
+          ),
+          pureMagics: realStats.pureMagics,
+          triggeredTraps: realStats.triggeredTraps,
           remainingCards: p1.deck.length,
           remainingLifePoints: p1.lifePoints,
           victory: /deck\s*out/i.test(match.winReason || '') ? 'DECK_OUT' : 'LIFE_POINTS',
         })
       : undefined;
-    recordFreeDuelOutcome(playerUserId, freeDuelOpponentId, won, rank, { isGuest: false });
-    if (rank) setFreeDuelRankResult(rank);
+
+    if (freeDuelOpponentId && !freeDuelRecordedRef.current) {
+      freeDuelRecordedRef.current = true;
+      recordFreeDuelOutcome(playerUserId, freeDuelOpponentId, won, rank, { isGuest: false });
+      if (rank) setFreeDuelRankResult(rank);
+    }
+
+    if (!battleLogRecordedRef.current) {
+      battleLogRecordedRef.current = true;
+      const logPayload = buildNormalDuelBattleLogPayload(session, {
+        userId: playerUserId,
+        playerDeckName: playerDeckName ?? null,
+        gameMode: freeDuelOpponentId ? 'FREE_DUEL' : 'CLASSIC_BOT',
+        botId: freeDuelOpponentId || 'kaiba-classic',
+        botName: opponentName || p2.nickname,
+        surrendered: false,
+        rank: rank ?? null,
+      });
+      void persistBattleLogToSupabase(logPayload, { isGuest: false });
+    }
   }, [
     freeDuelOpponentId,
     match.isGameOver,
     match.winnerPlayerId,
     match.currentTurn,
     match.winReason,
+    opponentName,
     p1,
+    p2,
+    playerDeckName,
     playerUserId,
     isGuest,
+    session,
   ]);
 
   const resolvedFieldVfx =

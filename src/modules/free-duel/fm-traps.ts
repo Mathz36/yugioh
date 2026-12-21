@@ -53,6 +53,17 @@ export function resolveFMAttackTrapOnAttack(
       card.isFaceDown = false;
       defenderPlayer.graveyard.push(card);
       ctx.log(`🎭 ${trapName} disparou — era apenas um blefe! O ataque de ${attackerName} continua.`);
+      ctx.recordEvent({
+        actorSide: defenderPlayer.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+        actorName: defenderPlayer.nickname,
+        actionType: 'ACTIVATE_TRAP',
+        cardId: card.data.id,
+        cardName: trapName,
+        targetCardId: attackingCard.data.id,
+        targetCardName: attackerName,
+        details: { effectAction: 'FM_FAKE_TRAP', bluff: true, trapZoneIndex: i },
+        message: `${defenderPlayer.nickname} disparou ${trapName} (blefe) contra ${attackerName}.`,
+      });
       return { attackerDestroyed: false };
     }
 
@@ -74,6 +85,22 @@ export function resolveFMAttackTrapOnAttack(
         }
 
         ctx.log(`🪤 ARMADILHA! ${trapName} disparou e destruiu ${attackerName} (ATK ${attackerEffectiveAtk})!`);
+        ctx.recordEvent({
+          actorSide: defenderPlayer.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+          actorName: defenderPlayer.nickname,
+          actionType: 'ACTIVATE_TRAP',
+          cardId: card.data.id,
+          cardName: trapName,
+          targetCardId: attackingCard.data.id,
+          targetCardName: attackerName,
+          details: {
+            effectAction: 'FM_ATTACK_TRAP',
+            maxAtk,
+            destroyedAttackerAtk: attackerEffectiveAtk,
+            trapZoneIndex: i,
+          },
+          message: `${defenderPlayer.nickname} ativou ${trapName} e destruiu ${attackerName} (ATK ${attackerEffectiveAtk}).`,
+        });
         return { attackerDestroyed: true };
       }
     }

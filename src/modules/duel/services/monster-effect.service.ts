@@ -42,6 +42,16 @@ export function executeActivateKuriboh(
 
   if (res.prevented) {
     ctx.setPendingDamageShield(player.id);
+    const cardName = kuribohCard.data.namePt || kuribohCard.data.name;
+    ctx.recordEvent({
+      actorSide: player.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+      actorName: player.nickname,
+      actionType: 'MONSTER_EFFECT',
+      cardId: kuribohCard.data.id,
+      cardName,
+      details: { effectAction: 'PREVENT_DAMAGE', discardedFromHand: true },
+      message: `${player.nickname} descartou ${cardName} da mão para anular o dano de batalha.`,
+    });
   }
 
   return res.prevented;
@@ -110,6 +120,23 @@ export function executeActivateTimeWizard(
     opponent,
     randomIntFn: (max) => ctx.getRandomIntValue(max),
     logFn: (msg) => ctx.log(msg),
+  });
+
+  const cardName = timeWizardCard.data.namePt || timeWizardCard.data.name;
+  ctx.recordEvent({
+    actorSide: player.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: player.nickname,
+    actionType: 'MONSTER_EFFECT',
+    cardId: timeWizardCard.data.id,
+    cardName,
+    details: {
+      effectAction: 'COIN_TOSS_CLEAR',
+      zoneIndex,
+      coinOutcome: res.outcome,
+      destroyedCount: res.destroyedUids.length,
+      burnDamage: res.burnDamage,
+    },
+    message: `${player.nickname} ativou ${cardName}: resultado ${res.outcome} (${res.destroyedUids.length} monstros destruídos${res.burnDamage > 0 ? `, ${res.burnDamage} de dano` : ''}).`,
   });
 
   if (player.lifePoints <= 0) {

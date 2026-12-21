@@ -49,6 +49,7 @@ import {
 } from './FMDuelistPortrait';
 import { FMShop } from './FMShop';
 import { getDuelistRecord, loadFMProgress, recordFMDuel, type FMDuelReward, type FMDuelistRecord, type FMProgress } from './fmProgress';
+import { buildFMDlcBattleLogPayload, persistBattleLogToSupabase } from '../../utils/battleLogService';
 import type { FMRankCriterion, FMRankResult } from '../../../../src/modules/fm-dlc/rank';
 import {
   FMBattleOverlay,
@@ -63,6 +64,8 @@ import {
 } from './FMOverlays';
 
 interface ForbiddenMemoriesFreeDuelProps {
+  userId?: string;
+  isGuest?: boolean;
   playerNickname: string;
   playerDeck?: CardData[];
   playerDeckName?: string;
@@ -352,6 +355,8 @@ export const FMDuelResult: React.FC<{
 );
 
 export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
+  userId,
+  isGuest = false,
   playerNickname,
   playerDeck,
   playerDeckName,
@@ -396,14 +401,32 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
   const wait = (ms: number) => new Promise<void>((resolve) => later(resolve, ms));
 
-  // Record each finished duel once (Star Chips go to the local ranking).
+  const matchStartedAtRef = useRef<string>(new Date().toISOString());
+
+  // Record each finished duel once (Star Chips go to the local ranking, battle log to Supabase).
   useEffect(() => {
     if (!match?.isGameOver || duelResult?.matchId === match.matchId) return;
     const rank = getMatchRank(match);
     const recorded = recordFMDuel(playerNickname, match.opponentId, rank, { ownDeck: playerDeckIsOwn });
     setProgress(recorded.progress);
     setDuelResult({ matchId: match.matchId, rank, reward: recorded.reward });
-  }, [match, duelResult, playerNickname, playerDeckIsOwn]);
+
+    if (!isGuest && userId && userId !== 'guest') {
+      const logPayload = buildFMDlcBattleLogPayload(match, {
+        userId,
+        playerDeckName: playerDeckName ?? null,
+        botName: match.opponent.nickname,
+        surrendered: false,
+        rank,
+        starchipsEarned: recorded.reward.starchips,
+        droppedCard: recorded.reward.card
+          ? { id: recorded.reward.card.id, name: recorded.reward.card.name }
+          : null,
+        startedAtIso: matchStartedAtRef.current,
+      });
+      void persistBattleLogToSupabase(logPayload, { isGuest: false });
+    }
+  }, [match, duelResult, playerNickname, playerDeckIsOwn, playerDeckName, userId, isGuest]);
 
   const viewport = useViewport();
   const handCardWidth = Math.round(Math.max(72, Math.min(112, (viewport.w - 420) / 6.2, (viewport.h * 0.22) / 1.45)));
@@ -490,6 +513,7 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
   };
 
   const startMatch = (opponentId: string) => {
+    matchStartedAtRef.current = new Date().toISOString();
     const next = createForbiddenMemoriesMatch({
       playerNickname,
       playerDeck,
@@ -812,6 +836,7 @@ export const FMDlcDuel: React.FC<ForbiddenMemoriesFreeDuelProps> = ({
 
   const handleRestart = () => {
     if (!match) return;
+    matchStartedAtRef.current = new Date().toISOString();
     const next = createForbiddenMemoriesMatch({
       playerNickname: match.player.nickname,
       playerDeck,

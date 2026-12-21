@@ -10,10 +10,12 @@ import { loadFMProgress } from './fmProgress';
  * the 3D arena and sounds with the main game.
  */
 export const FMDlcApp: React.FC<{
+  userId?: string;
+  isGuest?: boolean;
   playerNickname: string;
   onExitToMenu: () => void;
   onHardwareError?: (reason: string) => void;
-}> = ({ playerNickname, onExitToMenu, onHardwareError }) => {
+}> = ({ userId, isGuest = false, playerNickname, onExitToMenu, onHardwareError }) => {
   const [screen, setScreen] = useState<'duel' | 'decks'>('duel');
   // Re-read the saves whenever the screen changes (duels and the shop write them).
   const progress = useMemo(() => loadFMProgress(playerNickname), [playerNickname, screen]);
@@ -24,6 +26,8 @@ export const FMDlcApp: React.FC<{
   }
   return (
     <FMDlcDuel
+      userId={userId}
+      isGuest={isGuest}
       playerNickname={playerNickname}
       playerDeck={deck.cards}
       playerDeckName={deck.name}

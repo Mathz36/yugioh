@@ -122,12 +122,24 @@ export function executeActivateSpell(
     }
   }
 
+  const actorSide = player.id === ctx.player1.id ? 'PLAYER' : 'BOT';
+  const spellName = cardInstance.data.namePt || cardInstance.data.name;
+  const playerLpBefore = player.lifePoints;
+  const oppLpBefore = opponent.lifePoints;
+  const oppFieldBefore = [
+    ...opponent.monsterZones.filter((c): c is CardInstance => c !== null),
+    ...opponent.spellTrapZones.filter((c): c is CardInstance => c !== null),
+  ];
+  const playerFieldBefore = player.monsterZones.filter((c): c is CardInstance => c !== null);
+
   // Remove card from hand or zone
   if (handIndex !== -1) {
     player.hand.splice(handIndex, 1);
   } else if (fromZoneIndex !== null) {
     player.spellTrapZones[fromZoneIndex] = null;
   }
+
+  let reactiveTrapTriggered: { id: string; name: string; action: string } | null = null;
 
   // Execute spell effect
   if (action === 'DRAW_CARDS') {
@@ -180,11 +192,28 @@ export function executeActivateSpell(
   } else if (action === 'GAIN_LP') {
     const simochi = consumeReadyFMReactiveTrap(ctx, opponent, 'FM_REVERSE_HEAL_TRAP');
     if (simochi) {
+      const simochiName = simochi.data.namePt || simochi.data.name;
+      reactiveTrapTriggered = {
+        id: simochi.data.id,
+        name: simochiName,
+        action: 'FM_REVERSE_HEAL_TRAP',
+      };
       const amount = Math.max(0, Number(effectDef?.value ?? 0));
       player.lifePoints = Math.max(0, player.lifePoints - amount);
       ctx.log(
-        `😈 ${simochi.data.namePt || simochi.data.name} disparou! A cura de ${amount} LP virou ${amount} de dano contra ${player.nickname}!`
+        `😈 ${simochiName} disparou! A cura de ${amount} LP virou ${amount} de dano contra ${player.nickname}!`
       );
+      ctx.recordEvent({
+        actorSide: opponent.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+        actorName: opponent.nickname,
+        actionType: 'ACTIVATE_TRAP',
+        cardId: simochi.data.id,
+        cardName: simochiName,
+        targetCardId: cardInstance.data.id,
+        targetCardName: spellName,
+        details: { effectAction: 'FM_REVERSE_HEAL_TRAP', reversedHealDamage: amount },
+        message: `${opponent.nickname} disparou ${simochiName}, convertendo ${amount} LP de cura em dano contra ${player.nickname}.`,
+      });
       if (player.lifePoints <= 0) {
         ctx.declareGameOver(
           opponent.id,
@@ -202,11 +231,28 @@ export function executeActivateSpell(
   } else if (action === 'INFLICT_DAMAGE') {
     const goblinFan = consumeReadyFMReactiveTrap(ctx, opponent, 'FM_REFLECT_BURN_TRAP');
     if (goblinFan) {
+      const fanName = goblinFan.data.namePt || goblinFan.data.name;
+      reactiveTrapTriggered = {
+        id: goblinFan.data.id,
+        name: fanName,
+        action: 'FM_REFLECT_BURN_TRAP',
+      };
       const amount = Math.max(0, Number(effectDef?.value ?? 0));
       player.lifePoints = Math.max(0, player.lifePoints - amount);
       ctx.log(
-        `🌀 ${goblinFan.data.namePt || goblinFan.data.name} disparou! O dano de ${amount} foi refletido para ${player.nickname}!`
+        `🌀 ${fanName} disparou! O dano de ${amount} foi refletido para ${player.nickname}!`
       );
+      ctx.recordEvent({
+        actorSide: opponent.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+        actorName: opponent.nickname,
+        actionType: 'ACTIVATE_TRAP',
+        cardId: goblinFan.data.id,
+        cardName: fanName,
+        targetCardId: cardInstance.data.id,
+        targetCardName: spellName,
+        details: { effectAction: 'FM_REFLECT_BURN_TRAP', reflectedDamage: amount },
+        message: `${opponent.nickname} disparou ${fanName}, refletindo ${amount} de dano contra ${player.nickname}.`,
+      });
       if (player.lifePoints <= 0) {
         ctx.declareGameOver(
           opponent.id,
@@ -267,13 +313,47 @@ export function executeActivateSpell(
       logFn: (msg) => ctx.log(msg),
     });
   } else {
-    const cardName = cardInstance.data.namePt || cardInstance.data.name;
-    ctx.log(`✨ ${player.nickname} ativou a Carta Mágica ${cardName}!`);
+    ctx.log(`✨ ${player.nickname} ativou a Carta Mágica ${spellName}!`);
   }
 
   // Standard Normal Spell: goes to graveyard upon resolution
   cardInstance.isFaceDown = false;
   player.graveyard.push(cardInstance);
+
+  const oppFieldAfterUids = new Set([
+    ...opponent.monsterZones.filter((c): c is CardInstance => c !== null).map((c) => c.uid),
+    ...opponent.spellTrapZones.filter((c): c is CardInstance => c !== null).map((c) => c.uid),
+  ]);
+  const playerFieldAfterUids = new Set(
+    player.monsterZones.filter((c): c is CardInstance => c !== null).map((c) => c.uid)
+  );
+  const removedOpponentCards = oppFieldBefore
+    .filter((c) => !oppFieldAfterUids.has(c.uid))
+    .map((c) => ({ id: c.data.id, name: c.data.namePt || c.data.name }));
+  const removedPlayerCards = playerFieldBefore
+    .filter((c) => !playerFieldAfterUids.has(c.uid))
+    .map((c) => ({ id: c.data.id, name: c.data.namePt || c.data.name }));
+
+  ctx.recordEvent({
+    actorSide,
+    actorName: player.nickname,
+    actionType: 'ACTIVATE_SPELL',
+    cardId: cardInstance.data.id,
+    cardName: spellName,
+    targetCardId: removedOpponentCards[0]?.id,
+    targetCardName: removedOpponentCards[0]?.name,
+    details: {
+      effectAction: action ?? (isRaigeki ? 'DESTROY_OPPONENT_MONSTERS' : 'SPELL'),
+      fromZoneIndex,
+      removedOpponentCards,
+      removedPlayerCards,
+      casterLpDelta: player.lifePoints - playerLpBefore,
+      opponentLpDelta: opponent.lifePoints - oppLpBefore,
+      reactiveTrapTriggered,
+    },
+    message: `${player.nickname} ativou a Magia ${spellName}${removedOpponentCards.length > 0 ? ` (removeu: ${removedOpponentCards.map((c) => c.name).join(', ')})` : ''}.`,
+  });
+
   return true;
 }
 
@@ -314,8 +394,22 @@ export function executeSetSpellTrap(
   player.spellTrapZones[zoneIndex] = card;
 
   const cardType = card.data.type.toLowerCase();
-  const typeLabel =
-    cardType.includes('trap') || cardType.includes('armadilha') ? 'Armadilha' : 'Mágica';
+  const isTrap = cardType.includes('trap') || cardType.includes('armadilha');
+  const typeLabel = isTrap ? 'Armadilha' : 'Mágica';
+  const cardName = card.data.namePt || card.data.name;
   ctx.log(`🎴 ${player.nickname} baixou uma Carta ${typeLabel} virada para baixo.`);
+  ctx.recordEvent({
+    actorSide: player.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: player.nickname,
+    actionType: 'SET_SPELL_TRAP',
+    cardId: card.data.id,
+    cardName,
+    details: {
+      zoneIndex,
+      cardCategory: isTrap ? 'TRAP' : 'SPELL',
+      isFaceDown: true,
+    },
+    message: `${player.nickname} baixou ${cardName} (${typeLabel}) virada para baixo na zona M/A ${zoneIndex + 1}.`,
+  });
   return true;
 }

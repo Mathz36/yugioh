@@ -218,15 +218,20 @@ describe('DuelMatchSession & DuelBot Integration', () => {
     const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
     session.endTurn(); // Bot turn (Turn 2)
     const bot = session.getActivePlayer();
-    const attacker = bot.hand.find((c) => {
-      const typeLower = (c.data.type || '').toLowerCase();
-      const isSpellOrTrap =
-        typeLower.includes('spell') ||
-        typeLower.includes('mágica') ||
-        typeLower.includes('trap') ||
-        typeLower.includes('armadilha');
-      return !isSpellOrTrap && c.data.level >= 1 && c.data.level <= 4 && c.data.attack > 0;
-    })!;
+    const attacker = {
+      ...bot.hand[0],
+      uid: 'bot_same_turn_attacker',
+      data: {
+        id: '14898066',
+        name: 'Vorse Raider',
+        type: 'Normal Monster',
+        level: 4,
+        attack: 1900,
+        defense: 1200,
+        description: 'Warrior',
+        imageUrl: '',
+      },
+    };
     bot.hand = [attacker];
 
     // Act

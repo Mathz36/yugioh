@@ -127,6 +127,25 @@ export function executeActivateTrapHole(
     logFn: (msg) => ctx.log(msg),
   });
 
+  const trapName = trapCard.data.namePt || trapCard.data.name;
+  const targetName = summonedMonster.data.namePt || summonedMonster.data.name;
+  ctx.recordEvent({
+    actorSide: defender.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: defender.nickname,
+    actionType: 'ACTIVATE_TRAP',
+    cardId: trapCard.data.id,
+    cardName: trapName,
+    targetCardId: summonedMonster.data.id,
+    targetCardName: targetName,
+    details: {
+      effectAction: 'TRAP_TRIGGER_ON_SUMMON',
+      trapZoneIndex,
+      summonedMonsterZoneIndex,
+      destroyedTargetAtk: effectiveAtk,
+    },
+    message: `${defender.nickname} ativou ${trapName} e destruiu ${targetName} (ATK ${effectiveAtk}) na invocação.`,
+  });
+
   return true;
 }
 
@@ -190,11 +209,32 @@ export function executeActivateMirrorForce(
   trapCard.isFaceDown = false;
   defender.graveyard.push(trapCard);
 
+  const beforeAttackMonsters = attacker.monsterZones
+    .filter((m): m is CardInstance => m !== null && m.position === 'ATTACK')
+    .map((m) => ({ id: m.data.id, name: m.data.namePt || m.data.name }));
+
   ACTION_HANDLERS.TRIGGER_MIRROR_FORCE({
     cardInstance: trapCard,
     player: defender,
     opponent: attacker,
     logFn: (msg) => ctx.log(msg),
+  });
+
+  const trapName = trapCard.data.namePt || trapCard.data.name;
+  ctx.recordEvent({
+    actorSide: defender.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: defender.nickname,
+    actionType: 'ACTIVATE_TRAP',
+    cardId: trapCard.data.id,
+    cardName: trapName,
+    targetCardId: beforeAttackMonsters[0]?.id,
+    targetCardName: beforeAttackMonsters[0]?.name,
+    details: {
+      effectAction: 'TRIGGER_MIRROR_FORCE',
+      trapZoneIndex,
+      destroyedMonsters: beforeAttackMonsters,
+    },
+    message: `${defender.nickname} ativou ${trapName}, destruindo [${beforeAttackMonsters.map((m) => m.name).join(', ')}].`,
   });
 
   return true;
@@ -273,6 +313,17 @@ export function executeActivateWaboku(
     opponent,
     session: ctx,
     logFn: (msg) => ctx.log(msg),
+  });
+
+  const trapName = trapCard.data.namePt || trapCard.data.name;
+  ctx.recordEvent({
+    actorSide: player.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: player.nickname,
+    actionType: 'ACTIVATE_TRAP',
+    cardId: trapCard.data.id,
+    cardName: trapName,
+    details: { effectAction: 'WABOKU_SHIELD', trapZoneIndex },
+    message: `${player.nickname} ativou ${trapName} (escudo de dano e destruição em batalha).`,
   });
 
   return true;
@@ -457,6 +508,28 @@ export function executeActivateTrap(
   trapOwner.spellTrapZones[trapZoneIndex] = null;
   trapCard.isFaceDown = false;
   trapOwner.graveyard.push(trapCard);
+
+  const trapName = trapCard.data.namePt || trapCard.data.name;
+  const targetCard = targetMonsterUid
+    ? [...trapOwner.monsterZones, ...opponent.monsterZones, ...opponent.spellTrapZones].find(
+        (c) => c?.uid === targetMonsterUid
+      )
+    : undefined;
+  ctx.recordEvent({
+    actorSide: trapOwner.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: trapOwner.nickname,
+    actionType: 'ACTIVATE_TRAP',
+    cardId: trapCard.data.id,
+    cardName: trapName,
+    targetCardId: targetCard?.data.id,
+    targetCardName: targetCard ? targetCard.data.namePt || targetCard.data.name : undefined,
+    details: {
+      effectAction: action ?? 'TRAP',
+      trapZoneIndex,
+      targetMonsterUid: targetMonsterUid ?? null,
+    },
+    message: `${trapOwner.nickname} ativou a Armadilha ${trapName}${targetCard ? ` em ${targetCard.data.namePt || targetCard.data.name}` : ''}.`,
+  });
 
   return true;
 }

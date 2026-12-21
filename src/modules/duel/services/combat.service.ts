@@ -77,11 +77,31 @@ export function executeDeclareAttack(
     );
   }
 
+  const actorSide = attackerPlayer.id === ctx.player1.id ? 'PLAYER' : 'BOT';
+
   // If attacker was destroyed (e.g. by Mirror Force or FM trap), abort combat cleanly
   if (!attackerPlayer.monsterZones.some((m) => m?.uid === attackingCard.uid)) {
     ctx.setPendingDamageShield(null);
     attackingCard.hasAttacked = true;
     ctx.log(`⚔️ O ataque de ${attackerName} foi interrompido porque o monstro foi destruído!`);
+    ctx.recordEvent({
+      actorSide,
+      actorName: attackerPlayer.nickname,
+      actionType: targetZoneIndex === null ? 'ATTACK_DIRECT' : 'ATTACK_MONSTER',
+      cardId: attackingCard.data.id,
+      cardName: attackerName,
+      details: {
+        attackerZoneIndex,
+        targetZoneIndex,
+        attackerEffectiveAtk,
+        interruptedByTrap: true,
+        attackerDestroyed: true,
+        defenderDestroyed: false,
+        damageToPlayer: 0,
+        damageToBot: 0,
+      },
+      message: `Ataque de ${attackerName} (ATK ${attackerEffectiveAtk}) de ${attackerPlayer.nickname} foi interrompido por armadilha e o atacante foi destruído.`,
+    });
     return true;
   }
 
@@ -115,6 +135,24 @@ export function executeDeclareAttack(
     } else {
       ctx.log(`⚔️ ATAQUE DIRETO! ${attackerName} atacou diretamente causando ${damage} de dano!`);
     }
+
+    ctx.recordEvent({
+      actorSide,
+      actorName: attackerPlayer.nickname,
+      actionType: 'ATTACK_DIRECT',
+      cardId: attackingCard.data.id,
+      cardName: attackerName,
+      details: {
+        attackerZoneIndex,
+        attackerEffectiveAtk,
+        damageDealt: damage,
+        damageToPlayer: defenderPlayer.id === ctx.player1.id ? damage : 0,
+        damageToBot: defenderPlayer.id === ctx.player2.id ? damage : 0,
+        wabokuShielded: isWabokuShielded,
+        kuribohShielded: isKuribohShielded,
+      },
+      message: `${attackerPlayer.nickname} atacou diretamente com ${attackerName} (ATK ${attackerEffectiveAtk}) causando ${damage} de dano em ${defenderPlayer.nickname}.`,
+    });
 
     if (defenderPlayer.lifePoints <= 0) {
       ctx.declareGameOver(
@@ -233,6 +271,32 @@ export function executeDeclareAttack(
   if (attackerRemovedByFlip) {
     ctx.setPendingDamageShield(null);
     attackingCard.hasAttacked = true;
+    ctx.recordEvent({
+      actorSide,
+      actorName: attackerPlayer.nickname,
+      actionType: 'ATTACK_MONSTER',
+      cardId: attackingCard.data.id,
+      cardName: attackerName,
+      targetCardId: defendingCard.data.id,
+      targetCardName: defenderName,
+      details: {
+        attackerZoneIndex,
+        targetZoneIndex,
+        attackerEffectiveAtk,
+        defenderEffectiveAtk,
+        defenderEffectiveDef: ctx.getEffectiveDefense(defendingCard),
+        defenderPosition: defendingCard.position,
+        wasFaceDown,
+        flipTriggered: triggersFlip,
+        flipAction: defendingCard.data.effectDefinition?.action ?? null,
+        attackerRemovedByFlip: true,
+        attackerDestroyed: true,
+        defenderDestroyed: false,
+        damageToPlayer: 0,
+        damageToBot: 0,
+      },
+      message: `${attackerPlayer.nickname} atacou ${defenderName} com ${attackerName}, mas o efeito FLIP interrompeu o ataque.`,
+    });
     return true;
   }
 
@@ -290,6 +354,9 @@ export function executeDeclareAttack(
     ctx.log(`🛡️ ${defenderName} foi protegido da destruição em batalha pelo escudo de Waboku!`);
   }
 
+  let actualAttackerDamage = 0;
+  let actualDefenderDamage = 0;
+
   if (result.attackerDamageTaken > 0) {
     if (isAttackerWaboku) {
       ctx.log(
@@ -299,8 +366,9 @@ export function executeDeclareAttack(
       ctx.setPendingDamageShield(null);
       ctx.log(`🛡️ O dano de batalha contra ${attackerPlayer.nickname} foi reduzido a 0 por Kuriboh!`);
     } else {
-      attackerPlayer.lifePoints = Math.max(0, attackerPlayer.lifePoints - result.attackerDamageTaken);
-      ctx.log(`🩸 ${attackerPlayer.nickname} recebeu ${result.attackerDamageTaken} de dano de batalha!`);
+      actualAttackerDamage = result.attackerDamageTaken;
+      attackerPlayer.lifePoints = Math.max(0, attackerPlayer.lifePoints - actualAttackerDamage);
+      ctx.log(`🩸 ${attackerPlayer.nickname} recebeu ${actualAttackerDamage} de dano de batalha!`);
     }
   }
 
@@ -313,13 +381,50 @@ export function executeDeclareAttack(
       ctx.setPendingDamageShield(null);
       ctx.log(`🛡️ O dano de batalha contra ${defenderPlayer.nickname} foi reduzido a 0 por Kuriboh!`);
     } else {
-      defenderPlayer.lifePoints = Math.max(0, defenderPlayer.lifePoints - result.defenderDamageTaken);
-      ctx.log(`🩸 ${defenderPlayer.nickname} recebeu ${result.defenderDamageTaken} de dano de batalha!`);
+      actualDefenderDamage = result.defenderDamageTaken;
+      defenderPlayer.lifePoints = Math.max(0, defenderPlayer.lifePoints - actualDefenderDamage);
+      ctx.log(`🩸 ${defenderPlayer.nickname} recebeu ${actualDefenderDamage} de dano de batalha!`);
     }
   }
 
   ctx.setPendingDamageShield(null);
   attackingCard.hasAttacked = true;
+
+  const damageToPlayer =
+    (attackerPlayer.id === ctx.player1.id ? actualAttackerDamage : 0) +
+    (defenderPlayer.id === ctx.player1.id ? actualDefenderDamage : 0);
+  const damageToBot =
+    (attackerPlayer.id === ctx.player2.id ? actualAttackerDamage : 0) +
+    (defenderPlayer.id === ctx.player2.id ? actualDefenderDamage : 0);
+
+  ctx.recordEvent({
+    actorSide,
+    actorName: attackerPlayer.nickname,
+    actionType: 'ATTACK_MONSTER',
+    cardId: attackingCard.data.id,
+    cardName: attackerName,
+    targetCardId: defendingCard.data.id,
+    targetCardName: defenderName,
+    details: {
+      attackerZoneIndex,
+      targetZoneIndex,
+      attackerEffectiveAtk,
+      defenderEffectiveAtk,
+      defenderEffectiveDef: defenderDomain.defense,
+      defenderPosition: defendingCard.position,
+      wasFaceDown,
+      flipTriggered: triggersFlip,
+      attackerDestroyed: shouldDestroyAttacker,
+      defenderDestroyed: shouldDestroyDefender,
+      attackerWaboku: isAttackerWaboku,
+      defenderWaboku: isDefenderWaboku,
+      damageToAttacker: actualAttackerDamage,
+      damageToDefender: actualDefenderDamage,
+      damageToPlayer,
+      damageToBot,
+    },
+    message: `${attackerPlayer.nickname} atacou ${defenderName} (${defPosName} ${defendingCard.position === 'ATTACK' ? `ATK ${defenderEffectiveAtk}` : `DEF ${defenderDomain.defense}`}) com ${attackerName} (ATK ${attackerEffectiveAtk}) — atacante destruído: ${shouldDestroyAttacker ? 'sim' : 'não'}, defensor destruído: ${shouldDestroyDefender ? 'sim' : 'não'}, dano ao jogador: ${damageToPlayer}, dano ao bot: ${damageToBot}.`,
+  });
 
   if (attackerPlayer.lifePoints <= 0) {
     ctx.declareGameOver(

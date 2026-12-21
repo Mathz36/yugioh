@@ -1,4 +1,8 @@
-import type { BattlePosition, DuelSessionContext } from '../duel.types.js';
+import type {
+  BattleCardSnapshot,
+  BattlePosition,
+  DuelSessionContext,
+} from '../duel.types.js';
 import { DuelRuleEngine } from '../rules.engine.js';
 
 /**
@@ -70,19 +74,31 @@ export function executeNormalSummon(
     return false;
   }
 
+  const sacrificedCards: BattleCardSnapshot[] = [];
   for (const zoneIdx of tributeZoneIndices) {
     const tributeMonster = player.monsterZones[zoneIdx];
     if (!tributeMonster) {
       ctx.log('Monstro de sacrifício inválido selecionado.');
       return false;
     }
+    const tributeName = tributeMonster.data.namePt || tributeMonster.data.name;
+    sacrificedCards.push({
+      id: tributeMonster.data.id,
+      name: tributeName,
+      type: tributeMonster.data.type,
+      level: tributeMonster.data.level,
+      attack: tributeMonster.data.attack,
+      defense: tributeMonster.data.defense,
+      zoneIndex: zoneIdx,
+      position: tributeMonster.position,
+      isFaceDown: Boolean(tributeMonster.isFaceDown),
+    });
     player.monsterZones[zoneIdx] = null;
     tributeMonster.isFaceDown = false;
     tributeMonster.tempAtkBoost = 0;
     tributeMonster.tempDefBoost = 0;
     player.graveyard.push(tributeMonster);
-    const name = tributeMonster.data.namePt || tributeMonster.data.name;
-    ctx.log(`🔥 ${player.nickname} sacrificou ${name} para o Cemitério.`);
+    ctx.log(`🔥 ${player.nickname} sacrificou ${tributeName} para o Cemitério.`);
   }
 
   player.hand.splice(handIndex, 1);
@@ -98,10 +114,45 @@ export function executeNormalSummon(
 
   const cardName = card.data.namePt || card.data.name;
   const posName = position === 'ATTACK' ? 'Posição de Ataque' : 'Posição de Defesa';
+  const actorSide = player.id === ctx.player1.id ? 'PLAYER' : 'BOT';
+  const actionType =
+    sacrificedCards.length > 0
+      ? 'TRIBUTE_SUMMON'
+      : isFaceDown
+      ? 'SET_MONSTER'
+      : 'NORMAL_SUMMON';
+
   if (isFaceDown) {
     ctx.log(`🎴 ${player.nickname} baixou um monstro de cabeça para baixo!`);
   } else {
     ctx.log(`🌟 ${player.nickname} invocou ${cardName} em ${posName}!`);
   }
+
+  const sacrificeSummary =
+    sacrificedCards.length > 0
+      ? ` (sacrificando: ${sacrificedCards.map((s) => `${s.name} [ATK ${s.attack}/DEF ${s.defense}]`).join(', ')})`
+      : '';
+
+  ctx.recordEvent({
+    actorSide,
+    actorName: player.nickname,
+    actionType,
+    cardId: card.data.id,
+    cardName,
+    details: {
+      zoneIndex: targetZoneIndex,
+      position,
+      isFaceDown,
+      level: card.data.level,
+      attack: card.data.attack,
+      defense: card.data.defense,
+      requiredTributes,
+      sacrificedCards,
+    },
+    message: isFaceDown
+      ? `${player.nickname} baixou ${cardName} virado para baixo na zona ${targetZoneIndex + 1}${sacrificeSummary}.`
+      : `${player.nickname} invocou ${cardName} (Nv.${card.data.level}, ${card.data.attack}/${card.data.defense}) em ${posName} na zona ${targetZoneIndex + 1}${sacrificeSummary}.`,
+  });
+
   return true;
 }

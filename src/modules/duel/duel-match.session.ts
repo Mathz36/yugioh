@@ -7,6 +7,8 @@ import {
 import { consumeReadyFMReactiveTrap } from '../free-duel/fm-traps.js';
 import { resolveFusionChain } from '../free-duel/fusion.js';
 import type {
+  BattleCardSnapshot,
+  BattleLogEventInput,
   BattlePosition,
   CardData,
   CardInstance,
@@ -65,8 +67,9 @@ export class DuelMatchSession {
     this.player1 = this.initializePlayer('player_1', p1Name, p1DeckData);
     this.player2 = this.initializePlayer('player_2', p2Name, p2DeckData);
 
+    const startedAtIso = new Date().toISOString();
     this.matchState = {
-      matchId: `match_${Date.now()}`,
+      matchId: `match_${Date.now()}_${this.getRandomInt(100000)}`,
       currentTurn: 1,
       activePlayerId: this.player1.id,
       phase: 'MAIN1',
@@ -74,9 +77,25 @@ export class DuelMatchSession {
       winnerPlayerId: null,
       winReason: null,
       log: ['O Duelo começou! Ambos os jogadores iniciam com 8000 Pontos de Vida (LP).'],
+      events: [],
+      startedAtIso,
     };
 
     this.drawInitialHands();
+    this.recordEvent({
+      actorSide: 'SYSTEM',
+      actorName: 'SYSTEM',
+      actionType: 'MATCH_START',
+      details: {
+        playerNickname: this.player1.nickname,
+        botNickname: this.player2.nickname,
+        playerStartingHand: this.player1.hand.map((c) => this.snapshotCard(c)),
+        botStartingHand: this.player2.hand.map((c) => this.snapshotCard(c)),
+        playerDeckSize: this.player1.deck.length + this.player1.hand.length,
+        botDeckSize: this.player2.deck.length + this.player2.hand.length,
+      },
+      message: `O Duelo começou: ${this.player1.nickname} vs ${this.player2.nickname} (8000 LP cada).`,
+    });
     this.log(`--- Turno 1: Fase Principal 1 de ${this.player1.nickname} ---`);
   }
 
@@ -161,28 +180,66 @@ export class DuelMatchSession {
     player.hand.push(card);
     if (logDraw) {
       this.log(`${player.nickname} comprou uma carta.`);
+      const cardName = card.data.namePt || card.data.name;
+      this.recordEvent({
+        actorSide: player.id === this.player1.id ? 'PLAYER' : 'BOT',
+        actorName: player.nickname,
+        actionType: 'DRAW_CARD',
+        cardId: card.data.id,
+        cardName,
+        details: {
+          card: this.snapshotCard(card),
+          deckRemaining: player.deck.length,
+          handSize: player.hand.length,
+        },
+        message: `${player.nickname} comprou ${cardName} (${player.deck.length} cartas restantes no deck).`,
+      });
     }
     return true;
   }
 
   public nextPhase(): DuelPhase {
     if (this.matchState.isGameOver) return this.matchState.phase;
+    const previousPhase = this.matchState.phase;
+    const activePlayer = this.getActivePlayer();
+    const actorSide = activePlayer.id === this.player1.id ? 'PLAYER' : 'BOT';
 
     switch (this.matchState.phase) {
       case 'DRAW':
       case 'STANDBY':
         this.matchState.phase = 'MAIN1';
         this.log(
-          `--- Turno ${this.matchState.currentTurn}: Fase Principal 1 de ${this.getActivePlayer().nickname} ---`
+          `--- Turno ${this.matchState.currentTurn}: Fase Principal 1 de ${activePlayer.nickname} ---`
         );
+        this.recordEvent({
+          actorSide,
+          actorName: activePlayer.nickname,
+          actionType: 'PHASE_CHANGE',
+          details: { fromPhase: previousPhase, toPhase: 'MAIN1' },
+          message: `${activePlayer.nickname} entrou na Fase Principal 1.`,
+        });
         break;
       case 'MAIN1':
         this.matchState.phase = 'BATTLE';
-        this.log(`⚔️ ${this.getActivePlayer().nickname} entrou na Fase de Batalha!`);
+        this.log(`⚔️ ${activePlayer.nickname} entrou na Fase de Batalha!`);
+        this.recordEvent({
+          actorSide,
+          actorName: activePlayer.nickname,
+          actionType: 'PHASE_CHANGE',
+          details: { fromPhase: previousPhase, toPhase: 'BATTLE' },
+          message: `${activePlayer.nickname} entrou na Fase de Batalha.`,
+        });
         break;
       case 'BATTLE':
         this.matchState.phase = 'MAIN2';
-        this.log(`🛡️ ${this.getActivePlayer().nickname} entrou na Fase Principal 2.`);
+        this.log(`🛡️ ${activePlayer.nickname} entrou na Fase Principal 2.`);
+        this.recordEvent({
+          actorSide,
+          actorName: activePlayer.nickname,
+          actionType: 'PHASE_CHANGE',
+          details: { fromPhase: previousPhase, toPhase: 'MAIN2' },
+          message: `${activePlayer.nickname} entrou na Fase Principal 2.`,
+        });
         break;
       case 'MAIN2':
       case 'END':
@@ -371,10 +428,14 @@ export class DuelMatchSession {
     }
 
     const orderedCards = handIndices.map((i) => player.hand[i]);
+    const materialSnapshots = orderedCards.map((c) => this.snapshotCard(c));
     const outcome = resolveFusionChain(orderedCards.map((c) => c.data));
+    const actorSide = player.id === this.player1.id ? 'PLAYER' : 'BOT';
 
     if (!outcome.succeeded || !outcome.resultCard) {
       // Failed fusion in FM style: earlier materials go to graveyard, last card remains in hand
+      const keptCard = orderedCards[orderedCards.length - 1];
+      const discardedSnapshots = orderedCards.slice(0, -1).map((c) => this.snapshotCard(c));
       const toDiscard = new Set(handIndices.slice(0, -1));
       const sortedDiscard = [...toDiscard].sort((a, b) => b - a);
       for (const idx of sortedDiscard) {
@@ -383,6 +444,19 @@ export class DuelMatchSession {
       }
       const msg = '💥 A tentativa de fusão falhou! Os materiais anteriores foram para o Cemitério.';
       this.log(msg);
+      this.recordEvent({
+        actorSide,
+        actorName: player.nickname,
+        actionType: 'FUSION_FAIL',
+        cardId: keptCard?.data.id,
+        cardName: keptCard ? keptCard.data.namePt || keptCard.data.name : undefined,
+        details: {
+          attemptedMaterials: materialSnapshots,
+          discardedMaterials: discardedSnapshots,
+          keptCard: keptCard ? this.snapshotCard(keptCard) : null,
+        },
+        message: `${player.nickname} tentou fundir [${materialSnapshots.map((m) => m.name).join(' + ')}], mas a fusão falhou; descartados ao Cemitério: [${discardedSnapshots.map((d) => d.name).join(', ')}].`,
+      });
       return { success: false, message: msg };
     }
 
@@ -416,6 +490,20 @@ export class DuelMatchSession {
     const resultName = resultInstance.data.namePt || resultInstance.data.name;
     const msg = `⚡ FUSÃO! ${player.nickname} fundiu ${orderedCards.length} cartas e invocou ${resultName} (${resultInstance.data.attack}/${resultInstance.data.defense})!`;
     this.log(msg);
+    this.recordEvent({
+      actorSide,
+      actorName: player.nickname,
+      actionType: 'FUSION_SUCCESS',
+      cardId: resultInstance.data.id,
+      cardName: resultName,
+      details: {
+        zoneIndex: zoneIdx,
+        fusionCount: player.fusionCount,
+        fusionMaterials: materialSnapshots,
+        fusionResult: this.snapshotCard(resultInstance, zoneIdx),
+      },
+      message: `${player.nickname} realizou fusão de [${materialSnapshots.map((m) => m.name).join(' + ')}] -> ${resultName} (${resultInstance.data.attack}/${resultInstance.data.defense}) na zona ${zoneIdx + 1}.`,
+    });
     return { success: true, resultCard: resultInstance, message: msg };
   }
 
@@ -476,24 +564,63 @@ export class DuelMatchSession {
     );
     if (reverseTrap) {
       player.reverseTrapActive = true;
+      const reverseName = reverseTrap.data.namePt || reverseTrap.data.name;
       this.log(
-        `🔄 ${reverseTrap.data.namePt || reverseTrap.data.name} disparou! Os bônus de equipamento de ${player.nickname} foram invertidos neste turno!`
+        `🔄 ${reverseName} disparou! Os bônus de equipamento de ${player.nickname} foram invertidos neste turno!`
       );
+      this.recordEvent({
+        actorSide: opponent.id === this.player1.id ? 'PLAYER' : 'BOT',
+        actorName: opponent.nickname,
+        actionType: 'ACTIVATE_TRAP',
+        cardId: reverseTrap.data.id,
+        cardName: reverseName,
+        targetCardId: targetMonster.data.id,
+        targetCardName: targetMonster.data.namePt || targetMonster.data.name,
+        details: {
+          effectAction: 'FM_REVERSE_EQUIP_TRAP',
+          reversedPlayer: player.nickname,
+        },
+        message: `${opponent.nickname} disparou ${reverseName}, invertendo bônus de equipamento de ${player.nickname}.`,
+      });
     }
 
-    const msg = `🛡️ ${equipCard.data.namePt || equipCard.data.name} equipado em ${targetMonster.data.namePt || targetMonster.data.name} (+${bonus} ATK/DEF)!`;
+    const equipName = equipCard.data.namePt || equipCard.data.name;
+    const targetName = targetMonster.data.namePt || targetMonster.data.name;
+    const msg = `🛡️ ${equipName} equipado em ${targetName} (+${bonus} ATK/DEF)!`;
     this.log(msg);
+    this.recordEvent({
+      actorSide: player.id === this.player1.id ? 'PLAYER' : 'BOT',
+      actorName: player.nickname,
+      actionType: 'EQUIP_MONSTER',
+      cardId: equipCard.data.id,
+      cardName: equipName,
+      targetCardId: targetMonster.data.id,
+      targetCardName: targetName,
+      details: {
+        atkBonus: bonus,
+        defBonus: bonus,
+        reverseTrapActive: Boolean(player.reverseTrapActive),
+        effectiveAtkAfter: this.getEffectiveAttack(targetMonster, player, opponent),
+        effectiveDefAfter: this.getEffectiveDefense(targetMonster),
+      },
+      message: `${player.nickname} equipou ${equipName} em ${targetName} (${player.reverseTrapActive ? `-${bonus}` : `+${bonus}`} ATK/DEF).`,
+    });
     return { success: true, message: msg };
   }
 
   public surrender(surrenderingPlayerId: string): void {
     const winnerId =
       surrenderingPlayerId === this.player1.id ? this.player2.id : this.player1.id;
-    const loserName =
-      surrenderingPlayerId === this.player1.id
-        ? this.player1.nickname
-        : this.player2.nickname;
-    this.declareGameOver(winnerId, `${loserName} rendeu-se da partida.`);
+    const loser =
+      surrenderingPlayerId === this.player1.id ? this.player1 : this.player2;
+    this.recordEvent({
+      actorSide: loser.id === this.player1.id ? 'PLAYER' : 'BOT',
+      actorName: loser.nickname,
+      actionType: 'SURRENDER',
+      details: { surrenderingPlayerId },
+      message: `${loser.nickname} rendeu-se da partida.`,
+    });
+    this.declareGameOver(winnerId, `${loser.nickname} rendeu-se da partida.`);
   }
 
   public endTurn(): void {
@@ -521,6 +648,14 @@ export class DuelMatchSession {
     }
 
     const previousPlayer = this.getActivePlayer();
+    this.recordEvent({
+      actorSide: previousPlayer.id === this.player1.id ? 'PLAYER' : 'BOT',
+      actorName: previousPlayer.nickname,
+      actionType: 'TURN_END',
+      details: { turnEnded: this.matchState.currentTurn },
+      message: `${previousPlayer.nickname} encerrou o turno ${this.matchState.currentTurn}.`,
+    });
+
     this.matchState.activePlayerId =
       this.matchState.activePlayerId === this.player1.id
         ? this.player2.id
@@ -534,8 +669,16 @@ export class DuelMatchSession {
       `\n=================== Turno ${this.matchState.currentTurn}: Turno de ${newActivePlayer.nickname} ===================`
     );
 
-    this.drawCard(newActivePlayer);
     this.matchState.phase = 'MAIN1';
+    this.recordEvent({
+      actorSide: newActivePlayer.id === this.player1.id ? 'PLAYER' : 'BOT',
+      actorName: newActivePlayer.nickname,
+      actionType: 'TURN_START',
+      details: { turnNumber: this.matchState.currentTurn },
+      message: `Início do Turno ${this.matchState.currentTurn}: vez de ${newActivePlayer.nickname}.`,
+    });
+
+    this.drawCard(newActivePlayer);
   }
 
   private createContext(): DuelSessionContext {
@@ -561,16 +704,67 @@ export class DuelMatchSession {
       getRandomIntValue: (max) => this.getRandomInt(max),
       declareGameOver: (winnerId, reason) => this.declareGameOver(winnerId, reason),
       log: (msg) => this.log(msg),
+      recordEvent: (ev) => this.recordEvent(ev),
     };
+  }
+
+  private snapshotCard(card: CardInstance, zoneIndex?: number): BattleCardSnapshot {
+    return {
+      id: card.data.id,
+      name: card.data.namePt || card.data.name,
+      type: card.data.type,
+      level: card.data.level,
+      attack: card.data.attack,
+      defense: card.data.defense,
+      zoneIndex,
+      position: card.position,
+      isFaceDown: Boolean(card.isFaceDown),
+    };
+  }
+
+  private recordEvent(input: BattleLogEventInput): void {
+    this.matchState.events.push({
+      sequenceNo: this.matchState.events.length + 1,
+      turn: this.matchState.currentTurn,
+      phase: this.matchState.isGameOver ? 'GAME_OVER' : this.matchState.phase,
+      actorSide: input.actorSide,
+      actorName: input.actorName,
+      actionType: input.actionType,
+      cardId: input.cardId,
+      cardName: input.cardName,
+      targetCardId: input.targetCardId,
+      targetCardName: input.targetCardName,
+      details: input.details,
+      playerLpAfter: this.player1.lifePoints,
+      botLpAfter: this.player2.lifePoints,
+      message: input.message,
+      timestampIso: new Date().toISOString(),
+    });
   }
 
   private declareGameOver(winnerId: string, reason: string): void {
     this.matchState.isGameOver = true;
     this.matchState.winnerPlayerId = winnerId;
     this.matchState.winReason = reason;
+    const winnerSide = winnerId === this.player1.id ? 'PLAYER' : 'BOT';
     const winnerName =
       winnerId === this.player1.id ? this.player1.nickname : this.player2.nickname;
     this.log(`🏆 VITÓRIA NO DUELO! ${winnerName} venceu! Motivo: ${reason}`);
+    this.recordEvent({
+      actorSide: winnerSide,
+      actorName: winnerName,
+      actionType: 'GAME_OVER',
+      details: {
+        winnerSide,
+        winnerName,
+        winReason: reason,
+        playerFinalLp: this.player1.lifePoints,
+        botFinalLp: this.player2.lifePoints,
+        playerRemainingDeck: this.player1.deck.length,
+        botRemainingDeck: this.player2.deck.length,
+      },
+      message: `Fim de duelo: ${winnerName} venceu (${reason}).`,
+    });
   }
 
   private log(message: string): void {

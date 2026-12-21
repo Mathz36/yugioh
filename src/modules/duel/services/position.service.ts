@@ -147,9 +147,26 @@ export function executeChangeMonsterPosition(
       }
     }
 
+    ctx.recordEvent({
+      actorSide: player.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+      actorName: player.nickname,
+      actionType: 'FLIP_SUMMON',
+      cardId: monster.data.id,
+      cardName,
+      targetCardId: flipEffect?.targetCardUid,
+      targetCardName: flipEffect?.targetName,
+      details: {
+        zoneIndex,
+        positionAfter: monster.position,
+        flipEffect: flipEffect ?? null,
+      },
+      message: `${player.nickname} realizou Invocação por Virar (FLIP) de ${cardName}${flipEffect ? ` (efeito: ${flipEffect.action}${flipEffect.targetName ? ` -> ${flipEffect.targetName}` : ''})` : ''}.`,
+    });
+
     return { success: true, flipped: true, flipEffect };
   }
 
+  const previousPosition = monster.position;
   monster.position = monster.position === 'ATTACK' ? 'DEFENSE' : 'ATTACK';
   monster.hasChangedPositionThisTurn = true;
 
@@ -159,5 +176,18 @@ export function executeChangeMonsterPosition(
       ? 'Posição de Ataque (Vertical)'
       : 'Posição de Defesa (Horizontal)';
   ctx.log(`🔄 ${player.nickname} alterou ${cardName} para ${newPosName}.`);
+  ctx.recordEvent({
+    actorSide: player.id === ctx.player1.id ? 'PLAYER' : 'BOT',
+    actorName: player.nickname,
+    actionType: 'POSITION_CHANGE',
+    cardId: monster.data.id,
+    cardName,
+    details: {
+      zoneIndex,
+      fromPosition: previousPosition,
+      toPosition: monster.position,
+    },
+    message: `${player.nickname} alterou ${cardName} de ${previousPosition} para ${monster.position}.`,
+  });
   return { success: true, flipped: false };
 }
