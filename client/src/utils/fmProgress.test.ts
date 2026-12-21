@@ -313,6 +313,23 @@ function createInMemorySupabaseMock(
             if (options?.progressWriteDelayMs) {
               await new Promise((resolve) => setTimeout(resolve, options.progressWriteDelayMs));
             }
+            // Mirror PostgreSQL signed 32-bit INTEGER bounds (2147483647) on starter_deck_seed & star_chips
+            const PG_INT32_MAX = 2147483647;
+            const PG_INT32_MIN = -2147483648;
+            if (
+              payload.starter_deck_seed !== null &&
+              (!Number.isInteger(payload.starter_deck_seed) ||
+                payload.starter_deck_seed > PG_INT32_MAX ||
+                payload.starter_deck_seed < PG_INT32_MIN)
+            ) {
+              return {
+                data: null,
+                error: {
+                  code: '22003',
+                  message: `value "${payload.starter_deck_seed}" is out of range for type integer`,
+                },
+              };
+            }
             progressTable.set(payload.user_id, { ...payload });
             return { data: null, error: null };
           },
@@ -545,5 +562,55 @@ describe('Supabase Per-User Star Chips & User Cards Inventory Persistence', () =
     // Assert: Sync waited for the write and preserved the newly earned Star Chips
     expect(syncedImmediately.starChips).toBe(10 + rank.starchips);
     expect(mock.progressTable.get(USER_A)?.star_chips).toBe(10 + rank.starchips);
+  });
+
+  it('keeps starter_deck_seed within PostgreSQL int32 bounds even for high-bit UUIDs and legacy localStorage caches (regression)', async () => {
+    // Arrange: UUID whose unsigned FNV-1a 32-bit hash exceeds 2147483647 (0x7fffffff)
+    const HIGH_BIT_USER = '11111111-1111-4111-8111-111111111112';
+    const mock = createInMemorySupabaseMock(HIGH_BIT_USER);
+    setFMProgressSupabaseClient(mock.client);
+
+    // Seed legacy localStorage entry containing an out-of-range uint32 starterDeckSeed (like 2421367436)
+    storage.set(
+      `ygo_fm_progress_${HIGH_BIT_USER}`,
+      JSON.stringify({
+        starChips: 150,
+        chest: { 'dk:64389297': 1 },
+        duelists: {},
+        starterDeckSeed: 2421367436,
+      })
+    );
+
+    const rank = computeDuelRank({
+      turns: 3,
+      effectiveAttacks: 3,
+      defensiveWins: 0,
+      faceDownPlays: 0,
+      fusions: 1,
+      equips: 0,
+      pureMagics: 0,
+      triggeredTraps: 0,
+      remainingCards: 34,
+      remainingLifePoints: 8000,
+      victory: 'LIFE_POINTS',
+    });
+
+    // Act
+    const loaded = loadFMProgress(HIGH_BIT_USER, false);
+    const saved = await recordFreeDuelOutcomeAndSync(HIGH_BIT_USER, 'simon', true, rank, {
+      isGuest: false,
+    });
+    const freshUserLoaded = loadFMProgress('33333333-3333-4333-8333-333333333333', false);
+
+    // Assert
+    expect(loaded.starterDeckSeed).toBeGreaterThanOrEqual(1);
+    expect(loaded.starterDeckSeed).toBeLessThanOrEqual(2147483647);
+    expect(freshUserLoaded.starterDeckSeed).toBeGreaterThanOrEqual(1);
+    expect(freshUserLoaded.starterDeckSeed).toBeLessThanOrEqual(2147483647);
+    expect(saved.syncedToCloud).toBe(true);
+    expect(mock.progressTable.get(HIGH_BIT_USER)?.star_chips).toBe(150 + rank.starchips);
+    expect(mock.progressTable.get(HIGH_BIT_USER)?.starter_deck_seed).toBeLessThanOrEqual(
+      2147483647
+    );
   });
 });

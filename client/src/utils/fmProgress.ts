@@ -66,6 +66,8 @@ const normalizeScopeKey = (scope: string): string => scope.trim().toLowerCase();
 
 const getStorageKey = (scope: string): string => `ygo_fm_progress_${normalizeScopeKey(scope)}`;
 
+const PG_INT32_MAX = 0x7fffffff; // 2147483647 (PostgreSQL signed INTEGER max)
+
 const defaultSeedForScope = (scope?: string): number => {
   const clean = (scope || 'guest').trim().toLowerCase();
   let hash = 2166136261;
@@ -73,7 +75,19 @@ const defaultSeedForScope = (scope?: string): number => {
     hash ^= clean.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return (hash >>> 0) || 1337;
+  return (hash & PG_INT32_MAX) || 1337;
+};
+
+/**
+ * Guarantees `starter_deck_seed` stays strictly within PostgreSQL signed 32-bit INTEGER bounds
+ * (`1..2147483647`), healing legacy localStorage values produced by unsigned `>>> 0` hashes.
+ */
+export const sanitizeStarterDeckSeed = (raw: unknown, fallbackScope?: string): number => {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const normalized = Math.trunc(raw) & PG_INT32_MAX;
+    if (normalized > 0) return normalized;
+  }
+  return defaultSeedForScope(fallbackScope);
 };
 
 export const createEmptyFMProgress = (scope?: string): FMProgressData => ({
@@ -273,10 +287,7 @@ export const loadFMProgress = (scope?: string, isGuest = false): FMProgressData 
       starChips: typeof parsed.starChips === 'number' ? Math.max(0, Math.trunc(parsed.starChips)) : 0,
       chest: parsed.chest && typeof parsed.chest === 'object' ? parsed.chest : {},
       duelists: sanitizeDuelistStats(parsed.duelists),
-      starterDeckSeed:
-        typeof parsed.starterDeckSeed === 'number'
-          ? parsed.starterDeckSeed
-          : fallback.starterDeckSeed,
+      starterDeckSeed: sanitizeStarterDeckSeed(parsed.starterDeckSeed, scope),
     };
   } catch {
     return fallback;
@@ -310,7 +321,7 @@ async function persistFMProgressDirect(
       star_chips: Math.min(FM_STARCHIP_MAX, Math.max(0, Math.trunc(data.starChips))),
       chest_card_ids: chestCardIds,
       duelist_stats: data.duelists,
-      starter_deck_seed: data.starterDeckSeed,
+      starter_deck_seed: sanitizeStarterDeckSeed(data.starterDeckSeed, userId),
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'user_id' }
@@ -552,10 +563,10 @@ export async function syncFMProgressFromSupabase(
       ),
       chest: mergedChest,
       duelists: sanitizeDuelistStats(progressResp.data.duelist_stats),
-      starterDeckSeed:
-        typeof progressResp.data.starter_deck_seed === 'number'
-          ? progressResp.data.starter_deck_seed
-          : local.starterDeckSeed,
+      starterDeckSeed: sanitizeStarterDeckSeed(
+        progressResp.data.starter_deck_seed,
+        effectiveScope
+      ),
     };
 
     saveFMProgress(effectiveScope, authoritative, false);

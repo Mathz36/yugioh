@@ -52,18 +52,32 @@ async function main(): Promise<void> {
   const supabase = createClient(supabaseUrl, serviceKey);
   const cards = rawCards as RawFMCard[];
 
-  // 1. Fetch existing public.cards IDs so we can link and insert any missing password-backed cards
-  const { data: existingRows, error: existingErr } = await supabase
-    .from('cards')
-    .select('id, name');
-  if (existingErr) throw existingErr;
-
-  const existingIds = new Set<number>((existingRows ?? []).map((r) => Number(r.id)));
-  const existingByName = new Map<string, number>(
-    (existingRows ?? []).map((r) => [String(r.name).toLowerCase(), Number(r.id)])
+  // 1. Fetch existing public.cards IDs matching FM passwords (avoids PostgREST 1000-row cap)
+  const candidatePasswordIds = Array.from(
+    new Set(
+      cards
+        .map((c) => parsePasswordId(c.password))
+        .filter((id): id is number => id !== null)
+    )
   );
+  const existingIds = new Set<number>();
+  const existingByName = new Map<string, number>();
 
-  // 2. Upsert any FM cards that have a valid numeric password but are missing from public.cards
+  for (let i = 0; i < candidatePasswordIds.length; i += 200) {
+    const chunk = candidatePasswordIds.slice(i, i + 200);
+    const { data: existingRows, error: existingErr } = await supabase
+      .from('cards')
+      .select('id, name')
+      .in('id', chunk);
+    if (existingErr) throw existingErr;
+    for (const row of existingRows ?? []) {
+      const idNum = Number(row.id);
+      existingIds.add(idNum);
+      existingByName.set(String(row.name).toLowerCase(), idNum);
+    }
+  }
+
+  // 2. Insert only FM cards that have a valid numeric password and are missing from public.cards
   const missingPublicCards = cards
     .map((card) => {
       const cardId = parsePasswordId(card.password);
@@ -87,7 +101,9 @@ async function main(): Promise<void> {
 
   for (let i = 0; i < missingPublicCards.length; i += BATCH_SIZE) {
     const batch = missingPublicCards.slice(i, i + BATCH_SIZE);
-    const { error } = await supabase.from('cards').upsert(batch, { onConflict: 'id' });
+    const { error } = await supabase
+      .from('cards')
+      .upsert(batch, { onConflict: 'id', ignoreDuplicates: true });
     if (error) throw error;
     for (const row of batch) existingIds.add(row.id);
   }
