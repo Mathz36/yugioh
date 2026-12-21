@@ -105,7 +105,14 @@ export const TacticalPhasePanel: React.FC<TacticalPhasePanelProps> = ({
 
       <button
         onClick={onNextPhase}
-        disabled={!isPlayerTurn || isGameOver || phase === 'BATTLE'}
+        disabled={!isPlayerTurn || isGameOver || phase === 'BATTLE' || currentTurn === 1}
+        title={
+          currentTurn === 1
+            ? languagePt
+              ? 'Sem Fase de Batalha no 1º turno'
+              : 'No Battle Phase on Turn 1'
+            : undefined
+        }
         className="w-full py-[clamp(5px,1.1vh,8px)] px-2 rounded-lg bg-[#292524] hover:bg-[#38322e] disabled:opacity-35 text-stone-100 font-serif font-bold text-[clamp(9px,1.5vh,12px)] uppercase tracking-wider border border-amber-800/70 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1"
       >
         <SwordsIcon className="w-[clamp(11px,1.7vh,14px)] h-[clamp(11px,1.7vh,14px)] text-amber-400 shrink-0" />

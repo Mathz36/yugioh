@@ -5,9 +5,11 @@ import {
   normalizeFMName,
   resolveFMCard,
   type FMCardRecord,
+  type FMChest,
 } from '../../../../src/modules/free-duel/index.js';
 import {
   getAllCatalogCards,
+  getPrebuiltDecksList,
   isMonsterType,
   isSpellType,
   isTrapType,
@@ -172,4 +174,82 @@ export function buildUnifiedShopEntries(
   }
 
   return entries;
+}
+
+interface StarterCardIndex {
+  ids: Set<string>;
+  names: Set<string>;
+  fmIds: Set<number>;
+}
+
+let cachedStarterCardIndex: StarterCardIndex | null = null;
+
+/**
+ * Indexes all cards already unlocked by default across the 3 prebuilt starter decks
+ * (Yugi Classic, Kaiba Classic, and FM Starter) so they are never offered for purchase in the Shop.
+ */
+export function getStarterDeckCardIndex(): StarterCardIndex {
+  if (cachedStarterCardIndex) return cachedStarterCardIndex;
+
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  const fmIds = new Set<number>();
+
+  for (const deck of getPrebuiltDecksList()) {
+    for (const entry of deck.cards) {
+      const card = entry.card;
+      const cleanId = String(card.id).trim().replace(/^0+/, '');
+      if (cleanId) ids.add(cleanId);
+      if (card.name) names.add(normalizeFMName(card.name));
+      const fmRecord = resolveFMCard(card);
+      if (fmRecord) {
+        fmIds.add(fmRecord.id);
+        if (fmRecord.password) {
+          const cleanPw = fmRecord.password.trim().replace(/^0+/, '');
+          if (cleanPw) ids.add(cleanPw);
+        }
+        names.add(normalizeFMName(fmRecord.name));
+      }
+    }
+  }
+
+  cachedStarterCardIndex = { ids, names, fmIds };
+  return cachedStarterCardIndex;
+}
+
+export function isStarterDeckCardEntry(entry: UnifiedShopEntry): boolean {
+  const index = getStarterDeckCardIndex();
+  const cleanCardId = String(entry.cardData.id).trim().replace(/^0+/, '');
+  const cleanPassword = entry.password ? entry.password.trim().replace(/^0+/, '') : '';
+  const normName = normalizeFMName(entry.cardData.name);
+
+  if (cleanCardId && index.ids.has(cleanCardId)) return true;
+  if (cleanPassword && index.ids.has(cleanPassword)) return true;
+  if (entry.fmId !== null && index.fmIds.has(entry.fmId)) return true;
+  if (normName && index.names.has(normName)) return true;
+  return false;
+}
+
+export function isShopEntryOwnedInChest(entry: UnifiedShopEntry, chest: FMChest): boolean {
+  if ((chest[entry.chestKey] ?? 0) > 0) return true;
+  if (entry.fmId !== null && (chest[String(entry.fmId)] ?? 0) > 0) return true;
+  const cleanCardId = String(entry.cardData.id).trim().replace(/^0+/, '');
+  if (cleanCardId && (chest[`dk:${cleanCardId}`] ?? 0) > 0) return true;
+  const cleanPassword = entry.password ? entry.password.trim().replace(/^0+/, '') : '';
+  if (cleanPassword && (chest[`dk:${cleanPassword}`] ?? 0) > 0) return true;
+  return false;
+}
+
+/**
+ * Returns only Shop entries not yet available to the player:
+ * excludes all cards from the 3 default starter decks (Yugi, Kaiba, FM)
+ * and any card the player has already purchased into their Chest / Inventory.
+ */
+export function filterAvailableShopEntries(
+  entries: readonly UnifiedShopEntry[],
+  chest: FMChest = {}
+): UnifiedShopEntry[] {
+  return entries.filter(
+    (entry) => !isStarterDeckCardEntry(entry) && !isShopEntryOwnedInChest(entry, chest)
+  );
 }

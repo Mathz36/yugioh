@@ -30,16 +30,38 @@ describe('DuelMatchSession & DuelBot Integration', () => {
     expect(session.matchState.phase).toBe('MAIN1');
   });
 
-  it('should transition through phases correctly from MAIN1 to BATTLE to MAIN2', () => {
+  it('should skip Battle Phase on Turn 1 and transition through MAIN1 -> BATTLE -> MAIN2 from Turn 2 onward', () => {
     // Arrange
     const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
 
-    // Act & Assert
+    // Act & Assert 1: Turn 1 has no Battle Phase — nextPhase() skips straight to Turn 2
+    expect(session.matchState.currentTurn).toBe(1);
     expect(session.matchState.phase).toBe('MAIN1');
+    session.nextPhase();
+    expect(session.matchState.currentTurn).toBe(2);
+    expect(session.matchState.activePlayerId).toBe(session.player2.id);
+    expect(session.matchState.phase).toBe('MAIN1');
+
+    // Act & Assert 2: From Turn 2 onward, MAIN1 -> BATTLE -> MAIN2 works normally
     session.nextPhase();
     expect(session.matchState.phase).toBe('BATTLE');
     session.nextPhase();
     expect(session.matchState.phase).toBe('MAIN2');
+  });
+
+  it('should block declareAttack on Turn 1 even if phase is forced to BATTLE', () => {
+    // Arrange
+    const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+    const lvl4Card = ensureLevel1To4InHand(session);
+    session.normalSummon(lvl4Card.uid, 0, 'ATTACK', []);
+    session.matchState.phase = 'BATTLE';
+
+    // Act
+    const attackedOnTurn1 = session.declareAttack(0, null);
+
+    // Assert
+    expect(attackedOnTurn1).toBe(false);
+    expect(session.player2.lifePoints).toBe(8000);
   });
 
   it('should allow normal summon in DEFENSE position', () => {
@@ -76,9 +98,13 @@ describe('DuelMatchSession & DuelBot Integration', () => {
     expect(changeBackToAtk.flipped).toBe(false);
     expect(session.player1.monsterZones[0]?.position).toBe('ATTACK');
 
-    // Act 4: Mudar novamente para DEFENSE antes da Batalha -> sucesso
+    // Act 4: Mudar novamente para DEFENSE antes da Batalha (Turno 3) -> sucesso
     session.changeMonsterPosition(0);
     expect(session.player1.monsterZones[0]?.position).toBe('DEFENSE');
+
+    // Avança para o Turno 3 do jogador (Turno 1 não tem Fase de Batalha)
+    session.endTurn(); // Bot Turn 2
+    session.endTurn(); // Player Turn 3
 
     // Act 5: Avançar para Fase de Batalha
     session.nextPhase();
@@ -184,21 +210,20 @@ describe('DuelMatchSession & DuelBot Integration', () => {
     expect(p1.monsterZones[1]?.uid).toBe('summon_lvl7');
   });
 
-  it('should allow a monster summoned on the current turn to attack immediately in Battle Phase (and only once per turn)', () => {
+  it('should allow a monster summoned on the current turn (Turn 2+) to attack immediately in Battle Phase (and only once per turn)', () => {
     // Arrange
     const session = new DuelMatchSession('Yugi', createYugiDeck(), 'Kaiba', createKaibaDeck());
+    // Advance to Turn 3 (Turn 1 has no Battle Phase)
+    session.endTurn();
+    session.endTurn();
     const p1 = session.player1;
-    const lvl4Card = p1.hand.find((c) => {
-      const typeLower = (c.data.type || '').toLowerCase();
-      const isSpellOrTrap = typeLower.includes('spell') || typeLower.includes('mágica') || typeLower.includes('trap') || typeLower.includes('armadilha');
-      return !isSpellOrTrap && c.data.level >= 1 && c.data.level <= 4;
-    })!;
+    const lvl4Card = ensureLevel1To4InHand(session);
 
-    // Summon on Turn 1
+    // Summon on Turn 3
     session.normalSummon(lvl4Card.uid, 0, 'ATTACK', []);
-    expect(p1.monsterZones[0]?.turnSummoned).toBe(1);
+    expect(p1.monsterZones[0]?.turnSummoned).toBe(3);
 
-    // Move to Battle Phase (Turn 1)
+    // Move to Battle Phase (Turn 3)
     session.nextPhase();
     expect(session.matchState.phase).toBe('BATTLE');
 

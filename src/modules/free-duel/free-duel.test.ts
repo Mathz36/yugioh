@@ -139,6 +139,9 @@ describe('Free Duel Fusion, Equip, Spells, Traps & Bot Integration', () => {
       'Teana',
       makeFillerDeck(dragon)
     );
+    // Advance to Turn 3 (Turn 1 has no Battle Phase)
+    session.endTurn();
+    session.endTurn();
     session.player1.hand = [
       { ...session.player1.hand[0], data: dragon },
       { ...session.player1.hand[1], data: wizard },
@@ -327,6 +330,7 @@ describe('Free Duel Fusion, Equip, Spells, Traps & Bot Integration', () => {
     session.player2.spellTrapZones[2] = makeSetZoneCard('p2_bear', bearTrap, 0);
 
     // Act 1: Kuriboh (300 ATK <= 500) triggers House of Adhesive Tape and is destroyed
+    session.matchState.currentTurn = 3; // Turn 1 has no Battle Phase
     session.nextPhase(); // BATTLE
     session.declareAttack(0, null);
 

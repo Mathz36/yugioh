@@ -147,6 +147,7 @@ describe('SoundFXEngine & Combat FLIP Regression Guards', () => {
       isFaceDown: true,
       turnSet: 0,
     };
+    session.matchState.currentTurn = 3; // Turn 1 has no Battle Phase
     session.nextPhase(); // MAIN1 -> BATTLE
 
     // Act: Do NOT pre-mutate isFaceDown = false before declareAttack

@@ -148,11 +148,8 @@ describe('BattleLogService & Detailed Duel Event Recording', () => {
     const fusionRes = session.fuseCards([0, 1], 0);
     expect(fusionRes.success).toBe(true);
 
-    // Act 2: Player normal summons Celtic Guardian on zone 1, attacks directly, then passes
+    // Act 2: Player normal summons Celtic Guardian on zone 1 on Turn 1 (no Battle Phase on Turn 1) and ends turn
     expect(session.normalSummon('p1_celtic', 1, 'ATTACK', [])).toBe(true);
-    session.nextPhase(); // BATTLE
-    expect(session.declareAttack(0, null)).toBe(true); // Thousand Dragon 2400 direct
-    expect(session.declareAttack(1, null)).toBe(true); // Celtic Guardian 1400 direct
     session.endTurn(); // Bot Turn 2
 
     // Act 3: Bot plays a deterministic monster on its turn
@@ -163,10 +160,11 @@ describe('BattleLogService & Detailed Duel Event Recording', () => {
 
     // Act 4: Player Turn 3 — Tribute Summon Summoned Skull sacrificing Celtic Guardian (zone 1)
     expect(session.normalSummon('p1_skull', 1, 'ATTACK', [1])).toBe(true);
-    session.nextPhase(); // BATTLE
+    session.nextPhase(); // BATTLE (Turn 3)
     session.player2.monsterZones = [null, null, null, null, null];
-    session.player2.lifePoints = 2000;
-    expect(session.declareAttack(1, null)).toBe(true); // Lethal direct attack -> Game Over
+    session.player2.lifePoints = 4000;
+    expect(session.declareAttack(0, null)).toBe(true); // Thousand Dragon 2400 direct
+    expect(session.declareAttack(1, null)).toBe(true); // Summoned Skull 2500 lethal direct attack -> Game Over
 
     const realStats = computeDuelStatsFromEvents(session.matchState.events);
     const rank = computeDuelRank({

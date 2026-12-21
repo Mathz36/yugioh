@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   filterCatalogByType,
   getAllCatalogCards,
+  getPrebuiltDecksList,
   getUnlockedDeckBuilderCards,
   localizeCardAttribute,
   localizeCardRace,
@@ -27,7 +28,10 @@ import {
   syncFMProgressFromSupabase,
   waitForPendingFMProgressWrites,
 } from './fmProgress';
-import { buildUnifiedShopEntries } from '../modules/shop/shop-catalog.utils';
+import {
+  buildUnifiedShopEntries,
+  filterAvailableShopEntries,
+} from '../modules/shop/shop-catalog.utils';
 import { computeDuelRank, getFMCardByName } from '../../../src/modules/free-duel/index.js';
 
 describe('FM Progress, Chest Unlocking, Guest Blocking & Shared Shop/Inventory Filters', () => {
@@ -262,6 +266,45 @@ describe('FM Progress, Chest Unlocking, Guest Blocking & Shared Shop/Inventory F
     expect(localizeCardRace('Spellcaster', true)).toBe('Mago');
     expect(localizeCardAttribute('DARK', true)).toBe('TREVAS');
     expect(localizeCardRace('Dragon', false)).toBe('Dragon');
+  });
+
+  it('hides all cards from the 3 default starter decks (Yugi, Kaiba, FM) and hides purchased cards from the Shop', () => {
+    // Arrange
+    const userId = 'user-uuid-shop-filter';
+    const allEntries = buildUnifiedShopEntries();
+    const starterCardIds = new Set<string>();
+    for (const deck of getPrebuiltDecksList()) {
+      for (const entry of deck.cards) {
+        starterCardIds.add(String(entry.card.id).trim().replace(/^0+/, ''));
+      }
+    }
+
+    // Act 1: Filter Shop before any purchase
+    const availableBefore = filterAvailableShopEntries(allEntries, {});
+    const leakedStarterEntries = availableBefore.filter((entry) =>
+      starterCardIds.has(String(entry.cardData.id).trim().replace(/^0+/, ''))
+    );
+
+    // Act 2: Buy a non-starter card (Mirror Force) and re-filter Shop
+    const mirrorForce = availableBefore.find((e) => e.cardData.id === '44095762')!;
+    expect(mirrorForce).toBeDefined();
+    saveFMProgress(userId, { ...loadFMProgress(userId, false), starChips: 1000 }, false);
+    const bought = buyUnifiedShopCardForProfile(
+      userId,
+      mirrorForce.chestKey,
+      mirrorForce.cardData.name,
+      mirrorForce.starchipCost,
+      { isGuest: false },
+      { cardId: mirrorForce.cardData.id, password: mirrorForce.password }
+    );
+    const availableAfter = filterAvailableShopEntries(allEntries, bought.progress.chest);
+
+    // Assert
+    expect(leakedStarterEntries).toEqual([]);
+    expect(availableBefore.length).toBeLessThan(allEntries.length);
+    expect(bought.ok).toBe(true);
+    expect(availableAfter.some((e) => e.cardData.id === '44095762')).toBe(false);
+    expect(availableAfter.length).toBe(availableBefore.length - 1);
   });
 });
 

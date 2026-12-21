@@ -220,6 +220,13 @@ export class DuelMatchSession {
         });
         break;
       case 'MAIN1':
+        if (this.matchState.currentTurn === 1) {
+          this.log(
+            `⏳ Não há Fase de Batalha no 1º turno do duelo! Encerrando turno de ${activePlayer.nickname}.`
+          );
+          this.endTurn();
+          return this.matchState.phase;
+        }
         this.matchState.phase = 'BATTLE';
         this.log(`⚔️ ${activePlayer.nickname} entrou na Fase de Batalha!`);
         this.recordEvent({

@@ -324,7 +324,8 @@ describe('FrontendWebGPU - 100% 3D Exclusive Screens, Hardware Guard & DuelArena
     };
     session.player1.hand.push(celticGuardianInstance);
 
-    // Act
+    // Act: Advance to Turn 3 so Battle Phase and MAIN2 exist (Turn 1 has no Battle Phase)
+    session.matchState.currentTurn = 3;
     session.nextPhase(); // MAIN1 -> BATTLE
     session.nextPhase(); // BATTLE -> MAIN2
     const summonedInMain2 = session.normalSummon('p1_celtic_main2', 0, 'ATTACK', [], false);

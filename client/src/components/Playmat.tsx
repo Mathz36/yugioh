@@ -509,6 +509,14 @@ export const Playmat: React.FC<PlaymatProps> = ({
   // --- Handlers de Ações ---
   const handleNextPhase = () => {
     if (!isPlayerTurn || match.isGameOver) return;
+    if (match.currentTurn === 1 && match.phase === 'MAIN1') {
+      showNotification(
+        languagePt
+          ? '[AVISO] O primeiro turno não possui Fase de Batalha! Clique em Passar Turno.'
+          : '[WARNING] Turn 1 has no Battle Phase! Click End Turn.'
+      );
+      return;
+    }
     session.nextPhase();
     setSelectedHandCardUid(null);
     setSelectedAttackerZone(null);

@@ -23,6 +23,10 @@ export function executeDeclareAttack(
   triggerMirrorForceTrapIndex?: number
 ): boolean {
   if (ctx.matchState.isGameOver) return false;
+  if (ctx.matchState.currentTurn === 1) {
+    ctx.log('Não há Fase de Batalha no primeiro turno do duelo.');
+    return false;
+  }
   if (ctx.matchState.phase !== 'BATTLE') {
     ctx.log('Você só pode declarar ataques durante a Fase de Batalha.');
     return false;

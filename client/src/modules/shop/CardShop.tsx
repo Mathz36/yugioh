@@ -30,7 +30,13 @@ import {
   StarIcon,
 } from '../../shared/icons';
 import { CardInspectorPanel } from '../deck-builder/components/CardInspectorPanel';
-import { buildUnifiedShopEntries, type UnifiedShopEntry } from './shop-catalog.utils';
+import {
+  buildUnifiedShopEntries,
+  filterAvailableShopEntries,
+  isShopEntryOwnedInChest,
+  isStarterDeckCardEntry,
+  type UnifiedShopEntry,
+} from './shop-catalog.utils';
 
 export interface CardShopProps {
   userId?: string;
@@ -121,8 +127,11 @@ export const CardShop: React.FC<CardShopProps> = ({
   );
 
   const visibleBaseEntries = useMemo(
-    () => allShopEntries.filter((entry) => !brokenKeys[entry.chestKey]),
-    [allShopEntries, brokenKeys]
+    () =>
+      filterAvailableShopEntries(allShopEntries, progress.chest).filter(
+        (entry) => !brokenKeys[entry.chestKey]
+      ),
+    [allShopEntries, progress.chest, brokenKeys]
   );
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -263,6 +272,9 @@ export const CardShop: React.FC<CardShopProps> = ({
 
   const handleBuy = async (entry: UnifiedShopEntry) => {
     if (purchasingKey !== null) return;
+    if (isStarterDeckCardEntry(entry) || isShopEntryOwnedInChest(entry, progress.chest)) {
+      return;
+    }
     if (isGuest) {
       showToast(
         false,
@@ -555,8 +567,12 @@ export const CardShop: React.FC<CardShopProps> = ({
           {/* Card Artwork Grid */}
           <div className="flex-1 min-h-0 overflow-y-auto pr-1">
             {filteredEntries.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-stone-500 font-mono text-xs">
-                {isPt
+              <div className="h-full flex items-center justify-center text-stone-500 font-mono text-xs text-center px-4">
+                {visibleBaseEntries.length === 0
+                  ? isPt
+                    ? 'Você já desbloqueou todas as cartas disponíveis na Loja!'
+                    : 'You have already unlocked every card available in the Shop!'
+                  : isPt
                   ? 'Nenhuma carta encontrada com os filtros atuais.'
                   : 'No cards match the current filters.'}
               </div>
